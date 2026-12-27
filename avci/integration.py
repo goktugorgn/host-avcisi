@@ -1,0 +1,75 @@
+"""Host Avcısı's fixed local operations and report history."""
+from datetime import datetime
+from pathlib import Path
+import re
+import subprocess
+
+from .model import clean
+from .reports import cells
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "host_avcisi.sh"
+DATABASE = ROOT / "mac-vendor.txt"
+# Original --save filenames and the new collision-proof script filenames.
+REPORT = re.compile(r"host-avcisi-(?:\d{2}-\d{2}-\d{4}-\d{2}-\d{2}|betik-\d{8}-\d{6}-[\w-]+)\.csv")
+
+
+def default_folder():
+    desktop = Path.home() / "Desktop"
+    return desktop if desktop.is_dir() else Path.home()
+
+
+def history(folder=None):
+    folder = folder or default_folder()
+    entries = []
+    for path in folder.glob("host-avcisi-*.csv"):
+        if not REPORT.fullmatch(path.name) or path.is_symlink():
+            continue
+        try:
+            if path.is_file():
+                entries.append((path.stat().st_mtime_ns, path))
+        except FileNotFoundError:
+            continue
+    return [path for _, path in sorted(entries, reverse=True)]
+
+
+def database_info():
+    if not DATABASE.is_file():
+        return "Üretici dosyası bulunamadı"
+    date = datetime.fromtimestamp(DATABASE.stat().st_mtime).strftime("%d.%m.%Y")
+    with DATABASE.open("rb") as stream:
+        count = sum(1 for line in stream if line.strip())
+    return f"{count} kayıt · {date}"
+
+
+def _call(*args, timeout=5, payload=""):
+    try:
+        result = subprocess.run(["/bin/bash", str(SCRIPT), *args], cwd=ROOT,
+                                input=payload, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Betik zaman aşımına uğradı.") from exc
+    if result.returncode:
+        raise ValueError(clean(result.stderr or result.stdout) or "İşlem tamamlanamadı.")
+    return result.stdout.strip()
+
+
+def export_csv(folder, devices):
+    payload = "".join(value + "\0" for device in devices for value in cells(device))
+    result = _call("--report-output", str(folder.absolute()), timeout=30, payload=payload)
+    name = result.splitlines()[-1] if result else ""
+    if not re.fullmatch(r"host-avcisi-[\w-]+\.csv", name) or not (folder / name).is_file():
+        raise ValueError("Betik CSV kaydını doğrulayamadı.")
+    return folder / name
+
+
+def lookup(mac):
+    return clean(_call("--vendor", mac))
+
+
+def update_database():
+    return _call("--update-oui", timeout=50)
+
+
+def notify():
+    _call("--report-notify")

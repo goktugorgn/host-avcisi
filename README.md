@@ -1,121 +1,95 @@
-<p align="left">
+<p align="center">
+  <img src="assets/logo.png" width="450" alt="Host Avcısı">
+</p>
 
-<img src="assets/logo.png" width="450" alt="host-avcisi icon"></p>
+# Host Avcısı 3.0.0
 
-[![Google Gemini](https://img.shields.io/badge/Google%20Gemini-886FBF?logo=googlegemini&logoColor=fff)](#)
-[![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
-[![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
-[![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
+Host Avcısı, macOS ve Linux için Türkçe bir terminal arayüzüdür. Yerel ağdaki cihazların ping yanıtlarını kontrol edebilir, Bash betiğinin kaydettiği raporları inceleyebilir ve iki rapor arasındaki değişiklikleri karşılaştırabilirsiniz.
 
-**host-avcisi**, yüksek hızlı, çok motorlu bir ağ keşif ve altyapı analiz aracıdır. Sistem yöneticileri ve güvenlik araştırmacıları için bir yardımcı program olarak tasarlanmıştır. Modern tarayıcıların hızını, derinlemesine istihbarat toplama yeteneğiyle birleştirerek yerel ağınızın eksiksiz bir görünümünü sunar.
+## Hızlı başlangıç
 
----
-
-## Öne Çıkan Özellikler
-
-- **Çoklu Motor Çekirdeği**: `naabu` (SYN taraması), `rustscan` (ekstrem hız) ve `nmap` (güvenilir fallback) arasında sorunsuz geçiş yapın.
-- **Profesyonel Özet Paneli**: Tarama sonrası ağ varlıklarınızı **IoT, Kurumsal, Sanallaştırma, Depolama ve Ağ Ekipmanları** olarak kategorize eden şık bir rapor sunar.
-- **Akıllı Etiketleme**: Görsel simgelerle otomatik tanımlama:
-  - **iLO/IPMI** | 🍎 **Apple/AirPlay** | 🏗️ **Kurumsal Servis**
-  - **NAS/Depolama** | 📹 **CCTV** | 🧊 **Sanallaştırma (ESXi/Proxmox)**
-- **Derin İstihbarat**: Web başlıklarını, teknolojileri ve SSL/TLS Sertifika detaylarını otomatik olarak çıkarmak için `httpx` ile entegre çalışır.
-- **Stealth (Gizli) Mod**: Gürültüyü en aza indirmek için ARP önbellek analizi ve rastgele, yanıltıcı (decoy) paketler kullanan sessiz host keşfi.
-- **İlerleme Göstergesi**: Taramanın hangi aşamada olduğunu, yüzde ilerlemesini ve geçen süreyi gösteren gerçek zamanlı progress bar.
-- **Bildirim Desteği**: Tarama tamamlandığında macOS ve Linux'ta masaüstü bildirimi (`--notify`).
-- **Gizlilik Bilgisi**: Gizli veya özel cihazlar konusunda sizi uyarmak için "Randomize MAC Adreslerini" (LAA) sarı renkte tespit eder.
-- **Dışa Aktarılabilir**: Doğrudan Masaüstünüze Excel uyumlu tek tıkla CSV çıktısı verir.
-
----
-
-## Kurulum
-
-Sisteminizde temel bağımlılıkların kurulu olduğundan emin olun:
+Python 3.9 veya üzeri, `curses`, Bash ve en az **68 sütun × 21 satır** boyutunda UTF-8 destekli bir terminal gerekir. Arayüz için `sudo` veya `pip` kurulumu gerekmez.
 
 ```bash
-# Genel gereksinimler
-brew install nmap naabu rustscan httpx python3
+git clone https://github.com/goktugorgn/host-avcisi.git
+cd host-avcisi
+./hostavcisi
 ```
 
----
+`./host_avcisi.sh --ui` aynı arayüzü açar. Mevcut bir CSV veya JSON raporunu doğrudan açmak için `./hostavcisi rapor.csv` komutunu kullanabilirsiniz.
 
-## Kullanım
-
-### Temel Tarama
-
-En önemli 38 portun hızlı keşfi:
+Her dizinden `hostavcisi` komutuyla başlatmak için proje klasöründe aşağıdaki komutları çalıştırın. `~/.local/bin` dizininin `PATH` içinde olduğundan emin olun.
 
 ```bash
-sudo ./host_avcisi.sh 192.168.1.0/24 --warm-arp
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/hostavcisi" "$HOME/.local/bin/hostavcisi"
 ```
 
-### Gizli Keşif
+Başlatıcı, `avci/` paketini ve `host_avcisi.sh` betiğini proje klasöründen kullanır. Klasörü taşırsanız bağlantıyı güncelleyin.
 
-ARP tablosu ve yavaş, rastgele sondalar kullanarak maksimum sessizlik:
+## Terminal görünümü
+
+Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
+
+```text
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.0.0  ·  UTF-8
+  ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
+  ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
+  HOST AVCISI     local network console
+   F1/K Betik   F2/E Bulgular   F3/F Fark   F4/R Çıktı
+  ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ┌─ KAPSAM ───────────────────────────────────────┐   ┌─ İŞLEMLER ────────────────────────────────────────┐
+  │ IP ve alt ağ                                   │   │ Betik işlemleri                                   │
+  │ IPv4 adresi veya CIDR                          │   │  S  Son betik raporu    U  OUI güncelle           │
+  │                                                │   │  G  Rapor geçmişi       N  Kayıt bildirimi   …    │
+  │ Alt ağ  /  maske                               │   │  D  Altyapı özeti       I  İşlem durumu      …    │
+  │  otomatik                                      │   │  M  MAC üreticisi                                 │
+  │  P Ping başlat   Filtrele                      │   │                                                   │
+  │  L Bu cihaz      Temizle                       │   │                                                   │
+  └────────────────────────────────────────────────┘   └───────────────────────────────────────────────────┘
+    IP girin veya L ile adres seçin. O ile rapor açın.
+
+
+
+  ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Betik raporu seçilmedi   ·   0 cihaz   ·   0 açık port
+
+  P Ping başlat   L Cihaz   Tab Seç   Enter Onayla   Q Çık
+```
+
+## İlk kullanım
+
+1. **Betik** sekmesinde `L` ile bu cihazın bir ağ adresini seçin veya IPv4 adresi girin. `Enter` ile alt ağ önerisini kontrol edin. Arayüz önce eşleşen yerel arabirimin maskesini kullanır. Eşleşme bulamazsa özel adresler için `/24`, diğer adresler için `/32` önerir.
+2. Tek cihaz için `/32` kullanın. Alt ağı CIDR biçiminde veya `255.255.255.0` gibi bir maskeyle belirtebilirsiniz. **Filtrele** açık rapordaki satırları süzer. İki alanı da boş bırakırsanız tüm satırları görürsünüz.
+3. `P` ile yalnızca yetkili olduğunuz, doğrudan bağlı özel IPv4 ağlarında ping kontrolü başlatın. Desteklenen aralık `/24` ile `/32` arasındadır. `Esc` işlemi iptal eder ve önceki sonuçları korur.
+
+**Ping yanıtı gelmemesi cihazın kapalı olduğunu göstermez.** Ping yalnızca erişilebilirliği kontrol eder. MAC adresi, üretici ve açık port bilgilerini görmek için bu verileri içeren bir raporu `O` ile açın.
+
+## Sekmeler ve kısayollar
+
+| Sekme | Kullanım |
+| --- | --- |
+| `F1` / `K` · Betik | IP ve maske seçin, raporu filtreleyin veya ping kontrolü yapın. |
+| `F2` / `E` · Bulgular | Bir cihazı seçip `Enter` ile rapordaki ayrıntılarını açın. `D` ile altyapı özetini görün. |
+| `F3` / `F` · Fark | `B` ile önceki raporu seçin ve cihazları IP adresine göre karşılaştırın. |
+| `F4` / `R` · Çıktı | Sağ ve sol oklarla CSV, JSON veya HTML seçin. `Tab` ile hedef klasöre geçin ve `Enter` ile kaydedin. |
+
+- `S` son betik raporunu, `G` rapor geçmişini, `O` dosya seçiciyi açar.
+- `M` yerel `mac-vendor.txt` dosyasından üretici arar. `U` onayınızla IEEE üretici listesini indirip doğruladıktan sonra bu dosyayı değiştirir.
+- `N` kayıt bildirimini, `I` işlem durumu gösterimini açıp kapatır.
+- `Tab` odağı değiştirir, `Ctrl+U` etkin alanı temizler, `Esc` geri döner, `Q` uygulamayı kapatır.
+
+CSV ve JSON çıktılarını yeniden açabilirsiniz. HTML çıktısını tarayıcıda görüntüleyebilirsiniz. Varsayılan kayıt konumu `~/Desktop` dizinidir. Bu dizin yoksa uygulama ev dizinini kullanır.
+
+## Geliştirme ve test
+
+Yerel adresleri listelemek için Linux’ta `ip` (`iproute2`), macOS’ta `ifconfig` kullanılır. Erişilebilirlik kontrolü için `ping`, üretici listesini güncellemek için `curl` gerekir.
 
 ```bash
-./host_avcisi.sh --stealth --warm-arp 10.0.0.0/24
+./hostavcisi --version
+python3 -m unittest discover -s tests
+bash -n host_avcisi.sh
+bash tests/test_host_avcisi.sh </dev/null
 ```
 
-### Derinlemesine Analiz
-
-Belirli bir hedef için yoğun versiyon tespiti ve script taraması:
-
-```bash
-./host_avcisi.sh --deep 192.168.1.50 --save
-```
-
----
-
-## Gizli Tarama (Stealth Mode) Detayları
-
-`host-avcisi`, ağda iz bırakmamak veya güvenlik duvarlarını/IDS sistemlerini tetiklememek için gelişmiş bir gizlilik mimarisi kullanır:
-
-1.  **Ping Sweep Atlanması**: Klasik ağ tarayıcılarının aksine, tüm ağa gürültülü ICMP paketleri göndermez. Bu sayede ağ yöneticilerinin monitörlerinde "kırmızı alarm" oluşmasını engeller.
-2.  **ARP Tabanlı Keşif**: Host keşfi için yerel makinenin ARP tablosuna güvenilir. Bu, ağ trafiği üretmeden, cihazın zaten bildiği komşularını sessizce listelemesini sağlar.
-3.  **Akıllı ve Rastgele Dürtme (Probe)**: Eğer `--warm-arp` ile beraber kullanılırsa;
-    - IP adreslerini sıralı değil, **karışık (randomized)** bir düzende yoklar.
-    - Paketleri parçalara ayırır (**IP Fragmentation** `-f`) ve sahte IP adresleriyle (**Decoy** `-D RND:10`) karıştırarak gerçek kaynağı gizler.
-    - Taramayı çok yavaş (`-T2` polite timing) ve insani hızlarda yaparak imza tabanlı tespitlerden kaçınır.
-
----
-
-## Seçenekler
-
-| Flag (Bayrak)  | Açıklama                                                              |
-| -------------- | --------------------------------------------------------------------- |
-| `--engine`     | Tarama motorunu zorla: `auto`, `naabu`, `rustscan` veya `nmap`        |
-| `--warm-arp`   | Daha iyi MAC/Vendor tespiti için yerel ARP önbelleğini uyandırır      |
-| `--stealth`    | Parçalanmış paketler ve yanıltıcı IP'lerle gizli modu etkinleştirir   |
-| `--rate`       | Tarama hızını ayarlar (varsayılan: 3000)                              |
-| `--no-intel`   | httpx başlık ve teknoloji toplama adımını atlar                       |
-| `--ports`      | Özel port listesi (örn: `--ports 22,80,443,8080`)                     |
-| `--save`       | Sonuçları Masaüstüne Excel uyumlu CSV olarak kaydeder                 |
-| `--deep <ip>`  | Belirli bir IP için derinlemesine nmap versiyon/script taraması yapar |
-| `--update-oui` | Yerel IEEE MAC Vendor veritabanını günceller                          |
-
----
-
-## Örnek Çıktı
-
-![host-avcisi UI Screenshot](assets/ui_screenshot.png)
-
-Araç, okunabilirliğe odaklanan temiz ve otomatik hizalanmış bir tablo sunar.
-
----
-
-## Gereksinimler
-
-- **macOS / Linux**
-- **Sudo Yetkileri** (SYN taramaları ve ARP yönetimi için gereklidir)
-- **Nmap**, **Naabu** veya **Rustscan**
-- **httpx** (İstihbarat özellikleri için)
-
----
-
-## Katkıda Bulunma
-
-**[Göktuğ Örgün](https://github.com/goktugorgn)** tarafından geliştirilmiştir.
-
-Geri bildirimler, sorun bildirimleri ve katkılar serbest :)
+[MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)

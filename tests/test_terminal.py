@@ -1,0 +1,146 @@
+"""Drive the real terminal application in a private, local pseudo-terminal."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import unittest
+
+COMMAND = Path(__file__).resolve().parents[1] / "hostavcisi"
+
+
+class TerminalTests(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        self.folder = self.home / "Desktop"
+        self.folder.mkdir()
+        self.master, self.slave = pty.openpty()
+        self.addCleanup(os.close, self.master)
+        self.addCleanup(os.close, self.slave)
+        fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+        command = [sys.executable, str(COMMAND)]
+        if self._testMethodName == "test_ping_from_terminal":
+            # Only stub the local interface and ping executable, outside the application.
+            command = [sys.executable, "-c", """
+import sys
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+from avci import cli, reachability
+from avci.model import Device
+reachability.local.interfaces = lambda: [('test0', '10.0.1.1', '24')]
+reachability._ping = lambda _, link, ip: Device(ip, labels=reachability.REPLIED)
+with patch.object(reachability.Path, 'is_file', return_value=True):
+    sys.argv = ['hostavcisi']
+    raise SystemExit(cli.main())
+""", str(COMMAND.parent)]
+        self.proc = subprocess.Popen(command, cwd=self.home,
+            env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home), PYTHONUTF8="1"),
+            stdin=self.slave, stdout=self.slave, stderr=self.slave)
+        self.addCleanup(self.stop)
+        self.expect("Betik işlemleri")
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
+
+    def expect(self, text, keys=""):
+        if keys:
+            os.write(self.master, keys.encode())
+        deadline = time.monotonic() + 4
+        output = bytearray()
+        while text.encode() not in output and time.monotonic() < deadline:
+            if select.select([self.master], [], [], 0.1)[0]:
+                output.extend(os.read(self.master, 8192))
+            elif self.proc.poll() is not None:
+                break
+        self.assertIn(text.encode(), output, output[-900:].decode(errors="replace"))
+
+    def quit(self):
+        os.write(self.master, b"q")
+        deadline = time.monotonic() + 3
+        output = bytearray()
+        while self.proc.poll() is None and time.monotonic() < deadline:
+            if select.select([self.master], [], [], 0.05)[0]:
+                output.extend(os.read(self.master, 8192))
+        self.assertEqual(self.proc.poll(), 0, output[-900:].decode(errors="replace"))
+
+    def produce_report(self):
+        # Exercise the real shell output path without calling a network engine.
+        rows = [("192.0.2.15 (Ofis)", "28:6F:B9:00:00:00", "-", "80,443", "40", "A | B", "", "Apple"),
+                ("198.51.100.1", "-", "-", "22", "", "", "", "Enterprise")]
+        data = "".join(value + "\0" for row in rows for value in row)
+        completed = subprocess.run([str(COMMAND.parent / "host_avcisi.sh"), "--report-output"],
+                                   input=data, capture_output=True, check=True, text=True,
+                                   env=dict(os.environ, HOME=str(self.home)), cwd=self.home)
+        self.assertEqual(completed.stdout.splitlines()[0], "2 3 1 0 0 0 0 1")
+
+    def test_script_history_filter_summary_and_export(self):
+        self.produce_report()
+        self.expect("192.0.2.0/24", "192.0.2.15\t24\r")
+        self.expect("Yeniden eskiye", "g")
+        self.expect("kayıt okundu", "\r")
+        self.expect("Kurumsal", "d")
+        self.expect("Bulgular", "\r")
+        self.expect("Betik raporunu kaydet", "r")
+        self.expect("Rapor kaydedildi", " \t\t\r")
+        self.expect("Kaydedildi", "\r")
+        self.quit()
+        saved, = self.folder.glob("*.json")
+        data = json.loads(saved.read_text())
+        self.assertEqual(data["devices"][0]["name"], "Ofis")
+        self.assertEqual(data["devices"][0]["title"], "A | B")
+        self.assertEqual(data["scope"], "192.0.2.0/24")
+        self.assertEqual(data["service_count"], 2)
+
+    def test_latest_mac_and_script_csv(self):
+        self.produce_report()
+        self.expect("kayıt okundu", "s")
+        self.expect("MAC üreticisi", "m")
+        self.expect("Nokia Shanghai", "\r")
+        self.expect("Bulgular", "q")
+        self.expect("Betik raporunu kaydet", "r")
+        self.expect("Rapor kaydedildi", "\t\t\r")
+        self.expect("Kaydedildi", "\r")
+        self.quit()
+        self.assertEqual(len(list(self.folder.glob("*.csv"))), 2)
+
+    def test_cancel_update_and_settings(self):
+        self.expect("IEEE üretici listesi", "u")
+        self.expect("Betik işlemleri", "\r")
+        self.expect("masaüstü bildirimi açık", "n")
+        self.expect("gizlenecek", "i")
+        self.quit()
+
+    def test_ping_from_terminal(self):
+        self.expect("2 yanıt", "10.0.1.0/30p")
+        self.expect("Erişilebilirlik", "d")
+        self.expect("Bulgular", "\r")
+        self.expect("Ping raporunu kaydet", "r")
+        self.expect("Rapor kaydedildi", " \t\t\r")
+        self.expect("Kaydedildi", "\r")
+        self.quit()
+        saved, = self.folder.glob("*.json")
+        data = json.loads(saved.read_text())
+        self.assertEqual(data["ping"], {"replied": 2, "unanswered": 0, "errors": 0})
+        self.assertEqual([d["ip"] for d in data["devices"]], ["10.0.1.1", "10.0.1.2"])
+
+    def test_open_and_compare(self):
+        (self.folder / "new.csv").write_text("IP,OPEN_PORTS\n192.0.2.10,80\n")
+        (self.folder / "old.csv").write_text("IP,OPEN_PORTS\n192.0.2.10,443\n")
+        self.expect("Rapor aç", "o")
+        self.expect("kayıt okundu", "new.csv\r")
+        self.expect("Önceki raporu seç", "b")
+        self.expect("Değişti", "old.csv\r")
+        self.expect("443  →  80", "\r")
+        os.write(self.master, b"\r")
+        self.quit()

@@ -24,6 +24,10 @@
 #    ./host_avcisi.sh --stealth --warm-arp 10.0.0.0/24
 #    ./host_avcisi.sh --deep 192.168.1.10 --save
 #
+#  Report interface:
+#    --ui [report.csv|report.json]  Open the terminal report interface
+#    --vendor <MAC or OUI>         Look up a local manufacturer record
+#
 #  Options:
 #    --engine <type>            auto|naabu|rustscan|nmap
 #    --warm-arp                 Wake up ARP cache for better MAC/Vendor intel
@@ -47,6 +51,11 @@
 #===HELP_END===
 
 set -eo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${1:-}" == "--ui" ]]; then
+  shift
+  exec python3 -I "$SCRIPT_DIR/hostavcisi" "$@"
+fi
 SC_START=$(date +%s)
 
 # ---------------- Global Cleanup Trap ----------------
@@ -147,46 +156,81 @@ print_help(){
   ' "$0"
 }
 
-# ---------------- Optional vendor file ----------------
-# Moving this up so update_oui_database can use VENDOR_FILE correctly
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENDOR_FILE=""
-if [[ -f "./mac-vendor.txt" ]]; then
-  VENDOR_FILE="./mac-vendor.txt"
-elif [[ -f "${SCRIPT_DIR}/mac-vendor.txt" ]]; then
-  VENDOR_FILE="${SCRIPT_DIR}/mac-vendor.txt"
-fi
+# Local report operations are dispatched before any engine checks.
+VENDOR_FILE="$SCRIPT_DIR/mac-vendor.txt"
 
 update_oui_database() {
-  local url="https://standards-oui.ieee.org/oui/oui.txt"
-  # Use VENDOR_FILE if found, otherwise default to local directory
-  local target="${VENDOR_FILE:-./mac-vendor.txt}"
-  
-  echo "${BLU}[*] Updating OUI database...${RST}"
-  echo "${DIM}  Source: $url${RST}"
-  echo "${DIM}  Target: $target${RST}"
-  
-  if ! have curl; then echo "❌ curl not found."; return 1; fi
+  python3 -I "$SCRIPT_DIR/avci/bridge.py" update
+}
 
-  local tmp; tmp="$(track_tmp "$(mktemp -t oui_download.XXXXXX)")"
-  if curl -L -s -k "$url" -o "$tmp"; then
-    # Parse IEEE format to our compact format: XX:XX:XX<TAB>Vendor Name
-    # Robust regex for IEEE oui.txt format: catch XX-XX-XX and convert to XX:XX:XX
-    grep "(hex)" "$tmp" | \
-      sed -E 's/^([0-9A-Fa-f]{2})-([0-9A-Fa-f]{2})-([0-9A-Fa-f]{2})[[:space:]]+\(hex\)[[:space:]]+(.*)/\1:\2:\3\t\4/' | \
-      sed 's/\r//g' > "$target"
-    
-    if [[ -s "$target" ]]; then
-       echo "${GRN}[+] OUI database updated successfully ($target).${RST}"
-    else
-       echo "${RED}❌ Parsing failed. File is empty.${RST}"
-       return 1
-    fi
+finish_report() {
+  python3 -I "$SCRIPT_DIR/avci/bridge.py" finish "$@"
+}
+
+normalize_oui() {
+  # Clean OUI: converts any MAC to XX:XX:XX format (8 chars)
+  # Handles colon (aa:bb:cc), dash (aa-bb-cc), and Cisco dot-notation (aabb.cc11.2233)
+  local raw="$1"
+  local upper; upper=$(echo "$raw" | tr '[:lower:]' '[:upper:]')
+  # Cisco dot-notation: groups of 4 hex digits separated by dots → split to pairs
+  if [[ "$upper" =~ ^[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4}$ ]]; then
+    local stripped; stripped="${upper//.}"
+    printf "%s:%s:%s\n" "${stripped:0:2}" "${stripped:2:2}" "${stripped:4:2}"
+    return
+  fi
+  local clean; clean=$(echo "$upper" | sed 's/[-.]/:/g')
+  echo "$clean" | awk -F: '{printf("%02s:%02s:%02s\n", $1, $2, $3)}' | sed 's/ /0/g'
+}
+
+vendor_for_mac() {
+  local mac="$1"
+  [[ -z "$mac" || "$mac" == "-" ]] && { echo "-"; return; }
+
+  local oui; oui="$(normalize_oui "$mac")"
+  local src; src="${VENDOR_FILE:-./mac-vendor.txt}"
+
+  [[ ! -f "$src" ]] && { echo "($oui)"; return; }
+  [[ -n "${TMP_VENDOR_CACHE:-}" && -f "$TMP_VENDOR_CACHE" ]] && src="$TMP_VENDOR_CACHE"
+
+  # Try matching XX:XX:XX OR XX-XX-XX
+  local line; line=""
+  line=$(grep -m1 -i "^${oui}" "$src" 2>/dev/null || true)
+  if [[ -z "$line" ]]; then
+    local oui_dash; oui_dash=${oui//:/-}
+    line=$(grep -m1 -i "^${oui_dash}" "$src" 2>/dev/null || true)
+  fi
+
+  if [[ -n "$line" ]]; then
+    # Strip OUI and show vendor (handles TAB or space delimiters)
+    echo "$line" | sed -E 's/^[0-9A-Fa-f:,-]{6,12}[[:space:]]+//'
   else
-    echo "${RED}❌ Download failed.${RST}"
-    return 1
+    # Check for Randomized MAC (Locally Administered)
+    # Second hex digit of the first byte must be 2, 6, A, or E
+    if [[ "${oui:1:1}" =~ [26AEae] ]]; then
+       echo "${YLW}Randomized MAC${RST}"
+    else
+       echo "($oui)"
+    fi
   fi
 }
+
+case "${1:-}" in
+  --vendor)
+    if [[ $# -ne 2 ]] || ! [[ "$2" =~ ^([[:xdigit:]]{1,2}[:-]){2}[[:xdigit:]]{1,2}(([:-][[:xdigit:]]{1,2}){3})?$ || "$2" =~ ^[[:xdigit:]]{4}\.[[:xdigit:]]{4}\.[[:xdigit:]]{4}$ ]]; then
+      echo "MAC veya OUI girin. Örnek 28:6F:B9" >&2
+      exit 2
+    fi
+    [[ -f "$VENDOR_FILE" ]] || { echo "Üretici dosyası bulunamadı." >&2; exit 1; }
+    vendor_for_mac "$2"
+    exit 0 ;;
+  --report-notify)
+    send_notification "Host Avcısı" "Rapor kaydedildi."
+    exit 0 ;;
+  --report-output)
+    shift
+    finish_report 1 "$@"
+    exit 0 ;;
+esac
 
 check_deps() {
   local missing=()
@@ -218,8 +262,6 @@ if [[ ! " $* " == *" --help "* && ! " $* " == *" -h "* && ! " $* " == *" --updat
     echo
     if [[ "$opt" == "y" || "$opt" == "Y" ]]; then
       update_oui_database
-      # Update VENDOR_FILE variable after download
-      VENDOR_FILE="./mac-vendor.txt"
     else
       echo "${DIM}    Skipping... Use --update-oui later to fix this.${RST}"
     fi
@@ -377,21 +419,6 @@ PY
 }
 
 
-normalize_oui() {
-  # Clean OUI: converts any MAC to XX:XX:XX format (8 chars)
-  # Handles colon (aa:bb:cc), dash (aa-bb-cc), and Cisco dot-notation (aabb.cc11.2233)
-  local raw="$1"
-  local upper; upper=$(echo "$raw" | tr '[:lower:]' '[:upper:]')
-  # Cisco dot-notation: groups of 4 hex digits separated by dots → split to pairs
-  if [[ "$upper" =~ ^[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4}$ ]]; then
-    local stripped; stripped="${upper//.}"
-    printf "%s:%s:%s\n" "${stripped:0:2}" "${stripped:2:2}" "${stripped:4:2}"
-    return
-  fi
-  local clean; clean=$(echo "$upper" | sed 's/[-.]/:/g')
-  echo "$clean" | awk -F: '{printf("%02s:%02s:%02s\n", $1, $2, $3)}' | sed 's/ /0/g'
-}
-
 # ---------------- Deep confirm ----------------
 deep_fingerprint() {
   local ip="$1"
@@ -480,7 +507,7 @@ if [[ "$ENGINE" == "naabu" ]]; then
   echo "  ${ORG}naabu:${RST} rate=${YLW}${RATE}${RST} timeout=${YLW}${NAABU_TIMEOUT}ms${RST} retries=${YLW}${NAABU_RETRIES}${RST} hard_timeout=${YLW}${NAABU_HARD_TIMEOUT}s${RST}"
 fi
 
-if [[ -n "$VENDOR_FILE" ]]; then
+if [[ -f "$VENDOR_FILE" ]]; then
   echo "  ${ORG}mac-vendor=${RST}${YLW}${VENDOR_FILE}${RST}"
 else
   echo "  ${ORG}mac-vendor=${RST}${DIM}not found (optional)${RST}"
@@ -805,7 +832,7 @@ mac_for_ip() {
 
 TMP_VENDOR_CACHE=""
 build_vendor_cache_for_ouis() {
-  [[ -z "$VENDOR_FILE" ]] && return 0
+  [[ -f "$VENDOR_FILE" ]] || return 0
   local tmp ouilist
   tmp="$(track_tmp "$(mktemp -t vendor_cache.XXXXXX)")"; TMP_VENDOR_CACHE="$tmp"
   ouilist="$(track_tmp "$(mktemp -t oui_list.XXXXXX)")"
@@ -822,37 +849,6 @@ build_vendor_cache_for_ouis() {
   rm -f "$ouilist" || true
 }
 
-vendor_for_mac() {
-  local mac="$1"
-  [[ -z "$mac" || "$mac" == "-" ]] && { echo "-"; return; }
-  
-  local oui; oui="$(normalize_oui "$mac")"
-  local src; src="${VENDOR_FILE:-./mac-vendor.txt}"
-  
-  [[ ! -f "$src" ]] && { echo "($oui)"; return; }
-  [[ -n "${TMP_VENDOR_CACHE:-}" && -f "$TMP_VENDOR_CACHE" ]] && src="$TMP_VENDOR_CACHE"
-  
-  # Try matching XX:XX:XX OR XX-XX-XX
-  local line; line=""
-  line=$(grep -m1 -i "^${oui}" "$src" 2>/dev/null || true)
-  if [[ -z "$line" ]]; then
-    local oui_dash; oui_dash=${oui//:/-}
-    line=$(grep -m1 -i "^${oui_dash}" "$src" 2>/dev/null || true)
-  fi
-  
-  if [[ -n "$line" ]]; then
-    # Strip OUI and show vendor (handles TAB or space delimiters)
-    echo "$line" | sed -E 's/^[0-9A-Fa-f:,-]{6,12}[[:space:]]+//' | xargs
-  else
-    # Check for Randomized MAC (Locally Administered)
-    # Second hex digit of the first byte must be 2, 6, A, or E
-    if [[ "${oui:1:1}" =~ [26AEae] ]]; then
-       echo "${YLW}Randomized MAC${RST}"
-    else
-       echo "($oui)"
-    fi
-  fi
-}
 build_vendor_cache_for_ouis
 
 # ---------------- Labels & Confidence ----------------
@@ -1153,6 +1149,7 @@ step_progress 5 "Analysis & Labeling"
 echo
 # We collect all row data first to calculate maximum required widths
 declare -a TABLE_DATA
+REPORT_FIELDS=()
 # Add header to calculations
 TABLE_DATA+=("IP|MAC|VENDOR|OPEN_PORTS|CF|TITLE|SSL/TLS|LABELS")
 
@@ -1193,9 +1190,11 @@ for row in "${RESULTS[@]}"; do
     tech="$(intel_tech "$ip")"
     lbl="$(label_from_intel "$lbl" "$title" "$tls" "$tech" "$ven")"
     cf="$(confidence_score "$ports" "$ven" "$title" "$tls" "$tech")"
-    TABLE_DATA+=("$_ip_disp|$mac|$ven|$ports|$cf|$title|$tls|$lbl")
+    REPORT_FIELDS+=("$_ip_disp" "$mac" "$ven" "$ports" "$cf" "$title" "$tls" "$lbl")
+    TABLE_DATA+=("$_ip_disp|$mac|$ven|$ports|$cf|${title//|/¦}|${tls//|/¦}|$lbl")
   else
     lbl="$(label_vendor_context "$ven")"
+    REPORT_FIELDS+=("$_ip_disp" "$mac" "$ven" "$ports" "" "" "" "$lbl")
     TABLE_DATA+=("$_ip_disp|$mac|$ven|$ports| | | |${lbl:-"-"}")
   fi
 done
@@ -1255,15 +1254,12 @@ done
 # --- Final Infrastructure Summary (Clean Alignment) ---
 SC_END=$(date +%s); SC_DIFF=$((SC_END - SC_START))
 
-# Sanitize counts to ensure they are pure numbers
-H_COUNT=$(echo "${#FINAL_HOSTS[@]}" | tr -dc '0-9')
-P_COUNT=$(printf "%s" "${RESULTS[@]}" | grep -o "," | wc -l | tr -dc '0-9')
-ENT_COUNT=$(printf "%s\n" "${TABLE_DATA[@]}" | { grep -c "Enterprise" || true; } | tr -dc '0-9')
-IOT_COUNT=$(printf "%s\n" "${TABLE_DATA[@]}" | { grep -c "IoT" || true; } | tr -dc '0-9')
-VIRT_COUNT=$(printf "%s\n" "${TABLE_DATA[@]}" | { grep -c "Virt" || true; } | tr -dc '0-9')
-STOR_COUNT=$(printf "%s\n" "${TABLE_DATA[@]}" | { grep -c "Storage" || true; } | tr -dc '0-9')
-NET_COUNT=$(printf "%s\n" "${TABLE_DATA[@]}" | { grep -c "Network" || true; } | tr -dc '0-9')
-APPLE_COUNT=$(printf "%s\n" "${TABLE_DATA[@]}" | { grep -c "Apple" || true; } | tr -dc '0-9')
+# Transfer completed fields without interpreting pipes or exposing them in argv.
+report_output="$(
+  if (( ${#REPORT_FIELDS[@]} )); then printf '%s\0' "${REPORT_FIELDS[@]}"; fi |
+    finish_report "$SAVE_CSV"
+)"
+read -r H_COUNT P_COUNT ENT_COUNT IOT_COUNT VIRT_COUNT STOR_COUNT NET_COUNT APPLE_COUNT <<< "$report_output"
 
 echo
 echo "${MAG}============================================================${RST}"
@@ -1294,38 +1290,7 @@ echo "  ${ORG}• Deep Scan :${RST} Confirm with ${YLW}./host_avcisi.sh $SUBNET 
 
 # ---------------- CSV Output ----------------
 if [[ "$SAVE_CSV" -eq 1 ]]; then
-  TIMESTAMP="$(date +"%d-%m-%Y-%H-%M")"
-  CSV_NAME="host-avcisi-${TIMESTAMP}.csv"
-  CSV_PATH="$HOME/Desktop/$CSV_NAME"
-  
-  # Professional CSV Export using Python (Quotes + Semicolon + Excel Hint + Emoji Cleanup)
-  python3 - <<'PY' "$CSV_PATH" "${TABLE_DATA[@]}"
-import csv, sys, re
-path = sys.argv[1]
-data = sys.argv[2:]
-
-def clean_for_csv(text):
-    if not text: return ""
-    # 1. Remove ANSI color codes
-    text = re.sub(r'\x1b\[[0-9;]*[mK]', '', text)
-    # 2. Remove Emojis and miscellaneous symbols that break Excel
-    # This range covers most common emojis and symbols
-    text = re.sub(r'[\U00010000-\U0010ffff]', '', text) # Emojis
-    text = re.sub(r'[\u2600-\u27BF]', '', text)         # Symbols
-    text = re.sub(r'[\u2300-\u23FF]', '', text)         # Technical symbols
-    # 3. Clean any accidental newlines inside fields
-    return text.replace('\n', ' ').replace('\r', ' ').strip()
-
-with open(path, 'w', encoding='utf-8-sig', newline='') as f:
-    # Add 'sep=;' so Excel doesn't ask and correctly splits columns instantly
-    f.write("sep=;\n")
-    writer = csv.writer(f, delimiter=';', quotechar='"', quoting=csv.QUOTE_ALL)
-    for row in data:
-        if row and '|' in row:
-            fields = [clean_for_csv(f) for f in row.split('|')]
-            writer.writerow(fields)
-PY
-  
+  CSV_PATH="${report_output#*$'\n'}"
   echo
   echo "${GRN}[+] CSV saved (Excel-ready):${RST} ${YLW}${CSV_PATH}${RST}"
 fi

@@ -3,3 +3,7 @@ mac-vendor.txt
 *.csv
 memory-bank/
 CLAUDE.md
+
+__pycache__/
+*.py[cod]
+.obsidian/

@@ -1,0 +1,86 @@
+"""Consume local, completed report fields from Bash. Never start a scan."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from avci import integration, reports
+from avci.model import clean
+
+IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
+
+
+def decode_rows(payload):
+    if not payload:
+        return []
+    fields = payload.decode("utf-8", errors="replace").split("\0")
+    if fields.pop() or len(fields) % len(reports.FIELDS):
+        raise ValueError("Eksik betik çıktısı. Rapor yazılmadı.")
+    devices = []
+    for i in range(0, len(fields), len(reports.FIELDS)):
+        record = dict(zip(reports.FIELDS, fields[i:i + len(reports.FIELDS)]))
+        record["LABELS"] = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\u2300-\u23ff\ufe0f]", "",
+                                   record["LABELS"])
+        devices.append(reports.from_row(record, False))
+    if len({d.ip for d in devices}) != len(devices):
+        raise ValueError("Rapor aynı IP adresi için birden çok satır içeriyor.")
+    return devices
+
+
+def finish(payload, save, folder=None):
+    devices = decode_rows(payload)
+    counts = reports.summary(devices)
+    print(" ".join(map(str, counts)))
+    if save:
+        path = reports.save(folder or integration.default_folder(), "CSV", devices, script=folder is None)
+        print(path.name if folder else path)
+
+
+def replace_database(raw, path):
+    entries = {}
+    for match in re.finditer(rb"(?mi)^([0-9a-f]{2}-[0-9a-f]{2}-[0-9a-f]{2})[ \t]+\(hex\)[ \t]+([^\r\n]+)", raw):
+        key = match[1].decode("ascii").upper().replace("-", ":")
+        name = clean(match[2].decode("utf-8", errors="replace"))
+        if name:
+            entries[key] = name
+    previous = 0
+    if path.is_file():
+        with path.open("rb") as stream:
+            previous = sum(1 for line in stream if line.strip())
+    if len(entries) < max(10000, previous * 0.95):
+        raise ValueError("IEEE verisi eksik veya geçersiz. Mevcut dosya korunuyor.")
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".oui-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            for key, value in entries.items():
+                stream.write(f"{key}\t{value}\n")
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    return len(entries)
+
+
+def update():
+    result = subprocess.run(["curl", "-q", "--proto", "=https", "--fail", "--silent",
+                             "--show-error", "--max-time", "40", "--max-filesize", "33554432",
+                             IEEE], stdout=subprocess.PIPE, check=True, timeout=43)
+    count = replace_database(result.stdout, integration.DATABASE)
+    print(f"Üretici dosyası güncellendi · {count} kayıt")
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["update"]:
+            update()
+        elif len(sys.argv) in (3, 4) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
+            directory = Path(sys.argv[3]) if len(sys.argv) == 4 else None
+            finish(sys.stdin.buffer.read(), sys.argv[2] == "1", directory)
+        else:
+            raise ValueError("Geçersiz rapor işlemi.")
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        sys.exit(clean(exc))
