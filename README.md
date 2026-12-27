@@ -2,6 +2,13 @@
   <img src="assets/logo.png" width="450" alt="Host Avcısı">
 </p>
 
+[![Google Gemini](https://img.shields.io/badge/Google%20Gemini-886FBF?logo=googlegemini&logoColor=fff)](#)
+[![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
+[![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
+[![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
+[![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
+
 # Host Avcısı 3.0.0
 
 Host Avcısı, macOS ve Linux için Türkçe bir terminal arayüzüdür. Yerel ağdaki cihazların ping yanıtlarını kontrol edebilir, Bash betiğinin kaydettiği raporları inceleyebilir ve iki rapor arasındaki değişiklikleri karşılaştırabilirsiniz.
