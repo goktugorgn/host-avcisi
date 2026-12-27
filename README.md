@@ -11,9 +11,50 @@
 
 # Host Avcısı 3.0.0
 
-Host Avcısı, macOS ve Linux için Türkçe bir terminal arayüzüdür. Yerel ağdaki cihazların ping yanıtlarını kontrol edebilir, Bash betiğinin kaydettiği raporları inceleyebilir ve iki rapor arasındaki değişiklikleri karşılaştırabilirsiniz.
+**Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. 3.0 ile gelen Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
-## Hızlı başlangıç
+[Özellikler](#özellikler) · [Kurulum](#kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+
+## Özellikler
+
+### Bash betiği
+
+| Özellik | İşlev |
+| --- | --- |
+| Çoklu motor desteği | Betik Naabu, RustScan ve Nmap ile çalışır. Kullanılan motor ve kurulu araçlar raporun içeriğini etkiler. |
+| Temel tarama ve derinlemesine analiz | Standart sonuçlarda açık portlar, derin analizde servis ve sürüm ayrıntıları yer alabilir. |
+| Web ve TLS bilgileri | ProjectDiscovery httpx entegrasyonu web başlıklarını, teknoloji bilgilerini ve sertifika ayrıntılarını değerlendirir. |
+| Gizli mod (Stealth) | Bash betiğine özgü bir keşif modudur. Terminal arayüzündeki ping işleminden bağımsızdır. Ağda görünmezlik garantisi vermez. |
+| MAC ve üretici bilgisi | Yerel IEEE OUI listesiyle üretici eşleştirmesi yapar. Yerel olarak atanmış bir adres (LAA) rastgele oluşturulmuş olabilir. Bu adreslerde üretici bilgisi yanıltıcı olabilir. |
+| İlerleme ve bildirimler | Betik işlem aşamasını ve geçen süreyi gösterir. Desteklenen sistemlerde işlem bitince masaüstü bildirimi gönderir. |
+| Excel uyumlu CSV | Kaydedilen raporlar 3.0 arayüzünde doğrudan açılır. |
+
+### Akıllı etiketleme ve altyapı özeti
+
+Betik, üretici ve servis bilgilerine göre bir cihaza birden fazla etiket verebilir. **Bulgular** sekmesinde bir satırı seçip **Enter** ile etiketlerin yanındaki üretici, başlık ve TLS bilgilerini inceleyin.
+
+| Etiket örnekleri | Anlamı |
+| --- | --- |
+| 🛠️ iLO · IPMI · iDRAC | Sunucu yönetim arabirimleri |
+| 🏗️ Enterprise | Kurumsal donanım |
+| 🧊 ESXi · Proxmox | Sanallaştırma platformları |
+| NAS · Storage | Ağ depolama sistemleri |
+| 📹 CCTV · IoT | Kamera ve bağlı cihazlar |
+| 🍎 Apple/AirPlay | Apple cihazları ve medya servisleri |
+
+**D** ile açılan özet, cihaz ve açık port toplamlarının yanında kurumsal donanım, IoT, sanallaştırma, depolama, ağ ekipmanı ve Apple/AirPlay sayılarını gösterir. Kategoriler rapordaki etiketlerden hesaplanır. Aynı cihaz farklı kategorilerde sayılabilir.
+
+### 3.0 terminal arayüzü
+
+- **Betik** sekmesi yerel adres seçimini, otomatik maske önerisini, ping kontrolünü ve rapor filtrelerini bir araya getirir.
+- **Bulgular** sekmesinde eski Bash raporlarını, **Fark** sekmesinde iki rapor arasındaki değişiklikleri görebilirsiniz.
+- **Çıktı** sekmesinden Excel için CSV, tekrar işlemek için JSON veya tarayıcıda okumak için HTML kaydedebilirsiniz.
+
+Arayüz ve betik aynı üretici listesini ve CSV biçimini kullanır. Arayüzden başlatılan ağ işlemi ping kontrolüdür. Betiğin port taraması, derin analiz ve gizli mod işlemleri arayüzden başlatılamaz.
+
+## Kurulum
+
+### Gereksinimler
 
 Python 3.9 veya üzeri, `curses`, Bash ve en az **68 sütun × 21 satır** boyutunda UTF-8 destekli bir terminal gerekir. Arayüz için `sudo` veya `pip` kurulumu gerekmez.
 
@@ -88,6 +129,88 @@ Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, s
 
 CSV ve JSON çıktılarını yeniden açabilirsiniz. HTML çıktısını tarayıcıda görüntüleyebilirsiniz. Varsayılan kayıt konumu `~/Desktop` dizinidir. Bu dizin yoksa uygulama ev dizinini kullanır.
 
+## Kullanım örnekleri
+
+### Terminalden başlatma
+
+Proje dizininde aşağıdaki komutlardan birini kullanın. İlk ikisi aynı ekranı açar. Son ikisi mevcut bir raporla başlar.
+
+```bash
+./hostavcisi
+./host_avcisi.sh --ui
+./hostavcisi "$HOME/Desktop/rapor.csv"
+./host_avcisi.sh --ui "$HOME/Desktop/rapor.json"
+```
+
+### Tek cihazı veya bir alt ağı raporda bulma
+
+**O** ile bir rapor açın. **F1** sekmesinde aşağıdaki değerlerden birini girip **Filtrele** seçeneğini kullanın. Filtre yalnızca açık raporu okur.
+
+| IPv4 adresi veya CIDR | Alt ağ / maske | Görünen kayıtlar |
+| --- | --- | --- |
+| `192.0.2.15/32` | Boş | Yalnızca 192.0.2.15 |
+| `192.0.2.15/24` | Boş | 192.0.2.0/24 içindeki kayıtlar |
+| `192.0.2.15` | `255.255.255.0` | Aynı /24 içindeki kayıtlar |
+| Boş | Boş | Tüm kayıtlar |
+
+### Bir ProLiant sunucusunun kaydını inceleme
+
+Örneğin aşağıdaki içeriği UTF-8 olarak `ornek.csv` adıyla kaydedin. Adresler ve cihaz bilgileri temsilidir.
+
+```csv
+IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS
+192.0.2.15 (sunucu-01);02:00:00:00:00:15;HPE;443;;ProLiant DL380 - iLO;sunucu-01.example;Enterprise,iLO
+192.0.2.20 (depo-01);02:00:00:00:00:20;Ornek NAS;443;;Depolama;depo-01.example;Storage
+```
+
+```bash
+./hostavcisi ornek.csv
+```
+
+**F2** ile `sunucu-01` satırını seçip **Enter** tuşuna basın. Bu örnekte model bilgisi başlıkta, yönetim arabirimi ise etiketlerde görünür. Gerçek raporda yalnızca HPE üretici adı veya iLO etiketi varsa kesin modeli doğrulamak için kurumun donanım kaydına bakın.
+
+### İki raporu karşılaştırma
+
+1. Örnekteki dosyayı `yeni.csv` adıyla kopyalayın. Kopyadaki `depo-01` satırını silin ve `sunucu-01` başlığını değiştirin.
+2. `./hostavcisi yeni.csv` komutuyla güncel raporu açın. **F3 → B** ile önceki rapor olarak `ornek.csv` dosyasını seçin.
+3. Sunucu için **Değişti**, depolama cihazı için **Çıktı** görünür. Yalnızca güncel raporda bulunan IP adresleri **Eklendi** olarak işaretlenir.
+
+Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi değiştiğinde eski ve yeni adresler iki ayrı kayıt olarak görünebilir.
+
+### MAC üreticisini sorgulama
+
+Arayüzde **M** ile veya terminalde aşağıdaki komutlardan biriyle aynı yerel listeyi sorgulayabilirsiniz. İlk komut üretici ön ekini, ikincisi tam MAC adresini kullanır.
+
+```bash
+./host_avcisi.sh --vendor 28:6F:B9
+./host_avcisi.sh --vendor 28:6F:B9:00:00:01
+```
+
+Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu kullanın. Güncelleme proje klasöründeki `mac-vendor.txt` dosyasının üzerine yazar.
+
+```bash
+./host_avcisi.sh --update-oui
+```
+
+## Seçenekler
+
+| Komut veya seçenek | Arayüzdeki karşılığı |
+| --- | --- |
+| `hostavcisi [rapor]` veya `host_avcisi.sh --ui [rapor]` | Arayüzü açar. Çalışırken **O** ile başka bir CSV veya JSON seçebilirsiniz. |
+| `hostavcisi --version` | Sağ üstteki sürüm bilgisi |
+| `host_avcisi.sh --vendor` | **M** ile MAC veya OUI sorgusu |
+| `host_avcisi.sh --update-oui` | **U** ile IEEE üretici listesini yenileme |
+| `--save` | Bash sonuçlarını CSV olarak kaydeder. Arayüzde **F4** ile biçim seçebilirsiniz. |
+| `--no-progress` | Betiğin ilerleme göstergesini kapatır. Arayüzün kendi işlem durumu ayarı **I** tuşundadır. |
+
+**Rapor geçmişi** varsayılan kayıt dizininde `host-avcisi-*.csv` adına uyan dosyaları arar. Farklı adla veya başka dizine kaydettiğiniz bir dosya geçmişte görünmüyorsa **O** ile açın.
+
+## Örnek çıktı
+
+Klasik Bash betiğinin tablo görünümü aşağıdadır. Yeni terminal arayüzünün [başlangıç ekranı](#terminal-görünümü) yukarıda yer alır.
+
+![Klasik Host Avcısı betiğinin terminal çıktısı](assets/ui_screenshot.png)
+
 ## Geliştirme ve test
 
 Yerel adresleri listelemek için Linux’ta `ip` (`iproute2`), macOS’ta `ifconfig` kullanılır. Erişilebilirlik kontrolü için `ping`, üretici listesini güncellemek için `curl` gerekir.
@@ -98,5 +221,9 @@ python3 -m unittest discover -s tests
 bash -n host_avcisi.sh
 bash tests/test_host_avcisi.sh </dev/null
 ```
+
+## Katkıda bulunma
+
+Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugorgn/host-avcisi/issues) üzerinden paylaşabilirsiniz. Görüntüleme sorunlarında işletim sistemini, terminal boyutunu ve Host Avcısı sürümünü belirtin. Ekran görüntülerinden gerçek cihaz adlarını ve adreslerini kaldırın.
 
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
