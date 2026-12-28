@@ -29,9 +29,11 @@ class ScriptBridgeTests(unittest.TestCase):
         self.assertEqual(integration.history(self.folder), [current, old])
 
     def test_csv_with_one_service_and_separator(self):
-        fields = ["192.0.2.1", "-", "Apple", "80", "50", "=A|B", "", "🏗️ Enterprise,Apple,Apple"]
+        fields = ["192.0.2.1", "-", "Apple", "80", "50", "=A|B", "", "🏗️ Enterprise,Apple,Apple",
+                  "nginx, PHP"]
         rows = bridge.decode_rows(("\0".join(fields) + "\0").encode())
         self.assertEqual(rows[0].labels, "🏗️ Enterprise,Apple,Apple")
+        self.assertEqual(rows[0].tech, "nginx, PHP")
         self.assertEqual(reports.summary(rows), (1, 1, 1, 0, 0, 0, 0, 1))
         path = integration.export_csv(self.folder, rows)
         self.assertEqual(reports.load(path), rows)

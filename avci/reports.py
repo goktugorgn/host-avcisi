@@ -13,7 +13,7 @@ import os
 from . import reachability
 from .model import Device, clean, parse_ports
 
-FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS")
+FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
 FORMATS = ("CSV", "JSON", "HTML")
 CATEGORIES = {"Enterprise": "Kurumsal", "IoT": "IoT / Akıllı ev", "Virt": "Sanallaştırma",
               "Storage": "Depolama / NAS", "Network": "Ağ ekipmanı", "Apple": "Apple / AirPlay"}
@@ -66,7 +66,7 @@ def summary(devices):
 
 def cells(device):
     return (device.display_ip, device.mac, device.vendor, device.services,
-            device.confidence, device.title, device.tls, device.labels)
+            device.confidence, device.title, device.tls, device.labels, device.tech)
 
 
 def safe_cell(text):
@@ -112,7 +112,8 @@ def from_row(row, is_csv):
         vendor = ""
     return Device(IPv4Address(match[1]), match[2] or field("NAME"), mac,
                   vendor, parse_ports(data.get("OPEN_PORTS", data.get("PORTS"))),
-                  field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"))
+                  field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"),
+                  field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"))
 
 
 def csv_rows(stream):
@@ -173,7 +174,7 @@ def load(path):
 def record(device):
     return dict(ip=str(device.ip), name=device.name, mac=device.mac, vendor=device.vendor,
                 ports=list(device.ports), cf=device.confidence, title=device.title,
-                tls=device.tls, labels=device.labels)
+                tls=device.tls, labels=device.labels, tech=device.tech)
 
 
 def write_html(out, devices, network, services):

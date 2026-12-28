@@ -10,7 +10,8 @@ from .widgets import (ACCENT, ACTIVE, DIM, ENTER, ERROR, GOOD, HEAD, LABEL, NORM
                       PORT, SELECT, WARN, Canvas, Editor, palette, width)
 
 TABS = ("Betik", "Bulgular", "Fark", "Çıktı")
-FIELDS = ("Adres", "MAC", "Üretici", "Açık portlar", "Güven", "Başlık", "TLS", "Etiketler")
+FIELDS = ("Adres", "MAC", "Üretici", "Açık portlar", "Güven", "Başlık", "TLS", "Etiketler",
+          "Teknolojiler")
 ASCII_LOGO = (
     "░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀",
     "░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░",
@@ -275,10 +276,20 @@ class App:
             self.deep_report, self.deep_target = report, plan.target
             self.deep_hosts = deep.hosts_by_ip(report)
             self.network, self.devices = scope(plan.target), devices
+            saved = None
+            try:
+                saved = reports.save(integration.default_folder(), "CSV", devices,
+                                     network=self.network, script=True)
+            except (OSError, ValueError):
+                saved = None
+            self.source = saved
             self.reference, self.baseline = None, []
             self.refresh()
             self.tab, self.focus, self.row = 1, 0, 0
-            self.notice(f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  {self.total} açık port")
+            message = f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  {self.total} açık port"
+            if saved is not None:
+                message += f"  ·  {clean(saved.name)}"
+            self.notice(message)
             return
         path = scanner.saved_report(result.output)
         if path is None:

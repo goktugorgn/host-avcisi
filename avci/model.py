@@ -77,6 +77,7 @@ class Device:
     title: str = ""
     tls: str = ""
     labels: str = ""
+    tech: str = ""
 
     @property
     def display_ip(self):

@@ -79,7 +79,7 @@ class ReportTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.a = Device(IP("192.0.2.1"), "çalışma", vendor="A;B", ports=(22, 80, 443),
-                        title="=Portal | <Home>", tls="site", labels="Şube")
+                        title="=Portal | <Home>", tls="site", labels="Şube", tech="nginx, PHP")
         self.b = Device(IP("192.0.2.10"), ports=(80, 443))
 
     def test_round_trip_and_permissions(self):

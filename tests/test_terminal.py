@@ -119,8 +119,8 @@ with patch.object(scanner, "run", fake_run), \\
 
     def produce_report(self):
         # Exercise the real shell output path without calling a network engine.
-        rows = [("192.0.2.15 (Ofis)", "28:6F:B9:00:00:00", "-", "80,443", "40", "A | B", "", "Apple"),
-                ("198.51.100.1", "-", "-", "22", "", "", "", "Enterprise")]
+        rows = [("192.0.2.15 (Ofis)", "28:6F:B9:00:00:00", "-", "80,443", "40", "A | B", "", "Apple", ""),
+                ("198.51.100.1", "-", "-", "22", "", "", "", "Enterprise", "")]
         data = "".join(value + "\0" for row in rows for value in row)
         completed = subprocess.run([str(COMMAND.parent / "host_avcisi.sh"), "--report-output"],
                                    input=data, capture_output=True, check=True, text=True,

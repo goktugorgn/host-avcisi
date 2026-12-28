@@ -137,6 +137,17 @@ def certificate_cn(host):
     return lines[0] if lines else ""
 
 
+def technology(host):
+    values = []
+    for port in host.get("ports", []):
+        for value in (port.get("product") or "",
+                      port.get("scripts", {}).get("http-server-header") or ""):
+            value = clean(value)
+            if value and value not in values:
+                values.append(value)
+    return ", ".join(values)
+
+
 def devices_from_report(report):
     devices = []
     for host in report.get("hosts", []):
@@ -152,7 +163,7 @@ def devices_from_report(report):
         # -Pn marks every address as up; skip addresses with no evidence at all.
         if not ports and not mac_address and not name:
             continue
-        labels = details.port_labels(ports)
+        labels = details.port_labels(ports, name)
         devices.append(Device(
             ip,
             name,
@@ -163,6 +174,7 @@ def devices_from_report(report):
             http_title(host),
             certificate_cn(host),
             labels,
+            technology(host),
         ))
     return sorted(devices, key=lambda device: device.ip)
 
@@ -209,6 +221,7 @@ def deep_device_sections(host, device):
         ("Web adresleri", "  ·  ".join(urls) if urls else "—"),
         ("Web başlığı", device.title or "—"),
         ("TLS sertifikası", device.tls or "—"),
+        ("Teknolojiler", device.tech or "—"),
     ]
     scripts = []
     for script_id, output in host.get("scripts", {}).items():

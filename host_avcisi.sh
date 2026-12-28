@@ -1404,7 +1404,7 @@ intel_tls(){ intel_for_ip "$1" 3; }
 intel_tech(){ intel_for_ip "$1" 4; }
 
 label_from_intel() {
-  local base="$1" title="$2" tls="$3" tech="$4" vendor="$5"
+  local base="$1" title="$2" tls="$3" tech="$4" vendor="$5" hostname="${6:-}"
   local out="$base"
   add(){
     local tag="$1"
@@ -1416,6 +1416,7 @@ label_from_intel() {
   c="$(echo "${tls:-}" | tr '[:upper:]' '[:lower:]')"
   g="$(echo "${tech:-}" | tr '[:upper:]' '[:lower:]')"
   v="$(echo "${vendor:-}" | tr '[:upper:]' '[:lower:]')"
+  local h; h="$(echo "${hostname:-}" | tr '[:upper:]' '[:lower:]')"
 
   # Primary detections
   [[ "$t" == *"synology"* || "$c" == *"synology"* ]] && add "🗃️ Synology*"
@@ -1452,6 +1453,22 @@ label_from_intel() {
   [[ "$t" == *"shelly"* ]] && add "🏠 Shelly*"
   [[ "$t" == *"tasmota"* ]] && add "🏠 Tasmota*"
   [[ "$t" == *"home assistant"* || "$t" == *"homeassistant"* ]] && add "🏠 HomeAssistant*"
+
+  # Hostname context (PTR / mDNS names collected during discovery)
+  if [[ -n "$h" ]]; then
+    if [[ "$h" == *nas* || "$h" == *storage* || "$h" == *synology* || "$h" == *qnap* || "$h" == *truenas* ]]; then add "🗃️ Storage"; fi
+    if [[ "$h" == *print* || "$h" == *epson* || "$h" == *canon* || "$h" == *brother* ]]; then add "🖨️ Printer"; fi
+    if [[ "$h" == *cam* || "$h" == *kamera* || "$h" == *nvr* || "$h" == *dvr* ]]; then add "📹 CCTV"; fi
+    if [[ "$h" == *router* || "$h" == *gateway* || "$h" == *firewall* || "$h" == *switch* || "$h" == *wifi* || "$h" == *unifi* ]]; then add "🔌 Network"; fi
+    if [[ "$h" == *ilo* || "$h" == *idrac* || "$h" == *ipmi* || "$h" == *bmc* || "$h" == *cimc* ]]; then add "🛠️ Management"; fi
+    if [[ "$h" == *esxi* || "$h" == *vcenter* || "$h" == *proxmox* || "$h" == *hyperv* || "$h" == *pve* ]]; then add "🧊 Virt"; fi
+    if [[ "$h" == *apple* || "$h" == *iphone* || "$h" == *ipad* || "$h" == *macbook* || "$h" == *airplay* ]]; then add "🍎 Apple"; fi
+    if [[ "$h" == *mail* || "$h" == *smtp* || "$h" == *imap* || "$h" == *exchange* ]]; then add "📧 Mail"; fi
+    if [[ "$h" == *dns* || "$h" == *pihole* || "$h" == *pi-hole* ]]; then add "🕳️ DNS"; fi
+    if [[ "$h" == *homeassistant* || "$h" == *hass* ]]; then add "🏠 HomeAssistant"; fi
+    if [[ "$h" == www* || "$h" == web* || "$h" == *nginx* || "$h" == *apache* ]]; then add "🌐 WEB"; fi
+    if [[ "$h" == *mysql* || "$h" == *postgres* || "$h" == *mssql* || "$h" == *redis* || "$h" == *mongo* || "$h" == db-* || "$h" == db.* ]]; then add "🗄️ DB"; fi
+  fi
   
   # Vendor contextual addition
   v_ctx="$(label_vendor_context "$vendor")"
@@ -1525,13 +1542,13 @@ for row in "${RESULTS[@]}"; do
     title="$(intel_title "$ip")"; title="${title:-"-"}"
     tls="$(intel_tls "$ip")"; tls="${tls:-"-"}"
     tech="$(intel_tech "$ip")"
-    lbl="$(label_from_intel "$lbl" "$title" "$tls" "$tech" "$ven")"
+    lbl="$(label_from_intel "$lbl" "$title" "$tls" "$tech" "$ven" "$hname")"
     cf="$(confidence_score "$ports" "$ven" "$title" "$tls" "$tech")"
-    REPORT_FIELDS+=("$_ip_disp" "$mac" "$ven" "$ports" "$cf" "$title" "$tls" "$lbl")
+    REPORT_FIELDS+=("$_ip_disp" "$mac" "$ven" "$ports" "$cf" "$title" "$tls" "$lbl" "$tech")
     TABLE_DATA+=("$_ip_disp|$mac|$ven|$ports|$cf|${title//|/¦}|${tls//|/¦}|$lbl")
   else
-    lbl="$(label_vendor_context "$ven")"
-    REPORT_FIELDS+=("$_ip_disp" "$mac" "$ven" "$ports" "" "" "" "$lbl")
+    lbl="$(label_from_intel "$lbl" "" "" "" "$ven" "$hname")"
+    REPORT_FIELDS+=("$_ip_disp" "$mac" "$ven" "$ports" "" "" "" "$lbl" "")
     TABLE_DATA+=("$_ip_disp|$mac|$ven|$ports| | | |${lbl:-"-"}")
   fi
 done

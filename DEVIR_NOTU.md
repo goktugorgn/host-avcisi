@@ -18,7 +18,8 @@ Bu işlevler `host_avcisi.sh` dosyasından kaldırılmadı. İstenen tam entegra
 - **Port taraması:** `T` artık betiğin keşif, port, HTTP/TLS ve raporlama akışını `A` panelinde seçilen motor ve ayarlarla başlatır; varsayılan motor `auto`, varsayılan port listesi betiğin 38 portluk listesidir.
 - **Motor ve parametre seçimi:** Ana menüde `A` ile açılan panelden `auto`, `naabu`, `rustscan` veya `nmap` seçilir. Seçilen motora göre Naabu hız/timeout/retry, RustScan süre/ulimit/batch/sıra, Nmap zamanlama/min-hız ve HTTPX timeout/thread/hız limiti/yönlendirme ayarları düzenlenir; port listesi, ARP ısıtma ve HTTPX açma/kapama ortaktır.
 - **Port tarama modları:** `A → Port modu` ile varsayılan 38 port, yaygın/kurumsal 100 port, 1–1023 well-known + yaygın yüksek portlardan oluşan 1089 portluk geniş set veya özel port/aralık listesi seçilir. `T` ve `X` aynı seçimi kullanır.
-- **Emoji etiketler:** Port, üretici ve intel etiketlerindeki emojiler arayüzde ve CSV/JSON raporlarında korunur; derin tarama da `details.port_labels()` ile aynı emoji kategori etiketlerini üretir.
+- **Emoji etiketler ve hostname:** Port, üretici, hostname ve intel etiketlerindeki emojiler arayüzde ve CSV/JSON raporlarında korunur; `label_from_intel` hostname’i de alır, derin tarama da `details.port_labels(ports, hostname)` ile aynı emoji kategori etiketlerini üretir.
+- **Teknoloji sütunu ve merkezi derin rapor:** `httpx` teknolojileri `Device.tech` / `TECH` sütununda CSV, JSON, HTML ve cihaz detayında kalıcıdır. TUI derin taraması tamamlanınca sonuçlar merkezi rapor klasörüne CSV olarak otomatik kaydedilir ve rapor geçmişine eklenir.
 - Gizli modda agresif kullanıcı ayarları tavanlanır; decoy kaldırıldı. Root olmayan Nmap taraması `-sT` ile çalışır, root iken SYN/parçalama/veri dolgusu/kaynak port 53 eklenir.
 
 Güncel durum ve kalan alanlar için [GUI_ENTEGRASYON_REHBERI.md](GUI_ENTEGRASYON_REHBERI.md) dosyasına bakın.

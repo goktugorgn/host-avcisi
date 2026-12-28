@@ -462,6 +462,27 @@ fi
 
 # ----------------------------------------------------------
 echo
+echo "--- 15. hostname-aware labeling ---"
+# ----------------------------------------------------------
+_source_fn label_vendor_context
+_source_fn label_from_intel
+
+_got="$(label_from_intel "-" "" "" "" "Dell Inc." "nas-01")"
+if [[ "$_got" == *"Storage"* && "$_got" == *"Enterprise"* ]]; then
+  ok "label_from_intel uses hostname and vendor context"
+else
+  fail "label_from_intel hostname: expected Storage + Enterprise, got '$_got'"
+fi
+
+_got="$(label_from_intel "-" "" "" "" "-" "kamera-giris")"
+if [[ "$_got" == *"CCTV"* ]]; then
+  ok "label_from_intel detects CCTV from hostname"
+else
+  fail "label_from_intel CCTV: expected CCTV, got '$_got'"
+fi
+
+# ----------------------------------------------------------
+echo
 echo "=================================================="
 echo " Results: ${PASS} passed  ${FAIL} failed  ${SKIP} skipped"
 echo "=================================================="

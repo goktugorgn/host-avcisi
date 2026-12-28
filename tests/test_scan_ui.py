@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from avci import deep, scanner
+from avci import deep, reports, scanner
 from avci.model import Device, scope
 from avci.options import ScanOptions
 from avci.tui import App
@@ -204,7 +204,8 @@ class RunPlanTests(unittest.TestCase):
             }],
         }
         output = deep.DEEP_MARKER + "\n" + json.dumps(report)
-        with patch("avci.tui.scanner.run", return_value=scanner.Result(0, output)):
+        with patch("avci.tui.scanner.run", return_value=scanner.Result(0, output)), \
+             patch("avci.tui.integration.default_folder", return_value=self.folder):
             self.app.run_plan(plan)
         self.assertEqual(self.app.deep_target, "192.0.2.15")
         self.assertEqual(self.app.tab, 1)
@@ -214,6 +215,12 @@ class RunPlanTests(unittest.TestCase):
         self.assertEqual(self.app.rows[0].vendor, "Ornek")
         self.assertIn("Derin tarama tamamlandı", self.app.message)
         self.assertEqual(self.app.source_name, "Derin tarama · 192.0.2.15")
+        saved = list(self.folder.glob("host-avcisi-betik-*.csv"))
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(self.app.source, saved[0])
+        loaded = reports.load(saved[0])
+        self.assertEqual(loaded[0].labels, "🔐 SSH, 🌐 WEB")
+        self.assertEqual(loaded[0].tech, "OpenSSH")
 
 
 if __name__ == "__main__":

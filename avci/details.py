@@ -1,5 +1,8 @@
 """Structured presentation of everything we know about a discovered device."""
+import re
 from typing import Dict, List
+
+from .model import clean
 
 # Common services for the ports this tool reports. These are hints, not proof:
 # a banner or TLS certificate is still needed to confirm the actual service.
@@ -59,7 +62,7 @@ def confidence_label(value: str) -> str:
     return f"{score} / 100  ·  {rating}"
 
 
-def port_labels(ports) -> str:
+def port_labels(ports, hostname="") -> str:
     """Category labels with emojis for deep-scan ports, matching the script."""
     present = set(ports)
     labels = []
@@ -107,6 +110,37 @@ def port_labels(ports) -> str:
         add("📦", "NAS")
     if 8123 in present:
         add("🏠", "HomeAsst")
+    host = clean(hostname or "").lower()
+    if host:
+        tokens = {token for token in re.split(r"[^a-z0-9]+", host) if token}
+
+        def has_any(words):
+            return bool(tokens & set(words)) or any(word in host for word in words)
+
+        if has_any(("nas", "storage", "synology", "qnap", "truenas")):
+            add("🗃️", "Storage")
+        if has_any(("printer", "print", "epson", "canon", "brother", "xerox")):
+            add("🖨️", "Printer")
+        if has_any(("cam", "camera", "kamera", "ipcam", "nvr", "dvr")):
+            add("📹", "CCTV")
+        if has_any(("router", "gateway", "firewall", "switch", "wifi", "unifi", "pfsense", "opnsense")):
+            add("🔌", "Network")
+        if has_any(("ilo", "idrac", "ipmi", "bmc", "cimc", "xcc")):
+            add("🛠️", "Management")
+        if has_any(("esxi", "vcenter", "proxmox", "hyperv", "pve")):
+            add("🧊", "Virt")
+        if has_any(("apple", "iphone", "ipad", "macbook", "imac", "airplay")):
+            add("🍎", "Apple")
+        if has_any(("mail", "smtp", "imap", "exchange")):
+            add("📧", "Mail")
+        if has_any(("dns", "pihole", "pi-hole")):
+            add("🕳️", "DNS")
+        if has_any(("homeassistant", "hass")):
+            add("🏠", "HomeAssistant")
+        if tokens & {"www", "web", "nginx", "apache", "http", "https"}:
+            add("🌐", "WEB")
+        if has_any(("mysql", "postgres", "postgresql", "mssql", "redis", "mongo", "mongodb")):
+            add("🗄️", "DB")
     return ", ".join(labels)
 
 
@@ -132,6 +166,7 @@ def device_sections(device):
         ("Web adresleri", "  ·  ".join(urls) if urls else "—"),
         ("Web başlığı", device.title or "—"),
         ("TLS sertifikası", device.tls or "—"),
+        ("Teknolojiler", device.tech or "—"),
     ]
     return [
         ("CİHAZ", identity),

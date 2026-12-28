@@ -55,10 +55,19 @@ class ServiceDetailTests(unittest.TestCase):
         self.assertEqual(identity["Güven puanı"], "—")
         self.assertEqual(sections[2][1], [("", "Açık port bilgisi yok.")])
         web = dict(sections[3][1])
-        self.assertEqual(web, {"Web adresleri": "—", "Web başlığı": "—", "TLS sertifikası": "—"})
+        self.assertEqual(web, {"Web adresleri": "—", "Web başlığı": "—", "TLS sertifikası": "—",
+                               "Teknolojiler": "—"})
         self.assertEqual(details.confidence_label("85"), "85 / 100  ·  Yüksek")
         self.assertEqual(details.confidence_label("50"), "50 / 100  ·  Orta")
         self.assertEqual(details.confidence_label("abc"), "abc")
+
+    def test_hostname_context_contributes_emoji_labels(self):
+        self.assertIn("🗃️ Storage", details.port_labels((), "nas-01.ofis"))
+        self.assertIn("🖨️ Printer", details.port_labels((), "epson-printer"))
+        self.assertIn("📹 CCTV", details.port_labels((), "kamera-giris"))
+        labels = details.port_labels((22,), "web-01")
+        self.assertIn("🔐 SSH", labels)
+        self.assertIn("🌐 WEB", labels)
 
 
 if __name__ == "__main__":
