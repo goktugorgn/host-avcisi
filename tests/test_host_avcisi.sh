@@ -412,6 +412,36 @@ fi
 
 # ----------------------------------------------------------
 echo
+echo "--- 13. mac_for_ip incomplete ARP filtering ---"
+# ----------------------------------------------------------
+_source_fn mac_for_ip
+
+ARP_CACHE='? (192.168.2.6) at (incomplete) on en0 ifscope [ethernet]'
+_got="$(mac_for_ip 192.168.2.6)"
+if [[ -z "$_got" ]]; then
+  ok "mac_for_ip hides macOS (incomplete)"
+else
+  fail "mac_for_ip macOS incomplete: expected empty, got '$_got'"
+fi
+
+ARP_CACHE='? (192.168.2.7) at <incomplete> on eth0 [ethernet]'
+_got="$(mac_for_ip 192.168.2.7)"
+if [[ -z "$_got" ]]; then
+  ok "mac_for_ip hides Linux <incomplete>"
+else
+  fail "mac_for_ip Linux incomplete: expected empty, got '$_got'"
+fi
+
+ARP_CACHE='? (192.168.2.1) at 50:ff:20:ee:25:17 on en0 ifscope [ethernet]'
+_got="$(mac_for_ip 192.168.2.1)"
+if [[ "$_got" == "50:ff:20:ee:25:17" ]]; then
+  ok "mac_for_ip keeps a resolved MAC"
+else
+  fail "mac_for_ip resolved MAC: expected 50:ff:20:ee:25:17, got '$_got'"
+fi
+
+# ----------------------------------------------------------
+echo
 echo "=================================================="
 echo " Results: ${PASS} passed  ${FAIL} failed  ${SKIP} skipped"
 echo "=================================================="

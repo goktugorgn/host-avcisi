@@ -9,7 +9,7 @@ import tempfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from avci import integration, reports
+from avci import deep, integration, reports
 from avci.model import clean
 
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
@@ -26,7 +26,10 @@ def decode_rows(payload):
         record = dict(zip(reports.FIELDS, fields[i:i + len(reports.FIELDS)]))
         record["LABELS"] = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\u2300-\u23ff\ufe0f]", "",
                                    record["LABELS"])
-        devices.append(reports.from_row(record, False))
+        device = reports.from_row(record, False)
+        if reports.is_noise(record, device):
+            continue
+        devices.append(device)
     if len({d.ip for d in devices}) != len(devices):
         raise ValueError("Rapor aynı IP adresi için birden çok satır içeriyor.")
     return devices
@@ -39,6 +42,12 @@ def finish(payload, save, folder=None):
     if save:
         path = reports.save(folder or integration.default_folder(), "CSV", devices, script=folder is None)
         print(path.name if folder else path)
+
+
+def deep_finish(xml_path, target):
+    raw = Path(xml_path).read_text(encoding="utf-8", errors="replace")
+    print(deep.DEEP_MARKER)
+    print(deep.report_json(raw, target))
 
 
 def replace_database(raw, path):
@@ -60,6 +69,7 @@ def replace_database(raw, path):
             for key, value in entries.items():
                 stream.write(f"{key}\t{value}\n")
         os.replace(tmp, path)
+        reports.restore_owner(path)
     finally:
         Path(tmp).unlink(missing_ok=True)
     return len(entries)
@@ -77,6 +87,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["update"]:
             update()
+        elif len(sys.argv) == 4 and sys.argv[1] == "deep":
+            deep_finish(sys.argv[2], sys.argv[3])
         elif len(sys.argv) in (3, 4) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
             directory = Path(sys.argv[3]) if len(sys.argv) == 4 else None
             finish(sys.stdin.buffer.read(), sys.argv[2] == "1", directory)

@@ -1,0 +1,222 @@
+"""Parse Nmap deep-scan XML into the same device list the normal scan uses."""
+from ipaddress import IPv4Address
+import json
+import re
+import xml.etree.ElementTree as ET
+
+from . import details
+from .model import Device, clean
+
+DEEP_MARKER = "__HOST_AVCISI_DEEP_JSON__"
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def _script_text(element):
+    output = element.get("output") or ""
+    if output.strip():
+        return output
+    parts = []
+    for child in element.iter("elem"):
+        text = clean(child.text or "")
+        if text:
+            key = child.get("key") or ""
+            parts.append(f"{key}: {text}" if key else text)
+    return "\n".join(parts)
+
+
+def parse_xml(xml_text, target):
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        raise ValueError("Nmap XML çıktısı okunamadı.") from None
+    hosts = []
+    for host in root.findall("host"):
+        status = host.find("status")
+        if status is not None and status.get("state") not in (None, "up"):
+            continue
+        addresses = host.findall("address")
+        ip = next((address.get("addr") for address in addresses
+                   if address.get("addrtype") == "ipv4"), None)
+        if not ip:
+            continue
+        mac_address = next((address for address in addresses
+                            if address.get("addrtype") == "mac"), None)
+        hostname = next((node.get("name") for node in host.findall("./hostnames/hostname")
+                         if node.get("name")), "")
+        ports = []
+        for port in host.findall("./ports/port"):
+            state = port.find("state")
+            if state is None or state.get("state") != "open":
+                continue
+            service = port.find("service")
+            scripts = {script.get("id") or "script": _script_text(script)
+                       for script in port.findall("script")}
+            ports.append({
+                "port": int(port.get("portid")),
+                "protocol": port.get("protocol") or "tcp",
+                "service": (service.get("name") if service is not None else "") or "",
+                "product": (service.get("product") if service is not None else "") or "",
+                "version": (service.get("version") if service is not None else "") or "",
+                "extrainfo": (service.get("extrainfo") if service is not None else "") or "",
+                "tunnel": (service.get("tunnel") if service is not None else "") or "",
+                "scripts": scripts,
+            })
+        ports.sort(key=lambda item: (item["port"], item["protocol"]))
+        host_scripts = {script.get("id") or "script": _script_text(script)
+                        for script in host.findall("./hostscript/script")}
+        hosts.append({
+            "ip": ip,
+            "hostname": hostname,
+            "mac": mac_address.get("addr") if mac_address is not None else "",
+            "vendor": (mac_address.get("vendor") if mac_address is not None else "") or "",
+            "ports": ports,
+            "scripts": host_scripts,
+        })
+    hosts.sort(key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
+    return {"target": str(target), "hosts": hosts}
+
+
+def report_json(xml_text, target):
+    return json.dumps(parse_xml(xml_text, target), ensure_ascii=False)
+
+
+def parse_payload(output):
+    text = ANSI.sub("", output or "").replace("\r", "\n")
+    index = text.rfind(DEEP_MARKER)
+    if index < 0:
+        raise ValueError("Derin tarama yapılandırılmış çıktı üretmedi.")
+    raw = text[index + len(DEEP_MARKER):].lstrip()
+    try:
+        data, _end = json.JSONDecoder().raw_decode(raw)
+    except json.JSONDecodeError:
+        raise ValueError("Derin tarama çıktısı geçerli JSON değil.") from None
+    if not isinstance(data, dict) or not isinstance(data.get("hosts"), list):
+        raise ValueError("Derin tarama çıktısında cihaz listesi yok.")
+    return data
+
+
+def _script_for(host, script_id):
+    if script_id in host.get("scripts", {}):
+        return host["scripts"][script_id]
+    for port in host.get("ports", []):
+        if script_id in port.get("scripts", {}):
+            return port["scripts"][script_id]
+    return ""
+
+
+def http_title(host):
+    value = clean(_script_for(host, "http-title"))
+    return re.sub(r"^http-title:\s*", "", value, flags=re.I)
+
+
+def certificate_cn(host):
+    value = _script_for(host, "ssl-cert")
+    for pattern in (r"commonName\s*[=:]\s*([^\s,;/]+)", r"\bCN\s*=\s*([^\s,;/]+)"):
+        match = re.search(pattern, value, flags=re.I)
+        if match:
+            return clean(match.group(1))
+    lines = [clean(line) for line in value.splitlines() if clean(line)]
+    return lines[0] if lines else ""
+
+
+def devices_from_report(report):
+    devices = []
+    for host in report.get("hosts", []):
+        try:
+            ip = IPv4Address(str(host.get("ip", "")))
+        except ValueError:
+            continue
+        ports = tuple(sorted({int(port["port"]) for port in host.get("ports", [])
+                              if int(port.get("port", 0)) > 0}))
+        name = clean(host.get("hostname") or "")
+        mac_address = clean(host.get("mac") or "")
+        vendor = clean(host.get("vendor") or "")
+        # -Pn marks every address as up; skip addresses with no evidence at all.
+        if not ports and not mac_address and not name:
+            continue
+        services = []
+        for port in host.get("ports", []):
+            service_name = clean(port.get("service") or "").lower()
+            if not service_name or service_name in ("unknown", "tcpwrapped"):
+                service_name = details.service_for(int(port["port"])).lower()
+            if service_name and service_name not in services:
+                services.append(service_name)
+        labels = ", ".join(services)
+        devices.append(Device(
+            ip,
+            name,
+            mac_address,
+            vendor,
+            ports,
+            "",
+            http_title(host),
+            certificate_cn(host),
+            labels,
+        ))
+    return sorted(devices, key=lambda device: device.ip)
+
+
+def hosts_by_ip(report):
+    return {str(host.get("ip")): host for host in report.get("hosts", [])}
+
+
+def _service_value(port, url):
+    bits = []
+    service = clean(port.get("service") or "").lower()
+    if service:
+        bits.append(service)
+    product = clean(" ".join(part for part in (port.get("product"), port.get("version")) if part))
+    if product:
+        bits.append(product)
+    extra = clean(port.get("extrainfo") or "")
+    if extra:
+        bits.append(f"({extra})")
+    if url:
+        bits.append(url)
+    return "  ·  ".join(bits) or "Bilinmeyen servis"
+
+
+def deep_device_sections(host, device):
+    """Return structured detail sections including deep service fingerprints."""
+    tags = [tag.strip() for tag in (device.labels or "").split(",") if tag.strip()]
+    identity = [
+        ("IP adresi", str(device.ip)),
+        ("Cihaz adı", device.name or "—"),
+        ("MAC adresi", device.mac or "—"),
+        ("Üretici", device.vendor or "—"),
+        ("Tarama", "Derin · nmap -sS -sV + HTTP/TLS/banner/SSH betikleri"),
+    ]
+    ports = []
+    for port in host.get("ports", []):
+        url = details.web_url(device.ip, port["port"])
+        value = _service_value(port, url)
+        ports.append((f"{port['port']}/{port.get('protocol', 'tcp')}", value))
+    if not ports:
+        ports = [("", "Açık port bilgisi yok.")]
+    urls = details.web_urls(device)
+    web = [
+        ("Web adresleri", "  ·  ".join(urls) if urls else "—"),
+        ("Web başlığı", device.title or "—"),
+        ("TLS sertifikası", device.tls or "—"),
+    ]
+    scripts = []
+    for script_id, output in host.get("scripts", {}).items():
+        value = clean(output)
+        if value:
+            scripts.append((script_id, value[:180]))
+    for port in host.get("ports", []):
+        for script_id, output in port.get("scripts", {}).items():
+            if script_id in ("http-title", "ssl-cert"):
+                continue
+            value = clean(output)
+            if value:
+                scripts.append((f"{port['port']} {script_id}", value[:180]))
+    sections = [
+        ("CİHAZ", identity),
+        ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—")]),
+        (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}", ports),
+        ("WEB & TLS", web),
+    ]
+    if scripts:
+        sections.append(("BETİK ÇIKTILARI", scripts))
+    return sections

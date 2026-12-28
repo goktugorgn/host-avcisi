@@ -42,6 +42,35 @@ with patch.object(reachability.Path, 'is_file', return_value=True):
     sys.argv = ['hostavcisi']
     raise SystemExit(cli.main())
 """, str(COMMAND.parent)]
+        elif self._testMethodName == "test_stealth_scan_and_deep_scan_from_terminal":
+            # Stub only the child-process runner; the real TUI, scanner plan and CSV loader run.
+            command = [sys.executable, "-c", """
+import json
+import sys
+from pathlib import Path
+from ipaddress import IPv4Address
+from unittest.mock import patch
+root, folder = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root))
+from avci import cli, deep, reports, scanner
+from avci.model import Device
+
+def fake_run(plan, tick=None, interval=0.05):
+    (folder / "plan.txt").write_text("\\n".join(plan.args) + "\\n")
+    if plan.deep:
+        report = {"target": plan.target, "hosts": [{"ip": "192.0.2.15", "hostname": "", "mac": "",
+                  "vendor": "", "scripts": {}, "ports": [{"port": 22, "protocol": "tcp",
+                  "service": "ssh", "product": "OpenSSH", "version": "9.6", "extrainfo": "",
+                  "tunnel": "", "scripts": {}}]}]}
+        return scanner.Result(0, deep.DEEP_MARKER + "\\n" + json.dumps(report))
+    path = reports.save(folder, "CSV", [Device(IPv4Address("192.0.2.15"), ports=(80, 443))], script=True)
+    return scanner.Result(0, "[6/6] Report\\n[+] CSV saved (Excel-ready): " + str(path) + "\\n")
+
+with patch.object(scanner, "run", fake_run), \\
+     patch.object(scanner, "needs_password", return_value=False):
+    sys.argv = ["hostavcisi"]
+    raise SystemExit(cli.main())
+""", str(COMMAND.parent), str(self.folder)]
         self.proc = subprocess.Popen(command, cwd=self.home,
             env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home), PYTHONUTF8="1"),
             stdin=self.slave, stdout=self.slave, stderr=self.slave)
@@ -64,6 +93,20 @@ with patch.object(reachability.Path, 'is_file', return_value=True):
             elif self.proc.poll() is not None:
                 break
         self.assertIn(text.encode(), output, output[-900:].decode(errors="replace"))
+
+    def expect_all(self, texts, keys=""):
+        if keys:
+            os.write(self.master, keys.encode())
+        deadline = time.monotonic() + 4
+        output = bytearray()
+        while (not all(text.encode() in output for text in texts)
+               and time.monotonic() < deadline):
+            if select.select([self.master], [], [], 0.1)[0]:
+                output.extend(os.read(self.master, 8192))
+            elif self.proc.poll() is not None:
+                break
+        for text in texts:
+            self.assertIn(text.encode(), output, output[-900:].decode(errors="replace"))
 
     def quit(self):
         os.write(self.master, b"q")
@@ -133,6 +176,21 @@ with patch.object(reachability.Path, 'is_file', return_value=True):
         data = json.loads(saved.read_text())
         self.assertEqual(data["ping"], {"replied": 2, "unanswered": 0, "errors": 0})
         self.assertEqual([d["ip"] for d in data["devices"]], ["10.0.1.1", "10.0.1.2"])
+
+    def test_stealth_scan_and_deep_scan_from_terminal(self):
+        self.expect("Gizli mod açık", "192.0.2.15\t24z")
+        self.expect("Gizli tarama tamamlandı", "t")
+        plan = (self.folder / "plan.txt").read_text().splitlines()
+        self.assertEqual(plan[:3], ["192.0.2.0/24", "--save", "--stealth"])
+        self.assertIn("--warm-arp", plan)
+        self.expect_all(["CİHAZ", "AÇIK PORTLAR / SERVİSLER", "TLS sertifikası"], "\r")
+        self.expect("Bulgular", "\r")
+        self.expect("Derin tarama tamamlandı", "x")
+        self.expect_all(["CİHAZ", "22/tcp", "OpenSSH 9.6"], "\r")
+        self.expect("Bulgular", "\r")
+        plan = (self.folder / "plan.txt").read_text().splitlines()
+        self.assertEqual(plan, ["--deep", "192.0.2.15", "--deep-json"])
+        self.quit()
 
     def test_open_and_compare(self):
         (self.folder / "new.csv").write_text("IP,OPEN_PORTS\n192.0.2.10,80\n")

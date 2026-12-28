@@ -1,10 +1,13 @@
 """Terminal interface for the Host Avcısı script and its saved reports."""
 import curses
+import time
 
-from . import __version__, dialogs, integration, local, reachability, reports
+from . import __version__, deep, dialogs, integration, local, reachability, reports, scanner
+from .details import device_sections
 from .model import address_range, clean, compare, scope, select
-from .widgets import (ACCENT, ACTIVE, DIM, ENTER, ERROR, HEAD, NORMAL, PANEL, SELECT,
-                      Canvas, Editor, palette, width)
+from .options import ScanOptions
+from .widgets import (ACCENT, ACTIVE, DIM, ENTER, ERROR, GOOD, HEAD, LABEL, NORMAL, PANEL,
+                      PORT, SELECT, WARN, Canvas, Editor, palette, width)
 
 TABS = ("Betik", "Bulgular", "Fark", "Çıktı")
 FIELDS = ("Adres", "MAC", "Üretici", "Açık portlar", "Güven", "Başlık", "TLS", "Etiketler")
@@ -15,12 +18,104 @@ ASCII_LOGO = (
 )
 
 
+def _fit_widths(natural, minimum, table_width, gap=2):
+    """Allocate content widths without letting columns overlap."""
+    count = len(natural)
+    available = table_width - count - (count - 1) * gap
+    widths = list(minimum)
+    extra = available - sum(widths)
+    if extra < 0:
+        for i in sorted(range(count), key=lambda index: widths[index], reverse=True):
+            if extra >= 0:
+                break
+            take = min(widths[i] - 1, -extra)
+            widths[i] -= take
+            extra += take
+        return widths
+    while extra > 0:
+        candidates = [i for i in range(count) if widths[i] < natural[i]]
+        if not candidates:
+            break
+        share = max(1, extra // len(candidates))
+        moved = False
+        for i in candidates:
+            add = min(share, natural[i] - widths[i], extra)
+            if add > 0:
+                widths[i] += add
+                extra -= add
+                moved = True
+            if extra == 0:
+                break
+        if not moved:
+            break
+    return widths
+
+
+def _display_change(device, ping_change):
+    if not device:
+        return ""
+    return device.labels.removeprefix("Ping · ") if ping_change else device.services
+
+
+def table_columns(items, table_width, diff=False, ping_report=False, ping_change=False):
+    """Return (key, title, x, size) for every visible column at this width."""
+    ip_natural = max([width("IP adresi")] + [width(str(item.ip)) for item in items])
+
+    def natural(header, values):
+        return max([width(header)] + [width(value) for value in values])
+
+    specs = []
+    if diff:
+        statuses = [item.status for item in items]
+        changes = [f"{_display_change(item.old, ping_change) or '—'} → "
+                   f"{_display_change(item.new, ping_change) or '—'}" for item in items]
+        status_width = natural("Durum", statuses)
+        change_header = "Önce → Şimdi"
+        specs = [("ip", "IP adresi", ip_natural, ip_natural),
+                 ("status", "Durum", status_width, status_width),
+                 ("change", change_header, natural(change_header, changes),
+                  max(12, width(change_header)))]
+    elif ping_report:
+        statuses = [item.labels.removeprefix("Ping · ") for item in items]
+        status_width = natural("Ping sonucu", statuses)
+        specs = [("ip", "IP adresi", ip_natural, ip_natural),
+                 ("status", "Ping sonucu", status_width, status_width)]
+    else:
+        show_mac = table_width >= 72
+        show_labels = table_width >= 96
+        vendors = [item.vendor or item.name or "—" for item in items]
+        ports = [item.services or "—" for item in items]
+        labels = [item.labels or "—" for item in items]
+        specs = [("ip", "IP adresi", ip_natural, ip_natural),
+                 ("vendor", "Üretici / Ad", natural("Üretici / Ad", vendors),
+                  max(12, width("Üretici / Ad")))]
+        if show_mac:
+            specs.append(("mac", "MAC", 17, 17))
+        specs.append(("ports", "Açık portlar", natural("Açık portlar", ports),
+                      max(12, width("Açık portlar"))))
+        if show_labels:
+            specs.append(("labels", "Etiketler", natural("Etiketler", labels),
+                          max(12, width("Etiketler"))))
+
+    widths = _fit_widths([spec[2] for spec in specs], [spec[3] for spec in specs], table_width)
+    columns, x = [], 0
+    for i, (key, title, _natural, _minimum) in enumerate(specs):
+        last = i == len(specs) - 1
+        size = table_width - x if last else widths[i] + 1
+        columns.append((key, title, x, size))
+        x += size + (0 if last else 2)
+    return columns
+
+
 class App:
     def __init__(self, path=None):
         self.folder = integration.default_folder()
         self.notifications, self.progress = False, True
+        self.stealth = False
+        self.options = ScanOptions()
         self.source, self.reference = None, None
         self.checked = None
+        self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
         self.devices, self.baseline = [], []
         self.network = None
         self.inputs = [Editor(limit=32), Editor(limit=15)]
@@ -33,12 +128,14 @@ class App:
 
     @property
     def has_data(self):
-        return self.source is not None or self.checked is not None
+        return self.source is not None or self.checked is not None or self.deep_target is not None
 
     @property
     def source_name(self):
         if self.checked:
             return f"Ping · {self.checked}"
+        if self.deep_target:
+            return f"Derin tarama · {self.deep_target}"
         return clean(self.source.name) if self.source else "Betik raporu seçilmedi"
 
     def ping(self):
@@ -66,11 +163,132 @@ class App:
             self.notice("Ping iptal edildi. Önceki sonuçlar korundu.")
             return
         self.source, self.checked = None, network
+        self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
         self.reference, self.baseline = None, []
         self.network, self.devices = network, devices
         self.refresh()
         self.switch(1)
         self.notice(reachability.summary(devices), all(d.labels == reachability.FAILED for d in devices))
+
+    def toggle_stealth(self):
+        self.stealth = not self.stealth
+        if self.stealth:
+            self.notice("Gizli mod açık  ·  ARP-only keşif, düşük hız, SYN ve rastgele sıra  ·  T ile başlat")
+        else:
+            self.notice("Gizli mod kapalı  ·  Ağ taraması normal ayarlarla çalışır")
+
+    def scan(self):
+        self.run_plan(scanner.scan_plan(self.draft(), self.stealth, self.options))
+
+    def settings(self):
+        result = dialogs.scan_settings(self.screen, self.options)
+        if result is not None:
+            self.options = result
+            self.notice(f"Tarama ayarları güncellendi  ·  Motor: {result.engine}  ·  A ile düzenleyin")
+
+    def selected_ip(self):
+        if self.tab == 1 and self.rows:
+            return str(self.rows[self.row].ip)
+        if self.tab == 2 and self.changes:
+            return str(self.changes[self.row].ip)
+        return None
+
+    def deep_scan(self):
+        ip = self.selected_ip()
+        if ip is None:
+            network = self.draft()
+            if network is None:
+                raise ValueError("Derin tarama için IP/CIDR girin veya bir kayıt seçin.")
+            ip = str(network.network_address) if network.prefixlen == 32 else str(network)
+        password = None
+        if scanner.needs_password():
+            password = dialogs.password(self.screen, "sudo yetkisi",
+                                        f"Derin tarama  ·  {ip}  ·  sudo parolası gerekli")
+            if password is None:
+                self.notice("Derin tarama iptal edildi. Önceki sonuçlar korundu.")
+                return
+        self.run_plan(scanner.deep_plan(ip, password, self.options))
+
+    def mode_name(self, plan):
+        if plan.deep:
+            return "nmap -sS -sV + betikler"
+        mode = "Gizli mod açık" if plan.stealth else "Normal"
+        engine = plan.engine or "auto"
+        return f"Motor: {engine}  ·  {mode}"
+
+    def scan_tick(self, plan, output, started):
+        c = Canvas(self.screen)
+        c.put(1, 0, f"HOST AVCISI    /    {plan.label}", ACCENT, bold=True)
+        c.rule(2)
+        elapsed = int(time.monotonic() - started)
+        c.put(4, 0, f"{plan.target}    ·    {self.mode_name(plan)}    ·    {elapsed} sn")
+        y = 6
+        if self.progress:
+            step = scanner.percent(output)
+            if step is None:
+                spinner = "|/-\\"[elapsed % 4]
+                waiting = "nmap çalışıyor…" if plan.deep else "Betik hazırlanıyor…"
+                c.put(6, 0, f"{spinner}  {waiting}", ACCENT)
+            else:
+                filled = max(0, c.w - 2) * step // 100
+                c.put(6, 0, "█" * filled + "░" * (c.w - 2 - filled), ACCENT)
+                c.put(7, 0, f"%{step}  ·  {scanner.last_line(output)}")
+            y = 9
+        detail = scanner.tail(output, limit=400, count=2)
+        if detail:
+            c.put(y, 0, detail, DIM, c.w)
+        c.put(y + 2, 0, "Esc  İptal et ve önceki sonuçlara dön", DIM)
+        c.show()
+        return self.screen.getch() not in (27, ord("q"), ord("Q"), 3)
+
+    def run_plan(self, plan):
+        started = time.monotonic()
+        self.screen.timeout(0)
+        try:
+            result = scanner.run(plan, lambda output: self.scan_tick(plan, output, started))
+        finally:
+            self.screen.timeout(-1)
+        if result.cancelled:
+            self.notice(f"{plan.label} iptal edildi. Önceki sonuçlar korundu.")
+            return
+        if result.returncode != 0:
+            detail = scanner.tail(result.output) or "Betik çıktı vermedi."
+            self.notice(f"{plan.label} başarısız. Önceki sonuçlar korundu.", True)
+            dialogs.details(self.screen, f"{plan.label}   /   Başarısız", [
+                ("Hedef", plan.target), ("Mod", self.mode_name(plan)),
+                ("Çıkış kodu", str(result.returncode)), ("Çıktı", detail)])
+            return
+        if plan.deep:
+            try:
+                report = deep.parse_payload(result.output)
+                devices = deep.devices_from_report(report)
+            except ValueError as exc:
+                self.notice(f"Derin tarama çıktısı okunamadı: {exc}", True)
+                dialogs.details(self.screen, f"Derin tarama   /   {plan.target}", [
+                    ("Hedef", plan.target),
+                    ("Çıktı", scanner.tail(result.output) or "Betik çıktı vermedi.")])
+                return
+            self.source, self.checked = None, None
+            self.deep_report, self.deep_target = report, plan.target
+            self.deep_hosts = deep.hosts_by_ip(report)
+            self.network, self.devices = scope(plan.target), devices
+            self.reference, self.baseline = None, []
+            self.refresh()
+            self.tab, self.focus, self.row = 1, 0, 0
+            self.notice(f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  {self.total} açık port")
+            return
+        path = scanner.saved_report(result.output)
+        if path is None:
+            self.notice("Betik CSV raporu doğrulanamadı. Önceki sonuçlar korundu.", True)
+            dialogs.details(self.screen, f"{plan.label}   /   Rapor bulunamadı", [
+                ("Hedef", plan.target), ("Çıktı", scanner.tail(result.output) or "Betik çıktı vermedi.")])
+            return
+        try:
+            self.open_file(path)
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.notice(f"Tarama raporu okunamadı: {exc}", True)
+            return
+        self.notice(f"{plan.label} tamamlandı  ·  {len(self.rows)} kayıt  ·  {clean(path.name)}")
 
     def busy(self, message):
         if self.progress and hasattr(self, "screen"):
@@ -139,6 +357,9 @@ class App:
             ("u", "OUI güncelle", self.update),
             ("n", "Kayıt bildirimi   " + ("Açık" if self.notifications else "Kapalı"), self.toggle_notifications),
             ("i", "İşlem durumu      " + ("Açık" if self.progress else "Kapalı"), self.toggle_progress),
+            ("t", "Ağ tara", self.scan),
+            ("z", "Gizli mod   " + ("Açık" if self.stealth else "Kapalı"), self.toggle_stealth),
+            ("x", "Derin tarama", self.deep_scan),
         ]
 
     def refresh(self):
@@ -156,6 +377,7 @@ class App:
         else:
             self.source, self.devices = path, devices
             self.checked = None
+            self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
         self.refresh()
         self.switch(2 if reference else 1)
         self.notice(f"{len(devices)} kayıt okundu  ·  {clean(path.name)}")
@@ -191,8 +413,8 @@ class App:
     def use_local(self):
         choices = local.interfaces()
         if not choices:
-            raise ValueError("Bu cihazda kullanılabilir IPv4 adresi yok.")
-        index = dialogs.choose(self.screen, "Bu cihaz   /   Yerel adres seç",
+            raise ValueError("Kullanılabilir IPv4 ağ arayüzü yok.")
+        index = dialogs.choose(self.screen, "Ağ arayüzü   /   Yerel adres seç",
                                [f"{name:<14}  {ip}/{mask}" for name, ip, mask in choices])
         if index is not None:
             name, ip, mask = choices[index]
@@ -250,7 +472,9 @@ class App:
         if self.tab in (1, 2):
             hint = "↑↓ Seç  Enter Detay  D Özet  M MAC  B Önceki  R Çıktı  Esc Geri"
         elif self.tab == 0:
-            hint = "P Ping başlat   L Cihaz   Tab Seç   Enter Onayla   Q Çık"
+            c.put(c.height - 3, 0,
+                  "P Ping  T Tara  Z Gizli  X Derin  A Ayarlar  L Ağ arayüzü  Q Çık", DIM)
+            hint = "^F Filtre  ^L Temizle  Tab/Oklar  Enter Onayla  F1-F4 Sekme"
         else:
             hint = "Tab Seç   ←→ Biçim   Enter Onayla   Esc Geri"
         c.put(c.height - 2, 0, hint, DIM)
@@ -265,17 +489,24 @@ class App:
         c.edit(9, 2, split - 4, self.inputs[0], self.focus == 0, "192.0.2.15 veya IP/24")
         c.put(10, 2, "Alt ağ  /  maske", DIM)
         c.edit(11, 2, split - 4, self.inputs[1], self.focus == 1, "otomatik")
-        for i, (x, label) in enumerate([(0, "P Ping başlat"), (16, "Filtrele"), (0, "L Bu cihaz"), (16, "Temizle")]):
+        filter_label = "Ctrl+F Filtrele" if c.w >= 96 else "^F Filtre"
+        clear_label = "Ctrl+L Temizle" if c.w >= 96 else "^L Temizle"
+        for i, (x, label) in enumerate([(0, "P Ping başlat"), (15, filter_label),
+                                        (0, "L Ağ arayüzü"), (15, clear_label)]):
             c.button(12 + i // 2, x + 2, label, self.focus == i + 2)
         x = right
         c.put(7, x + 2, "Betik işlemleri", ACCENT, bold=True)
         action_width = max(12, (c.w - x - 6) // 2)
         for i, (key, label, _) in enumerate(self.actions()):
             active = self.focus == i + 6
-            column, row = divmod(i, 4)
-            c.put(8 + row, x + 2 + column * action_width,
-                  f" {key.upper()}  {label}", ACTIVE if active else PANEL,
-                  action_width, active)
+            if i < 8:
+                column, row = divmod(i, 4)
+                c.put(8 + row, x + 2 + column * action_width,
+                      f" {key.upper()}  {label}", ACTIVE if active else PANEL,
+                      action_width, active)
+            else:
+                color = ACTIVE if active else ACCENT if key == "z" and self.stealth else PANEL
+                c.put(4 + i, x + 2, f" {key.upper()}  {label}", color, max(12, c.w - x - 4), active)
         try:
             net = self.draft()
         except ValueError as exc:
@@ -283,12 +514,21 @@ class App:
             return
         if net:
             low, high, count = address_range(net)
-            c.put(15, 0, f"  {net}   ·   {low} – {high}   ·   {count} adres", ACCENT, c.w)
+            mode = " · Gizli" if self.stealth else ""
+            c.put(15, 0, f"  {net}   ·   {count} adres   ·   Motor: {self.options.engine}{mode}",
+                  ACCENT, c.w)
             if c.height >= 23:
                 matched = sum(d.ip in net for d in self.devices)
-                c.put(16, 0, f"  Maske {net.netmask}   ·   {matched} eşleşen kayıt", DIM, c.w)
+                ports = self.options.ports or "varsayılan"
+                intel = "açık" if self.options.intel else "kapalı"
+                c.put(16, 0, f"  Maske {net.netmask}   ·   {matched} eşleşen   ·   "
+                           f"port: {ports}   ·   HTTPX: {intel}", DIM, c.w)
         else:
-            c.put(15, 0, "  IP girin veya L ile adres seçin. O ile rapor açın.", DIM, c.w)
+            c.put(15, 0, "  IP girin veya L ile ağ arayüzü seçin. A: Ayarlar", DIM, c.w)
+            if c.height >= 23:
+                mode = "gizli" if self.stealth else "normal"
+                c.put(16, 0, f"  Motor: {self.options.engine}   ·   {mode}   ·   "
+                           f"A ile tarama ayarlarını düzenleyin", DIM, c.w)
 
     def draw_table(self, c):
         diff = self.tab == 2
@@ -313,38 +553,47 @@ class App:
             c.button(9, 0, action, True)
             c.put(11, 0, "Enter ile dosya seçin. F1 ile IP filtresini düzenleyin.", DIM)
             return
-        c.put(8, 0, " IP adresi", PANEL, c.w)
         ping_diff = diff and self.ping_report and reachability.is_report(self.baseline)
-        c.put(8, 18, "Durum" if diff else "Ping sonucu" if self.ping_report else "Üretici / Ad", PANEL)
-        if diff or not self.ping_report:
-            c.put(8, 38, "Önce → Şimdi" if diff else "MAC", PANEL)
-            if not diff:
-                c.put(8, 56, "Açık portlar", PANEL)
-        if not diff and not self.ping_report and c.w >= 96:
-            c.put(8, 76, "Etiketler", PANEL)
+        columns = table_columns(items, c.w, diff, self.ping_report, ping_diff)
+        c.put(8, 0, " " * c.w, PANEL)
+        for _key, title, x, size in columns:
+            c.put(8, x, " " + title, PANEL, size, True)
         start = (self.row // self.page) * self.page
         for i in range(start, min(start + self.page, len(items))):
             item = items[i]
-            color = SELECT if i == self.row else NORMAL
+            selected = i == self.row
             y = 9 + i - start
-            c.put(y, 0, " " + str(item.ip), color, c.w)
-            if diff:
-                def display(device):
-                    if not device:
-                        return ""
-                    return device.labels.removeprefix("Ping · ") if ping_diff else device.services
-                c.put(y, 18, item.status, color, 19)
-                c.put(y, 38, f"{display(item.old) or '—'} → {display(item.new) or '—'}", color)
-            elif self.ping_report:
-                ink = color if i == self.row else {reachability.REPLIED: ACCENT, reachability.SILENT: DIM,
-                                                   reachability.FAILED: ERROR}[item.labels]
-                c.put(y, 18, item.labels.removeprefix("Ping · "), ink)
-            else:
-                c.put(y, 18, item.vendor or item.name or "—", color, 19)
-                c.put(y, 38, item.mac or "—", color, 17)
-                c.put(y, 56, item.services or "—", color, c.w - 56)
-                if c.w >= 96:
-                    c.put(y, 76, item.labels or "—", color, c.w - 76)
+            if selected:
+                c.put(y, 0, " " * c.w, SELECT)
+            for key, _title, x, size in columns:
+                strong = False
+                if key == "ip":
+                    value, ink, strong = str(item.ip), SELECT if selected else ACCENT, not selected
+                elif key == "status":
+                    if diff:
+                        value = item.status
+                        ink = SELECT if selected else {
+                            "Eklendi": GOOD, "Çıktı": ERROR, "Değişti": WARN}.get(item.status, NORMAL)
+                    else:
+                        value = item.labels.removeprefix("Ping · ")
+                        ink = SELECT if selected else {
+                            reachability.REPLIED: GOOD, reachability.SILENT: DIM,
+                            reachability.FAILED: ERROR}.get(item.labels, NORMAL)
+                elif key == "change":
+                    value = (f"{_display_change(item.old, ping_diff) or '—'} → "
+                             f"{_display_change(item.new, ping_diff) or '—'}")
+                    ink = SELECT if selected else NORMAL
+                elif key == "vendor":
+                    value, ink = item.vendor or item.name or "—", SELECT if selected else NORMAL
+                elif key == "mac":
+                    value, ink = item.mac or "—", SELECT if selected else DIM
+                elif key == "ports":
+                    value = item.services or "—"
+                    ink = SELECT if selected else (PORT if item.ports else DIM)
+                else:
+                    value = item.labels or "—"
+                    ink = SELECT if selected else (LABEL if item.labels else DIM)
+                c.put(y, x, " " + value, ink, size, strong)
         c.put(c.height-6, 0, f"{self.row+1} / {len(items)}   ·   PgUp / PgDn", DIM)
 
     def detail(self):
@@ -356,7 +605,10 @@ class App:
                          reachability.FAILED: "Ping tamamlanamadı. Sistem izinlerini ve bağlantıyı kontrol edin."}
                 dialogs.details(self.screen, f"Ping   /   {item.ip}", [("Sonuç", notes[item.labels])])
             else:
-                dialogs.details(self.screen, "Cihaz   /   " + str(item.ip), list(zip(FIELDS, reports.cells(item))))
+                host = self.deep_hosts.get(str(item.ip))
+                sections = (deep.deep_device_sections(host, item) if host is not None
+                            else device_sections(item))
+                dialogs.sections(self.screen, "Cihaz   /   " + str(item.ip), sections)
         elif self.tab == 2 and self.changes:
             item = self.changes[self.row]
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
@@ -367,7 +619,9 @@ class App:
             self.pick(self.tab == 2 and self.has_data)
 
     def draw_export(self, c):
-        c.put(6, 0, "Ping raporunu kaydet" if self.ping_report else "Betik raporunu kaydet", ACCENT, bold=True)
+        title = ("Ping raporunu kaydet" if self.ping_report else
+                 "Derin tarama raporunu kaydet" if self.deep_target else "Betik raporunu kaydet")
+        c.put(6, 0, title, ACCENT, bold=True)
         if not self.has_data:
             c.button(9, 0, "Önce bir rapor aç", True)
             return
@@ -461,6 +715,12 @@ class App:
             actions[key]()
         elif key == "b":
             self.pick(True)
+        elif key == "\x06" and self.tab == 0:
+            self.apply_scope()
+        elif key == "\x0c" and self.tab == 0:
+            self.clear_scope()
+        elif key == "a":
+            self.settings()
         elif key == "l":
             self.tab = 0
             self.use_local()

@@ -1,0 +1,90 @@
+"""Structured presentation of everything we know about a discovered device."""
+from typing import Dict, List
+
+# Common services for the ports this tool reports. These are hints, not proof:
+# a banner or TLS certificate is still needed to confirm the actual service.
+PORT_SERVICES: Dict[int, str] = {
+    21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS",
+    80: "HTTP", 111: "rpcbind", 135: "MSRPC", 139: "NetBIOS", 161: "SNMP",
+    443: "HTTPS", 445: "SMB", 554: "RTSP", 623: "IPMI", 902: "VMware ESXi",
+    903: "VMware ESXi", 993: "IMAPS", 995: "POP3S", 1433: "MSSQL",
+    1521: "Oracle", 1723: "PPTP", 1883: "MQTT", 2049: "NFS",
+    2375: "Docker (HTTP)", 2376: "Docker (TLS)", 3000: "Grafana / HTTP",
+    3306: "MySQL", 3389: "RDP", 4443: "HTTPS", 5000: "HTTP / AirPlay",
+    5001: "HTTPS / AirPlay", 5060: "SIP", 5432: "PostgreSQL",
+    5480: "vCenter Web", 5900: "VNC", 5985: "WinRM (HTTP)",
+    5986: "WinRM (HTTPS)", 6161: "Veeam", 6379: "Redis",
+    6881: "BitTorrent", 7547: "TR-069", 8000: "HTTP", 8006: "Proxmox Web",
+    8080: "HTTP", 8081: "HTTP", 8123: "Home Assistant", 8443: "HTTPS",
+    8888: "HTTP", 9090: "Prometheus", 9100: "Printer / JetDirect",
+    9200: "Elasticsearch", 9443: "HTTPS", 10000: "Webmin / HTTP",
+    11211: "Memcached", 17988: "HPE iLO", 17990: "HPE iLO",
+    27017: "MongoDB", 32400: "Plex",
+}
+
+# The same scheme choice the script uses when it feeds ports to httpx.
+WEB_PORTS: Dict[int, str] = {
+    80: "http", 443: "https", 3000: "http", 5000: "http", 5001: "https",
+    5480: "https", 5986: "http", 8006: "http", 8080: "http", 8081: "http",
+    8443: "https", 9443: "https", 10000: "http", 17988: "https", 17990: "https",
+}
+
+
+def service_for(port: int) -> str:
+    return PORT_SERVICES.get(port, "Bilinmeyen servis")
+
+
+def web_url(ip, port: int) -> str:
+    scheme = WEB_PORTS.get(port)
+    if not scheme:
+        return ""
+    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+        return f"{scheme}://{ip}"
+    return f"{scheme}://{ip}:{port}"
+
+
+def web_urls(device) -> List[str]:
+    return [web_url(device.ip, port) for port in device.ports if port in WEB_PORTS]
+
+
+def confidence_label(value: str) -> str:
+    value = str(value or "").strip()
+    if not value:
+        return "—"
+    try:
+        score = int(value)
+    except ValueError:
+        return value
+    rating = "Yüksek" if score >= 80 else "Orta" if score >= 50 else "Düşük"
+    return f"{score} / 100  ·  {rating}"
+
+
+def device_sections(device):
+    """Return [(heading, [(label, value), ...]), ...] for the detail dialog."""
+    tags = [tag.strip() for tag in (device.labels or "").split(",") if tag.strip()]
+    identity = [
+        ("IP adresi", str(device.ip)),
+        ("Cihaz adı", device.name or "—"),
+        ("MAC adresi", device.mac or "—"),
+        ("Üretici", device.vendor or "—"),
+        ("Güven puanı", confidence_label(device.confidence)),
+    ]
+    ports = []
+    for port in device.ports:
+        service = service_for(port)
+        url = web_url(device.ip, port)
+        ports.append((f"{port}/tcp", f"{service}  ·  {url}" if url else service))
+    if not ports:
+        ports = [("", "Açık port bilgisi yok.")]
+    urls = web_urls(device)
+    web = [
+        ("Web adresleri", "  ·  ".join(urls) if urls else "—"),
+        ("Web başlığı", device.title or "—"),
+        ("TLS sertifikası", device.tls or "—"),
+    ]
+    return [
+        ("CİHAZ", identity),
+        ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—")]),
+        (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}", ports),
+        ("WEB & TLS", web),
+    ]

@@ -5,6 +5,7 @@ from html import escape
 from ipaddress import IPv4Address
 import json
 from pathlib import Path
+import pwd
 import re
 import tempfile
 import os
@@ -16,6 +17,39 @@ FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS
 FORMATS = ("CSV", "JSON", "HTML")
 CATEGORIES = {"Enterprise": "Kurumsal", "IoT": "IoT / Akıllı ev", "Virt": "Sanallaştırma",
               "Storage": "Depolama / NAS", "Network": "Ağ ekipmanı", "Apple": "Apple / AirPlay"}
+
+
+def _sudo_owner():
+    """Return the invoking user's ids when running under sudo."""
+    if os.geteuid() != 0:
+        return None
+    user = os.environ.get("SUDO_USER", "")
+    if not user or user == "root":
+        return None
+    try:
+        uid = int(os.environ["SUDO_UID"])
+        gid = int(os.environ["SUDO_GID"])
+    except (KeyError, ValueError):
+        try:
+            entry = pwd.getpwnam(user)
+        except KeyError:
+            return None
+        uid, gid = entry.pw_uid, entry.pw_gid
+    return None if uid == 0 else (uid, gid)
+
+
+def restore_owner(path):
+    """Give files created under sudo back to the user who invoked sudo."""
+    owner = _sudo_owner()
+    if not owner:
+        return
+    try:
+        os.chown(path, *owner)
+    except OSError:
+        try:
+            Path(path).chmod(0o644)
+        except OSError:
+            pass
 
 
 def summary(devices):
@@ -41,6 +75,22 @@ def safe_cell(text):
     return text
 
 
+def _incomplete(value):
+    return "incomplete" in clean(value).lower()
+
+
+def _has_incomplete_marker(row):
+    return any(_incomplete(value) for key, value in row.items()
+               if str(key).upper() in ("MAC", "VENDOR"))
+
+
+def is_noise(row, device):
+    """True for an ARP-incomplete row with no inventory information besides its IP."""
+    return _has_incomplete_marker(row) and not (
+        device.name or device.mac or device.vendor or device.ports
+        or device.title or device.tls or device.labels)
+
+
 def from_row(row, is_csv):
     if not isinstance(row, dict) or None in row:
         raise ValueError("Sütun sayısı başlıkla uyuşmuyor.")
@@ -55,8 +105,13 @@ def from_row(row, is_csv):
     match = re.fullmatch(r"([0-9.]+)(?:\s+\((.*)\))?", field("IP"))
     if not match:
         raise ValueError("IPv4 adresi eksik veya hatalı.")
-    return Device(IPv4Address(match[1]), match[2] or field("NAME"), field("MAC"),
-                  field("VENDOR"), parse_ports(data.get("OPEN_PORTS", data.get("PORTS"))),
+    mac, vendor = field("MAC"), field("VENDOR")
+    if _incomplete(mac):
+        mac = ""
+    if _incomplete(vendor):
+        vendor = ""
+    return Device(IPv4Address(match[1]), match[2] or field("NAME"), mac,
+                  vendor, parse_ports(data.get("OPEN_PORTS", data.get("PORTS"))),
                   field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"))
 
 
@@ -85,7 +140,12 @@ def load(path):
     if not path.is_file():
         raise ValueError("Dosya bulunamadı.")
     devices = {}
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    try:
+        stream = path.open(encoding="utf-8-sig", newline="")
+    except PermissionError:
+        raise ValueError(f"Dosya okunamıyor: izin yok. sudo ile kaydedilmişse sahipliğini "
+                         f"kullanıcıya verin: sudo chown $USER '{path}'") from None
+    with stream:
         if is_csv:
             rows = csv_rows(stream)
         else:
@@ -98,6 +158,8 @@ def load(path):
             for index, row in enumerate(rows, 1):
                 try:
                     device = from_row(row, is_csv)
+                    if is_noise(row, device):
+                        continue
                     if device.ip in devices:
                         raise ValueError(f"Yinelenen adres {device.ip}")
                     devices[device.ip] = device
@@ -166,4 +228,6 @@ def save(folder, fmt, devices, network=None, *, script=False):
     except BaseException:
         Path(name).unlink(missing_ok=True)
         raise
-    return Path(name)
+    path = Path(name)
+    restore_owner(path)
+    return path

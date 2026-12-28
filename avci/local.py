@@ -1,4 +1,4 @@
-"""Read only the current machine's configured IPv4 interface addresses."""
+"""Read the local machine's configured IPv4 network interface addresses."""
 import json
 from pathlib import Path
 import re
@@ -36,14 +36,14 @@ def interfaces():
         binary = next((d + "/ip" for d in ("/usr/sbin", "/sbin", "/usr/bin", "/bin")
                        if Path(d + "/ip").is_file()), None)
         if not binary:
-            raise ValueError("Yerel adresler için iproute2 gerekli. IP elle girilebilir.")
+            raise ValueError("Ağ arayüzü adresleri için iproute2 gerekli. IP elle girilebilir.")
         command, parse = [binary, "-j", "-4", "addr", "show"], linux_addresses
     try:
         output = subprocess.check_output(command, timeout=3, stderr=subprocess.DEVNULL, text=True)
         return [(clean(name), ip, str(scope(ip, mask).prefixlen))
                 for name, ip, mask in parse(output) if not IPv4Address(ip).is_loopback]
     except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError) as exc:
-        raise ValueError("Bu cihazın adresleri okunamadı. IP elle girilebilir.") from exc
+        raise ValueError("Ağ arayüzü adresleri okunamadı. IP elle girilebilir.") from exc
 
 
 def suggest_prefix(address):

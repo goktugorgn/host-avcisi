@@ -8,7 +8,7 @@ from .model import clean
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="hostavcisi", description="Host Avcısı · Ping ve raporlar")
+    parser = argparse.ArgumentParser(prog="hostavcisi", description="Host Avcısı · Ağ taraması ve raporlar")
     parser.add_argument("rapor", type=Path, nargs="?", help="Açılacak CSV veya JSON dosyası")
     parser.add_argument("-V", "--version", action="version", version="%(prog)s " + __version__)
     args = parser.parse_args()

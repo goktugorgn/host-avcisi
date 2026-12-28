@@ -17,7 +17,7 @@
 #    - Progress Bar  : Real-time pipeline progress with elapsed time
 #    - Notification  : Cross-platform desktop notification on scan completion
 #    - Privacy Info  : Automatic Randomized MAC (LAA) detection
-#    - Stealth       : ARP-based discovery + Randomized/Decoy ping probes
+#    - Stealth       : ARP-only discovery + low-and-slow SYN/randomized probes
 #
 #  Usage:
 #    sudo ./host_avcisi.sh 192.168.1.0/24 --warm-arp
@@ -27,24 +27,33 @@
 #  Report interface:
 #    --ui [report.csv|report.json]  Open the terminal report interface
 #    --vendor <MAC or OUI>         Look up a local manufacturer record
+#    --deep-json                   Internal: emit deep scan as structured JSON
 #
 #  Options:
 #    --engine <type>            auto|naabu|rustscan|nmap
 #    --warm-arp                 Wake up ARP cache for better MAC/Vendor intel
-#    --stealth                  Silent mode (Randomized delay, Decoys, Fragmented)
+#    --stealth                  Low-rate SYN, fragmentation, source port 53, jitter
 #    --ports <list>             Default: Top 38 Enterprise/SaaS/IoT ports
-#    --rate <num>               Scan rate for naabu/rustscan (default 3000)
+#    --rate <num>               Naabu packet rate (default 3000)
 #    --no-intel                 Skip httpx title/tech discovery
 #    --save                     Export Excel-friendly CSV to Desktop
-#    --deep <ip>                Intense nmap version scan + script discovery
+#    --deep <ip|cidr>           Intense nmap version scan + script discovery
 #    --update-oui               Update local MAC Vendor OUI database
 #
 #  Advanced Tuning:
 #    --httpx-timeout <sec>      httpx timeout (default 3)
 #    --httpx-threads <num>      httpx threads (default 50)
+#    --httpx-rate-limit <num>   httpx requests per second (default 150; stealth 5)
+#    --httpx-follow-redirects   Let httpx follow redirects
 #    --naabu-timeout <ms>       naabu probe timeout (default 300)
 #    --naabu-retries <num>      naabu retries (default 1)
 #    --naabu-hard-timeout <sec> Forced timeout for naabu engine
+#    --rustscan-timeout <sec>   Forced timeout for rustscan (default 60)
+#    --rustscan-ulimit <num>    rustscan ulimit (default 2000)
+#    --rustscan-batch-size <n>  rustscan batch size (default: tool default)
+#    --rustscan-scan-order <o>  rustscan order: serial|random (default serial)
+#    --nmap-timing <0-5>        Nmap normal-scan timing template (default 4)
+#    --nmap-min-rate <num>      Nmap minimum packet rate (default 500)
 #    --no-progress              Disable scan progress bars
 #
 # ==============================================================
@@ -284,14 +293,21 @@ HTTPX_PORTS="80,443,3000,5000,5001,5480,5986,8006,8080,8081,8443,9443,10000,1798
 RATE="3000"
 HTTPX_TIMEOUT="3"
 HTTPX_THREADS="50"
+HTTPX_RATE_LIMIT=""
+HTTPX_FOLLOW_REDIRECTS=0
 NAABU_TIMEOUT="300"    # ms (per-probe timeout) - decreased for speed
 NAABU_HARD_TIMEOUT=""  # auto-calculated if empty
 RUSTSCAN_HARD_TIMEOUT="60" # seconds
 RUSTSCAN_ULIMIT="2000" # macOS: 5000 can crash/abort; tune if needed
+RUSTSCAN_BATCH_SIZE=""
+RUSTSCAN_SCAN_ORDER="serial"
+NMAP_TIMING="4"
+NMAP_MIN_RATE="500"
 NAABU_RETRIES="1"       # keep low to avoid long stalls
 NAABU_PROGRESS=1         # show naabu stats/progress (disable with --no-progress)
 
 DEEP_IP=""
+DEEP_JSON=0
 
 # ---------------- Arg parsing (order-independent) ----------------
 while [[ $# -gt 0 ]]; do
@@ -303,14 +319,23 @@ while [[ $# -gt 0 ]]; do
     --rate) RATE="${2:-3000}"; shift 2 ;;
     --httpx-timeout) HTTPX_TIMEOUT="${2:-3}"; shift 2 ;;
     --httpx-threads) HTTPX_THREADS="${2:-50}"; shift 2 ;;
+    --httpx-rate-limit) HTTPX_RATE_LIMIT="${2:-}"; shift 2 ;;
+    --httpx-follow-redirects) HTTPX_FOLLOW_REDIRECTS=1; shift ;;
     --naabu-timeout) NAABU_TIMEOUT="${2:-1000}"; shift 2 ;;
     --naabu-hard-timeout) NAABU_HARD_TIMEOUT="${2:-}"; shift 2 ;;
     --naabu-retries) NAABU_RETRIES="${2:-1}"; shift 2 ;;
+    --rustscan-timeout) RUSTSCAN_HARD_TIMEOUT="${2:-60}"; shift 2 ;;
+    --rustscan-ulimit) RUSTSCAN_ULIMIT="${2:-2000}"; shift 2 ;;
+    --rustscan-batch-size) RUSTSCAN_BATCH_SIZE="${2:-}"; shift 2 ;;
+    --rustscan-scan-order) RUSTSCAN_SCAN_ORDER="${2:-serial}"; shift 2 ;;
+    --nmap-timing) NMAP_TIMING="${2:-4}"; shift 2 ;;
+    --nmap-min-rate) NMAP_MIN_RATE="${2:-500}"; shift 2 ;;
     --no-progress) NAABU_PROGRESS=0; shift ;;
     --no-intel) NO_INTEL=1; shift ;;
     --stealth) STEALTH=1; shift ;;
     --save) SAVE_CSV=1; shift ;;
     --deep) DEEP_IP="${2:-}"; shift 2 ;;
+    --deep-json) DEEP_JSON=1; shift ;;
     --update-oui) update_oui_database; exit 0 ;;
     --) shift; break ;;
     -*) echo "Unknown option: $1"; echo; print_help; exit 1 ;;
@@ -324,9 +349,18 @@ done
 
 is_ip(){ [[ "${1:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 
+is_deep_target(){
+  local target="${1:-}"
+  if [[ "$target" == */* ]]; then
+    is_ip "${target%/*}" && [[ "${target#*/}" =~ ^([0-9]|[12][0-9]|3[0-2])$ ]]
+  else
+    is_ip "$target"
+  fi
+}
+
 if [[ -n "$DEEP_IP" ]]; then
-  if ! is_ip "$DEEP_IP"; then
-    echo "❌ --deep expects an IP (e.g. --deep 10.252.10.122)"; exit 1
+  if ! is_deep_target "$DEEP_IP"; then
+    echo "❌ --deep expects an IP or CIDR (e.g. --deep 10.252.10.122 or --deep 192.168.1.0/24)"; exit 1
   fi
 fi
 
@@ -425,12 +459,40 @@ deep_fingerprint() {
   if ! have nmap; then
     echo "❌ nmap not found. Install: brew install nmap"; exit 1
   fi
+  # The terminal interface has no tty for sudo: read its password from stdin.
+  local -a sudo_cmd=()
+  if [[ "$EUID" -ne 0 ]] && have sudo; then
+    if [[ "${HOST_AVCISI_SUDO_STDIN:-0}" == "1" ]]; then
+      sudo_cmd=(sudo -S -p "")
+    else
+      sudo_cmd=(sudo)
+    fi
+  fi
+  # Deep scan covers the same port list as a normal scan and adds service,
+  # HTTP-header, TLS-certificate, banner and SSH-hostkey discovery.
+  local -a nmap_args=(-sS -sV -Pn -p "$PORTS"
+                     --script http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey)
+  if [[ "$DEEP_JSON" -eq 1 ]]; then
+    local xml_file
+    xml_file="$(track_tmp "$(mktemp -t sh_deep.XXXXXX)")"
+    local err_file
+    err_file="$(track_tmp "$(mktemp -t sh_deep_err.XXXXXX)")"
+    if ! "${sudo_cmd[@]}" nmap "${nmap_args[@]}" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
+      if [[ -s "$err_file" ]]; then
+        grep -v 'NSOCK ERROR' "$err_file" >&2 || true
+      fi
+      echo "❌ nmap deep scan failed" >&2
+      rm -f "$xml_file" "$err_file" || true
+      exit 1
+    fi
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip"
+    rm -f "$xml_file" "$err_file" || true
+    return 0
+  fi
   echo "${CYN}▶ deep scan${RST} ${YLW}${ip}${RST}"
-  echo "${DIM}  nmap -sV + light scripts (http-title, ssl-cert, banner)${RST}"
+  echo "${DIM}  nmap -sV + scripts (http-title, http-headers, ssl-cert, banner, ssh-hostkey)${RST}"
   echo
-  sudo nmap -sS -sV -Pn -p 22,80,443,623,17988,17990,902,903,5480,9443 \
-    --script http-title,ssl-cert,banner \
-    "$ip"
+  "${sudo_cmd[@]}" nmap "${nmap_args[@]}" "$ip"
 }
 
 if [[ -n "$DEEP_IP" ]]; then
@@ -466,7 +528,20 @@ count_subnet_hosts() {
   echo "1"
 }
 
-# Auto-calculate naabu hard timeout if not set
+# ---------------- Stealth Adjustments ----------------
+# Low-and-slow profile: cap user-supplied aggressive values instead of letting
+# them leak into the stealth scan. Applies before timeout calculation.
+if [[ "$STEALTH" -eq 1 ]]; then
+  if [[ ! "$RATE" =~ ^[0-9]+$ ]] || (( RATE > 150 )); then RATE="150"; fi
+  if [[ ! "$HTTPX_THREADS" =~ ^[0-9]+$ ]] || (( HTTPX_THREADS > 2 )); then HTTPX_THREADS="2"; fi
+  if [[ ! "$HTTPX_TIMEOUT" =~ ^[0-9]+$ ]] || (( HTTPX_TIMEOUT < 5 )); then HTTPX_TIMEOUT="5"; fi
+  if [[ ! "$HTTPX_RATE_LIMIT" =~ ^[0-9]+$ ]] || (( HTTPX_RATE_LIMIT > 5 )); then HTTPX_RATE_LIMIT="5"; fi
+  if [[ ! "$NAABU_RETRIES" =~ ^[0-9]+$ ]] || (( NAABU_RETRIES > 1 )); then NAABU_RETRIES="1"; fi
+  if [[ ! "$NMAP_TIMING" =~ ^[0-5]$ ]] || (( NMAP_TIMING > 2 )); then NMAP_TIMING="2"; fi
+  HTTPX_FOLLOW_REDIRECTS=0
+fi
+
+# Auto-calculate naabu hard timeout if not set (after stealth caps RATE)
 if [[ -z "$NAABU_HARD_TIMEOUT" ]]; then
   _host_count="$(count_subnet_hosts "$SUBNET")"
   _port_count="$(echo "$PORTS" | tr ',' '\n' | wc -l | tr -d ' ')"
@@ -477,13 +552,6 @@ if [[ -z "$NAABU_HARD_TIMEOUT" ]]; then
   [[ "$_calc_timeout" -gt 450 ]] && _calc_timeout=450
   NAABU_HARD_TIMEOUT="$_calc_timeout"
   unset _host_count _port_count _probes _calc_timeout
-fi
-
-# ---------------- Stealth Adjustments ----------------
-if [[ "$STEALTH" -eq 1 ]]; then
-  RATE="150"
-  HTTPX_THREADS="2"
-  HTTPX_TIMEOUT="5"
 fi
 
 # ---------------- Announce ----------------
@@ -504,7 +572,23 @@ fi
 echo "  ${ORG}engine=${RST}${YLW}${ENGINE}${RST}  ${ORG}ports=${RST}${YLW}${PORTS}${RST}"
 
 if [[ "$ENGINE" == "naabu" ]]; then
-  echo "  ${ORG}naabu:${RST} rate=${YLW}${RATE}${RST} timeout=${YLW}${NAABU_TIMEOUT}ms${RST} retries=${YLW}${NAABU_RETRIES}${RST} hard_timeout=${YLW}${NAABU_HARD_TIMEOUT}s${RST}"
+  if [[ "$STEALTH" -eq 1 ]]; then
+    echo "  ${ORG}naabu:${RST} rate=${YLW}${RATE}${RST} timeout=${YLW}${NAABU_TIMEOUT}ms${RST} retries=${YLW}${NAABU_RETRIES}${RST} hard_timeout=${YLW}${NAABU_HARD_TIMEOUT}s${RST} scan=${YLW}$([[ "$EUID" -eq 0 ]] && echo SYN || echo CONNECT)${RST} threads=${YLW}1${RST}"
+  else
+    echo "  ${ORG}naabu:${RST} rate=${YLW}${RATE}${RST} timeout=${YLW}${NAABU_TIMEOUT}ms${RST} retries=${YLW}${NAABU_RETRIES}${RST} hard_timeout=${YLW}${NAABU_HARD_TIMEOUT}s${RST}"
+  fi
+elif [[ "$ENGINE" == "rustscan" ]]; then
+  if [[ "$STEALTH" -eq 1 ]]; then
+    echo "  ${ORG}rustscan:${RST} timeout=${YLW}${RUSTSCAN_HARD_TIMEOUT}s${RST} ulimit=${YLW}${RUSTSCAN_ULIMIT}${RST} batch=${YLW}<=256${RST} order=${YLW}random${RST} tries=${YLW}1${RST} scripts=${YLW}none${RST}"
+  else
+    echo "  ${ORG}rustscan:${RST} timeout=${YLW}${RUSTSCAN_HARD_TIMEOUT}s${RST} ulimit=${YLW}${RUSTSCAN_ULIMIT}${RST} batch=${YLW}${RUSTSCAN_BATCH_SIZE:-auto}${RST} order=${YLW}${RUSTSCAN_SCAN_ORDER}${RST}"
+  fi
+elif [[ "$ENGINE" == "nmap" ]]; then
+  if [[ "$STEALTH" -eq 1 ]]; then
+    echo "  ${ORG}nmap:${RST} timing=${YLW}T${NMAP_TIMING}${RST} delay=${YLW}1s${RST} retries=${YLW}1${RST} min_rate=${YLW}off${RST} scan=${YLW}$([[ "$EUID" -eq 0 ]] && echo SYN-frag || echo CONNECT)${RST}"
+  else
+    echo "  ${ORG}nmap:${RST} timing=${YLW}T${NMAP_TIMING}${RST} min_rate=${YLW}${NMAP_MIN_RATE}/s${RST}"
+  fi
 fi
 
 if [[ -f "$VENDOR_FILE" ]]; then
@@ -513,9 +597,16 @@ else
   echo "  ${ORG}mac-vendor=${RST}${DIM}not found (optional)${RST}"
 fi
 
+_httpx_rl_display="${HTTPX_RATE_LIMIT:-150}"
+if [[ -z "$HTTPX_RATE_LIMIT" && "$STEALTH" -eq 1 ]]; then _httpx_rl_display=5; fi
+
 if [[ "$NO_INTEL" -eq 0 ]]; then
   if have httpx; then
-    echo "  ${ORG}intel=${RST}${YLW}httpx${RST} (timeout=${YLW}${HTTPX_TIMEOUT}s${RST} threads=${YLW}${HTTPX_THREADS}${RST})"
+    if [[ "$STEALTH" -eq 1 ]]; then
+      echo "  ${ORG}intel=${RST}${YLW}httpx${RST} (timeout=${YLW}${HTTPX_TIMEOUT}s${RST} threads=${YLW}${HTTPX_THREADS}${RST} rate_limit=${YLW}${_httpx_rl_display}${RST} retries=${YLW}0${RST} random_agent=${YLW}on${RST})"
+    else
+      echo "  ${ORG}intel=${RST}${YLW}httpx${RST} (timeout=${YLW}${HTTPX_TIMEOUT}s${RST} threads=${YLW}${HTTPX_THREADS}${RST} rate_limit=${YLW}${_httpx_rl_display}${RST})"
+    fi
   else
     echo "  ${ORG}intel=${RST}${RED}httpx not found → disabled${RST}"
     NO_INTEL=1
@@ -535,8 +626,9 @@ if [[ "$STEALTH" -eq 1 ]]; then
   if [[ "$WARM_ARP" -eq 1 ]]; then
     echo "${BLU}[*] Warming ARP cache for entire subnet (Stealthy/Randomized)...${RST}"
     if have nmap; then
-      # Stealthy ping scan: fragmented, slow timing (T2), decoys
-      nmap -sn -T2 -f -D RND:10 --max-retries 1 "$SUBNET" >/dev/null 2>&1
+      # ARP-only discovery: no ICMP decoys or fragmentation, so it stays local
+      # and quiet. Randomize host order to avoid a predictable sweep.
+      nmap -sn -PR -T2 --max-retries 1 --randomize-hosts "$SUBNET" >/dev/null 2>&1
     else
       # Portable randomized ping sweep
       _prefix="${SUBNET%.*}."
@@ -598,7 +690,9 @@ fi
 
 # Optional: warm ARP cache
 # macOS ping -W is in SECONDS (not ms like Linux), so use -W 1 (1 second)
-if [[ "$WARM_ARP" -eq 1 && "${#HOSTS[@]}" -gt 0 ]]; then
+# Stealth already warmed the ARP cache with an ARP-only probe; do not add
+# another parallel ICMP sweep on top of it.
+if [[ "$WARM_ARP" -eq 1 && "${#HOSTS[@]}" -gt 0 && "$STEALTH" -ne 1 ]]; then
   step_progress 2 "Warming ARP cache"
   echo
   echo "${BLU}[*] Warming ARP cache (parallel)...${RST}"
@@ -635,10 +729,26 @@ run_rustscan_scan() {
 
   local rs_raw
   rs_raw="$(track_tmp "$(mktemp -t sh_rustscan_raw.XXXXXX)")"
+  local -a rs_args=(-a "$SUBNET" -p "$PORTS" --ulimit "$RUSTSCAN_ULIMIT")
+  if [[ "$STEALTH" -eq 1 ]]; then
+    # Quiet RustScan: no Nmap/scripts after discovery, random port order,
+    # one try per port and a capped batch size so it is not a burst scanner.
+    local _rs_batch="$RUSTSCAN_BATCH_SIZE"
+    if [[ ! "$_rs_batch" =~ ^[0-9]+$ ]] || (( _rs_batch > 256 )); then _rs_batch=256; fi
+    rs_args+=(--host-port --no-banner --scan-order random --tries 1 -b "$_rs_batch")
+    if [[ "$(uname -s)" == "Linux" && "$EUID" -eq 0 ]]; then
+      rs_args+=(--scan-type syn)
+    fi
+  else
+    rs_args+=(--scan-order "$RUSTSCAN_SCAN_ORDER")
+    if [[ -n "$RUSTSCAN_BATCH_SIZE" ]]; then
+      rs_args+=(-b "$RUSTSCAN_BATCH_SIZE")
+    fi
+  fi
 
   set +e
   run_with_timeout_capture "$RUSTSCAN_HARD_TIMEOUT" "$rs_raw" \
-    rustscan -a "$SUBNET" -p "$PORTS" --ulimit "$RUSTSCAN_ULIMIT" 2>"$rs_err"
+    rustscan "${rs_args[@]}" 2>"$rs_err"
   local rs_rc=$?
   set -e
 
@@ -654,6 +764,8 @@ path = sys.argv[1]
 with open(path, 'r', encoding='utf-8', errors='ignore') as f:
     for line in f:
         m = re.search(r"Open\s+(\d+\.\d+\.\d+\.\d+):(\d+)", line)
+        if not m:
+            m = re.match(r"^\s*(\d+\.\d+\.\d+\.\d+):(\d+)\s*$", line)
         if m:
             ip, port = m.group(1), int(m.group(2))
             print(json.dumps({"ip": ip, "port": port}))
@@ -689,6 +801,17 @@ if [[ "$ENGINE" == "naabu" ]]; then
   if [[ "$STEALTH" -eq 1 ]]; then
     _ports_input="$(echo "$PORTS" | tr ',' '\n' | python3 -c "import sys, random; l=sys.stdin.readlines(); random.shuffle(l); sys.stdout.write(','.join(x.strip() for x in l))")"
   fi
+  _naabu_extra=()
+  if [[ "$STEALTH" -eq 1 ]]; then
+    # Half-open SYN when privileged, single worker thread, and no second
+    # host-discovery pass when we already have the ARP-derived host list.
+    if [[ "$EUID" -eq 0 ]]; then
+      _naabu_extra+=(-s s)
+    else
+      _naabu_extra+=(-s c)
+    fi
+    _naabu_extra+=(-c 1)
+  fi
 
   # Use discovered hosts list if nmap found any, otherwise fallback to subnet
   _target_input="$SUBNET"
@@ -704,9 +827,12 @@ if [[ "$ENGINE" == "naabu" ]]; then
     fi
     
     _target_input="$_tmp_list"
-    NAABU_ARGS=( -list "$_target_input" -p "$_ports_input" -rate "$RATE" -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent )
+    if [[ "$STEALTH" -eq 1 ]]; then
+      _naabu_extra+=(-Pn)
+    fi
+    NAABU_ARGS=( -list "$_target_input" -p "$_ports_input" -rate "$RATE" -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent "${_naabu_extra[@]}" )
   else
-    NAABU_ARGS=( -host "$SUBNET" -p "$_ports_input" -rate "$RATE" -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent )
+    NAABU_ARGS=( -host "$SUBNET" -p "$_ports_input" -rate "$RATE" -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent "${_naabu_extra[@]}" )
   fi
 
   _naabu_err="$(track_tmp "$(mktemp -t sh_naabu.err.XXXXXX)")"
@@ -762,25 +888,39 @@ if [[ "$ENGINE" == "nmap" ]]; then
   else
     HOST_LIST="$SUBNET"
   fi
-  _nmap_args=(-n --open -p "$PORTS")
+  _scan_ports="$PORTS"
   if [[ "$STEALTH" -eq 1 ]]; then
-    # Stealth: fragmentation (-f), decoys (-D RND:10), scan delay (--scan-delay 1s), T2 (polite)
-    _nmap_args+=(-f -T2 -D RND:10 --scan-delay 1s)
+    _scan_ports="$(echo "$PORTS" | tr ',' '\n' | python3 -c "import sys, random; l=sys.stdin.readlines(); random.shuffle(l); sys.stdout.write(','.join(x.strip() for x in l))")"
+  fi
+  _nmap_args=(-n --open -p "$_scan_ports")
+  if [[ "$STEALTH" -eq 1 ]]; then
+    # Modern low-and-slow Nmap: no ping, randomized hosts/ports, short delay,
+    # one retry. As root add SYN, fragmentation, data padding and source port 53.
+    _nmap_args+=(-T"$NMAP_TIMING" --scan-delay 1s --max-retries 1 --randomize-hosts -Pn)
+    if [[ "$EUID" -eq 0 ]]; then
+      _nmap_args+=(-sS -f --data-length 24 --source-port 53)
+    else
+      _nmap_args+=(-sT)
+    fi
   else
-    _nmap_args+=(-T4 --min-rate 500 -sT)
+    _nmap_args+=(-T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE" -sT)
   fi
   RAW="$(nmap "${_nmap_args[@]}" $HOST_LIST 2>/dev/null || true)"
-  printf "%s\n" "$RAW" | python3 - <<'PY' > "$PORTMAP_JSON"
+  RAW_FILE="$(track_tmp "$(mktemp -t sh_nmap_raw.XXXXXX)")"
+  printf "%s\n" "$RAW" > "$RAW_FILE"
+  python3 - "$RAW_FILE" <<'PY' > "$PORTMAP_JSON"
 import json, re, sys
 cur=None
-for line in sys.stdin:
-    m=re.match(r'^Nmap scan report for (\d+\.\d+\.\d+\.\d+)', line)
-    if m:
-        cur=m.group(1); continue
-    m=re.match(r'^(\d+)/tcp\s+open', line)
-    if m and cur:
-        print(json.dumps({"ip":cur,"port":int(m.group(1))}))
+with open(sys.argv[1], 'r', encoding='utf-8', errors='ignore') as stream:
+    for line in stream:
+        m=re.match(r'^Nmap scan report for (\d+\.\d+\.\d+\.\d+)', line)
+        if m:
+            cur=m.group(1); continue
+        m=re.match(r'^(\d+)/tcp\s+open', line)
+        if m and cur:
+            print(json.dumps({"ip":cur,"port":int(m.group(1))}))
 PY
+  rm -f "$RAW_FILE" || true
 fi
 # Group results by IP
 python3 - <<'PY' "$PORTMAP_JSON" "${HOSTS[@]}" > /tmp/sh_grouped.tsv
@@ -826,7 +966,12 @@ mac_for_ip() {
   local ip="$1"
   echo "$ARP_CACHE" | awk -v ip="($ip)" '
     $0 ~ ip {
-      for (i=1; i<=NF; i++) if ($i=="at") { print $(i+1); exit }
+      for (i=1; i<=NF; i++) if ($i=="at") {
+        mac=$(i+1)
+        # Unresolved ARP entries are not MAC addresses: at (incomplete) / <incomplete>.
+        if (tolower(mac) ~ /incomplete/) print ""; else print mac
+        exit
+      }
     }'
 }
 
@@ -962,13 +1107,24 @@ if [[ "$NO_INTEL" -eq 0 ]]; then
     # Build httpx arguments
     HTTPX_ARGS=( -silent -json -title -status-code -tech-detect -tls-grab 
                  -threads "$HTTPX_THREADS" -timeout "$HTTPX_TIMEOUT" )
+    if [[ -n "$HTTPX_RATE_LIMIT" ]]; then
+      HTTPX_ARGS+=( -rl "$HTTPX_RATE_LIMIT" )
+    fi
+    if [[ "$HTTPX_FOLLOW_REDIRECTS" -eq 1 ]]; then
+      HTTPX_ARGS+=( -follow-redirects )
+    fi
     
     if [[ "$STEALTH" -eq 1 ]]; then
       # Ultimate HTTP stealth mask
-      HTTPX_ARGS+=( -random-agent -rl 5 -header "Referer: https://www.google.com" 
+      HTTPX_ARGS+=( -random-agent -retries 0 -disable-update-check )
+      if [[ -z "$HTTPX_RATE_LIMIT" ]]; then
+        HTTPX_ARGS+=( -rl 5 )
+      fi
+      HTTPX_ARGS+=( -header "Referer: https://www.google.com"
                     -header "Accept: text/html,application/xhtml+xml,xml;q=0.9,image/avif,webp,*/*;q=0.8"
                     -header "Accept-Language: en-US,en;q=0.5"
                     -header "Cache-Control: no-cache"
+                    -header "Upgrade-Insecure-Requests: 1"
                     -header "Connection: keep-alive" )
       # Random jitter before starting intel scan
       sleep $((RANDOM % 10 + 2))
@@ -1183,6 +1339,11 @@ for row in "${RESULTS[@]}"; do
 
   ven="$(vendor_for_mac "$mac")"
   lbl="$(label_ports "$ports")"
+
+  # Drop noise rows that only exist because ARP had no MAC and no port/name was found.
+  if [[ "$mac" == "-" && "$ven" == "-" && ( "$ports" == "-" || -z "$ports" ) && -z "$hname" ]]; then
+    continue
+  fi
 
   if [[ "$HAS_INTEL" -eq 1 ]]; then
     title="$(intel_title "$ip")"; title="${title:-"-"}"

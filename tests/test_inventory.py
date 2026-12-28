@@ -1,6 +1,7 @@
 import csv
 from ipaddress import IPv4Address as IP
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -89,11 +90,41 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(path.stat().st_mode & 0o077, 0)
         self.assertEqual(len(list(self.folder.iterdir())), 6)
 
+    def test_save_under_sudo_returns_file_to_invoking_user(self):
+        with patch("avci.reports.os.geteuid", return_value=0), \
+             patch.dict(os.environ, {"SUDO_USER": "goktugorgun", "SUDO_UID": "501", "SUDO_GID": "20"}), \
+             patch("avci.reports.os.chown") as chown:
+            path = reports.save(self.folder, "CSV", [self.a])
+        chown.assert_called_once_with(path, 501, 20)
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read mode 000 files")
+    def test_unreadable_report_explains_permission_problem(self):
+        path = reports.save(self.folder, "CSV", [self.a])
+        path.chmod(0)
+        try:
+            with self.assertRaisesRegex(ValueError, "izin yok.*sudo chown"):
+                reports.load(path)
+        finally:
+            path.chmod(0o600)
+
     def test_legacy_csv(self):
         path = self.folder / "old.csv"
         path.write_text('sep=;\n"IP";"MAC";"VENDOR";"OPEN_PORTS";"CF";"TITLE";"SSL/TLS";"LABELS"\n'
                         '"192.0.2.1 (ad)";"-";"-";"80";" ";" ";" ";"-"\n', encoding="utf-8-sig")
         self.assertEqual(reports.load(path), [Device(self.a.ip, "ad", ports=(80,))])
+
+    def test_incomplete_arp_rows_are_filtered_and_placeholders_removed(self):
+        path = self.folder / "incomplete.csv"
+        path.write_text('sep=;\n"IP";"MAC";"VENDOR";"OPEN_PORTS";"CF";"TITLE";"SSL/TLS";"LABELS"\n'
+                        '"192.0.2.6";"(incomplete)";"((INCOMPLETE):00:00)";"";"20";"";"";""\n'
+                        '"192.0.2.7";"(incomplete)";"((INCOMPLETE):00:00)";"443";"50";"Web";"";"WEB"\n'
+                        '"192.0.2.8";"50:ff:20:ee:25:17";"Keenetic Limited";"80";"40";"";"";"WEB"\n',
+                        encoding="utf-8-sig")
+        rows = reports.load(path)
+        self.assertEqual([d.ip for d in rows], [IP("192.0.2.7"), IP("192.0.2.8")])
+        self.assertEqual((rows[0].mac, rows[0].vendor), ("", ""))
+        self.assertEqual(rows[0].ports, (443,))
+        self.assertEqual(rows[1].mac, "50:ff:20:ee:25:17")
 
     def test_escaping(self):
         path = reports.save(self.folder, "CSV", [self.a])

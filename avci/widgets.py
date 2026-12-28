@@ -2,7 +2,8 @@
 import curses
 import unicodedata
 
-NORMAL, ACCENT, DIM, ACTIVE, PANEL, FIELD, ERROR, HEAD, SELECT = range(1, 10)
+(NORMAL, ACCENT, DIM, ACTIVE, PANEL, FIELD, ERROR, HEAD, SELECT,
+ GOOD, WARN, LABEL, PORT) = range(1, 14)
 ENTER = ("\r", "\n", curses.KEY_ENTER)
 BACK = ("\x7f", "\b", curses.KEY_BACKSPACE)
 
@@ -16,11 +17,18 @@ def palette():
         bg = -1
     except curses.error:
         bg = 0
-    colors = [(7, bg), (6, bg), (7, bg), (0, 6), (7, bg), (0, 7), (1, bg), (6, bg), (0, 6)]
+    # 8/16 colour fallback: cyan, red, green and yellow only. No blue/magenta.
+    colors = [(7, bg), (6, bg), (7, bg), (0, 6), (7, bg), (0, 7), (1, bg),
+              (6, bg), (0, 6), (2, bg), (3, bg), (1, bg), (2, bg)]
     if curses.COLORS >= 256:
-        # Use the terminal's background for both cleared cells and header text.
-        colors = [(250, bg), (80, bg), (145, bg), (233, 80), (250, 237),
-                  (255, 24), (210, bg), (80, bg), (80, 23)]
+        # Fixed xterm-256 colours. Deliberately avoid blue and magenta so no
+        # terminal/OMZ theme can turn the logo, tabs or labels purple.
+        colors = [(250, bg), (80, bg), (245, bg), (233, 80), (250, 236),
+                  (0, 80), (203, bg), (45, bg), (233, 80), (114, bg), (221, bg),
+                  (203, bg), (114, bg)]
+    elif curses.COLORS >= 16:
+        colors = [(7, bg), (6, bg), (8, bg), (0, 6), (7, bg), (0, 7), (1, bg),
+                  (6, bg), (0, 6), (2, bg), (3, bg), (1, bg), (2, bg)]
     for i, (fg, background) in enumerate(colors, 1):
         curses.init_pair(i, fg, background)
 
@@ -101,8 +109,8 @@ class Canvas:
     def button(self, y, x, label, selected):
         self.put(y, x, f" {label} ", ACTIVE if selected else PANEL, bold=selected)
 
-    def edit(self, y, x, size, editor, selected, hint=""):
-        value = editor.value
+    def edit(self, y, x, size, editor, selected, hint="", mask=False):
+        value = "•" * len(editor.value) if mask else editor.value
         tail = value if selected else value or hint
         if selected:
             start = editor.pos

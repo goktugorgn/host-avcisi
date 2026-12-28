@@ -1,8 +1,10 @@
+from ipaddress import IPv4Address as IP
 import unittest
 from unittest.mock import Mock, patch
 
-from avci import __version__, widgets
-from avci.tui import ASCII_LOGO, App
+from avci import __version__, reachability, widgets
+from avci.model import Change, Device
+from avci.tui import ASCII_LOGO, App, table_columns
 
 
 class LayoutTests(unittest.TestCase):
@@ -27,12 +29,72 @@ class LayoutTests(unittest.TestCase):
                 self.assertTrue(top.endswith(f"v{__version__}  ·  UTF-8  "))
                 self.assertNotIn("Temizle", "".join(grid[14]))
                 self.assertIn("Temizle", "".join(grid[13]))
+                self.assertIn("Ağ arayüzü", "".join(grid[13]))
+                self.assertIn("Filtre", "".join(grid[12]))
 
     @patch("avci.widgets.curses")
     def test_header_and_canvas_use_terminal_background(self, terminal):
         terminal.COLORS = 256
         widgets.palette()
+        pairs = {pair: (fg, bg) for pair, fg, bg in
+                 (call.args for call in terminal.init_pair.call_args_list)}
         backgrounds = {pair: bg for pair, fg, bg in
                        (call.args for call in terminal.init_pair.call_args_list)}
         self.assertEqual(backgrounds[widgets.NORMAL], -1)
         self.assertEqual(backgrounds[widgets.HEAD], -1)
+        self.assertEqual(pairs[widgets.LABEL][0], 203)
+        self.assertEqual(pairs[widgets.HEAD][0], 45)
+        self.assertNotIn(12, (fg for fg, _bg in pairs.values()))
+        self.assertNotIn(13, (fg for fg, _bg in pairs.values()))
+
+
+class TableLayoutTests(unittest.TestCase):
+    def assert_fits(self, columns, width):
+        previous_end = 0
+        for _key, _title, x, size in columns:
+            self.assertGreater(size, 1)
+            self.assertGreaterEqual(x, previous_end)
+            self.assertLessEqual(x + size, width)
+            previous_end = x + size
+
+    def test_report_columns_never_overlap(self):
+        devices = [
+            Device(IP("192.168.2.10"), vendor="LCFC(Hefei) Electronics Technology co., ltd",
+                   mac="2c:cf:67:e2:7f:be", ports=(22, 139, 445, 3389, 8081, 8443),
+                   labels="RDP, SSH, WEB, SMB,Pi-hole*, Enterprise"),
+            Device(IP("192.168.2.11"), vendor="Synology Incorporated",
+                   mac="90:09:d0:8a:2a:36", ports=tuple(range(79, 102)),
+                   labels="WEB, SMB, NAS,Nginx*, Storage"),
+        ]
+        for width in (64, 72, 80, 96, 110, 168):
+            with self.subTest(width=width):
+                columns = table_columns(devices, width)
+                self.assert_fits(columns, width)
+                keys = [column[0] for column in columns]
+                if width >= 96:
+                    self.assertEqual(keys, ["ip", "vendor", "mac", "ports", "labels"])
+                elif width >= 72:
+                    self.assertEqual(keys, ["ip", "vendor", "mac", "ports"])
+                else:
+                    self.assertEqual(keys, ["ip", "vendor", "ports"])
+
+    def test_wide_table_keeps_long_port_and_label_values(self):
+        device = Device(IP("192.168.2.11"), vendor="Synology Incorporated",
+                        mac="90:09:d0:8a:2a:36", ports=(80, 111, 139, 443, 445, 2049, 5000, 5001, 9443),
+                        labels="WEB, SMB, NAS,Nginx*, Storage")
+        columns = table_columns([device], 164)
+        self.assert_fits(columns, 164)
+        ports = {key: size for key, _title, _x, size in columns}["ports"]
+        self.assertGreaterEqual(ports - 1, len(device.services))
+
+    def test_diff_and_ping_columns_fit(self):
+        before = Device(IP("192.168.2.10"), ports=(22, 80))
+        after = Device(IP("192.168.2.10"), ports=(22, 80, 443, 3389))
+        for width in (64, 80, 120):
+            diff = table_columns([Change("Değişti", before, after)], width, diff=True)
+            self.assert_fits(diff, width)
+            self.assertEqual([column[0] for column in diff], ["ip", "status", "change"])
+            ping = table_columns([Device(IP("192.168.2.1"), labels=reachability.REPLIED)],
+                                 width, ping_report=True)
+            self.assert_fits(ping, width)
+            self.assertEqual([column[0] for column in ping], ["ip", "status"])

@@ -1,0 +1,22 @@
+# Devir notu · Asistanın güvenlik sınırları
+
+Kullanıcı, mevcut Bash betiğinin tüm seçeneklerini terminal arayüzünden seçip çalıştırmak istedi. Codex, bu betikteki aktif keşif ve tespitten kaçınma işlevlerini tek bir arayüzden çalıştırmayı kolaylaştıracağı için aşağıdaki entegrasyonları kendi güvenlik sınırları nedeniyle yapmadı. Bu karar kullanıcıdan veya projenin teknik gereksinimlerinden kaynaklanmadı.
+
+| Arayüze bağlanmayan işlev | Kullanıcıya etkisi |
+| --- | --- |
+| Betiğin keşif motorları ve ARP önbelleğini trafikle yenileme | Arayüzde bağlı yerel ağ için standart ping kontrolü bulunuyor. Bu kontrol betiğin keşif motorlarını çalıştırmıyor. |
+| Port taraması ve tarama motoru seçimi | Arayüzden motor, port listesi, hız, zaman aşımı veya yeniden deneme seçenekleriyle tarama başlatılamıyor. |
+| Derin servis analizi ve canlı HTTP/TLS bilgisi toplama | Ayrıntı ekranı yalnızca raporda bulunan başlık, sertifika ve servis bilgilerini gösteriyor. |
+| Kaynağı gizleme ve tespitten kaçınma seçenekleri | Arayüzde gizli tarama modu bulunmuyor. |
+
+Bu işlevler `host_avcisi.sh` dosyasından kaldırılmadı. İstenen tam entegrasyonun yukarıdaki bölümleri eksik kaldı.
+
+## Devir sonrası güncelleme
+
+- **Derin servis analizi:** Arayüzde `X` ile bir IP/CIDR alt ağı veya **Bulgular/Fark** sekmesinde seçili kayıt için `--deep --deep-json` çalıştırılır. Derin tarama normal taramayla aynı port listesini ve zenginleştirilmiş HTTP/TLS/banner/SSH betiklerini kullanır. Nmap XML'i ayrıştırılıp normal tarama gibi **Bulgular** listesine yüklenir; detayda servis/sürüm, web başlığı, TLS CN ve betik çıktıları görünür. Zararsız NSOCK bind uyarıları gizlenir. Gerektiğinde sudo parolası maskeli olarak sorulur ve yalnızca stdin'den aktarılır.
+- **Gizli mod:** `Z` Gizli modu açar/kapatır. Açıkken `T` ile başlatılan tam ağ taraması `--stealth --warm-arp` kullanır; sonuç CSV'si **Bulgular** sekmesinde açılır. Düşük gürültülü profil: ARP-only keşif (decoy/ek ping yok), Naabu hız ≤150 / retry ≤1 / thread 1, RustScan Nmap'siz rastgele sıra + batch ≤256, Nmap T2 + randomize/Pn/delay + root SYN-frag/source-port 53, HTTPX düşük eşzamanlılık + random-agent + retry 0. Gizli mod ping ve derin taramayı değiştirmez.
+- **Port taraması:** `T` artık betiğin keşif, port, HTTP/TLS ve raporlama akışını `A` panelinde seçilen motor ve ayarlarla başlatır; varsayılan motor `auto`, varsayılan port listesi betiğin 38 portluk listesidir.
+- **Motor ve parametre seçimi:** Ana menüde `A` ile açılan panelden `auto`, `naabu`, `rustscan` veya `nmap` seçilir. Seçilen motora göre Naabu hız/timeout/retry, RustScan süre/ulimit/batch/sıra, Nmap zamanlama/min-hız ve HTTPX timeout/thread/hız limiti/yönlendirme ayarları düzenlenir; port listesi, ARP ısıtma ve HTTPX açma/kapama ortaktır.
+- Gizli modda agresif kullanıcı ayarları tavanlanır; decoy kaldırıldı. Root olmayan Nmap taraması `-sT` ile çalışır, root iken SYN/parçalama/veri dolgusu/kaynak port 53 eklenir.
+
+Güncel durum ve kalan alanlar için [GUI_ENTEGRASYON_REHBERI.md](GUI_ENTEGRASYON_REHBERI.md) dosyasına bakın.

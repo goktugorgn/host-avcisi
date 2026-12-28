@@ -4,7 +4,9 @@ from pathlib import Path
 import textwrap
 
 from .model import clean
-from .widgets import ACCENT, DIM, ENTER, ERROR, PANEL, SELECT, Canvas, Editor
+from .options import FIELD_SPECS, ScanOptions, sections_for, validate_options
+from .widgets import (ACCENT, DIM, ENTER, ERROR, FIELD, NORMAL, PANEL, PORT, SELECT,
+                      Canvas, Editor)
 
 MIN_W, MIN_H = 64, 21
 
@@ -71,6 +73,49 @@ def details(screen, title, lines):
         offset = move(key, offset, max(1, len(display) - page + 1), page)
 
 
+def sections(screen, title, groups):
+    """Scrollable, sectioned view for device facts and service details."""
+    offset = 0
+    while True:
+        c = frame(screen, title, "↑↓ Kaydır     Enter / Esc Geri")
+        if not c:
+            return
+        display = []
+        for heading, rows in groups:
+            display.append(("heading", heading, ""))
+            for label, value in rows:
+                if label:
+                    kind = "port" if label.endswith("/tcp") else "row"
+                    parts = textwrap.wrap(str(value or "—"), max(8, c.w - 22)) or [""]
+                    for i, part in enumerate(parts):
+                        display.append((kind, label if i == 0 else "", part))
+                else:
+                    parts = textwrap.wrap(str(value or "—"), max(8, c.w - 6)) or [""]
+                    for part in parts:
+                        display.append(("note", "", part))
+        page = max(1, c.height - 7)
+        offset = min(offset, max(0, len(display) - page))
+        for i, (kind, label, value) in enumerate(display[offset:offset + page]):
+            y = 3 + i
+            if kind == "blank":
+                continue
+            if kind == "heading":
+                c.put(y, 0, "▌ " + label, ACCENT, c.w, True)
+            elif kind == "note":
+                c.put(y, 3, value, DIM, c.w - 3)
+            elif kind == "port":
+                c.put(y, 2, label, DIM, 18)
+                c.put(y, 20, value, PORT, c.w - 20)
+            else:
+                c.put(y, 2, label, DIM, 18)
+                c.put(y, 20, value, NORMAL, c.w - 20)
+        c.show()
+        key = screen.get_wch()
+        if key in ENTER + ("q", "\x1b"):
+            return
+        offset = move(key, offset, max(1, len(display) - page + 1), page)
+
+
 def browse(screen, start, title, folders=False):
     directory = Path(start).expanduser().absolute()
     editor = Editor()
@@ -124,6 +169,127 @@ def browse(screen, start, title, folders=False):
             message = ""
 
 
+
+def password(screen, title, prompt):
+    """Ask for a sudo password without echoing or storing it."""
+    editor = Editor(limit=256)
+    while True:
+        c = frame(screen, title, "Enter Onayla    Ctrl+U Sil    Esc Geri")
+        if not c:
+            return None
+        c.put(4, 0, prompt, ACCENT, c.w)
+        c.put(6, 0, "sudo parolası", DIM)
+        c.edit(7, 0, min(c.w - 4, 60), editor, True, "parola", mask=True)
+        c.put(9, 0, "Parola yalnızca sudo'ya standart girdiden iletilir.", DIM, c.w)
+        c.show()
+        key = screen.get_wch()
+        if key == "\x1b":
+            return None
+        if key in ENTER:
+            return editor.value
+        editor.key(key)
+
+
+def scan_settings(screen, options):
+    """Edit engine and tuning fields; Esc validates, saves and closes."""
+    defaults = ScanOptions()
+    values = {key: getattr(options, key) for key in FIELD_SPECS}
+    editors = {key: Editor(str(values[key]), limit=128)
+               for key, spec in FIELD_SPECS.items() if spec[1] == "text"}
+    focus, offset, message = "engine", 0, ""
+
+    def reset():
+        for key, spec in FIELD_SPECS.items():
+            values[key] = getattr(defaults, key)
+            if spec[1] == "text":
+                editors[key].value = str(values[key])
+                editors[key].pos = len(editors[key].value)
+
+    while True:
+        c = frame(screen, f"Tarama ayarları   /   Motor: {values['engine']}",
+                  "↑↓ Alan   ←→/Enter Değiştir   ^R Sıfırla   Esc Kaydet")
+        if not c:
+            return None
+        rows = []
+        for heading, keys in sections_for(values["engine"], bool(values["intel"])):
+            rows.append(("heading", heading))
+            rows.extend(("field", key) for key in keys)
+        field_keys = [key for kind, key in rows if kind == "field"]
+        if focus not in field_keys:
+            focus = field_keys[0]
+        focus_row = next(i for i, (kind, key) in enumerate(rows)
+                         if kind == "field" and key == focus)
+        page = max(1, c.height - 7)
+        if focus_row < offset:
+            offset = focus_row
+        elif focus_row >= offset + page:
+            offset = focus_row - page + 1
+        offset = max(0, min(offset, max(0, len(rows) - page)))
+        for i, (kind, key) in enumerate(rows[offset:offset + page]):
+            y = 3 + i
+            if kind == "heading":
+                c.put(y, 0, "▌ " + key, ACCENT, c.w, True)
+                continue
+            label, field_kind, choices, hint = FIELD_SPECS[key]
+            focused = key == focus
+            c.put(y, 2, label, ACCENT if focused else DIM, 23)
+            if field_kind == "text":
+                editor = editors[key]
+                if focused:
+                    c.edit(y, 26, c.w - 28, editor, True, hint)
+                else:
+                    shown = editor.value or hint
+                    c.put(y, 26, " " + shown, PANEL if editor.value else DIM, c.w - 28)
+            elif field_kind == "choice":
+                text = f"◀ {values[key]} ▶"
+                c.put(y, 26, " " + text, FIELD if focused else PANEL, c.w - 28)
+            else:
+                text = "◉ Açık" if values[key] else "○ Kapalı"
+                c.put(y, 26, " " + text, FIELD if focused else PANEL, c.w - 28)
+        if message:
+            c.put(c.height - 4, 2, message, ERROR, c.w - 4)
+        c.show()
+        key = screen.get_wch()
+        if key == "\x1b":
+            draft = {name: (editors[name].value if FIELD_SPECS[name][1] == "text"
+                            else values[name]) for name in FIELD_SPECS}
+            try:
+                return validate_options(ScanOptions(**draft))
+            except ValueError as exc:
+                message = clean(exc)
+                continue
+        if key == "\x03":
+            return None
+        if key == "\x12":
+            reset()
+            focus, offset, message = "engine", 0, "Varsayılan ayarlar yüklendi."
+            continue
+        if key in ("\t", curses.KEY_DOWN, curses.KEY_BTAB, curses.KEY_UP):
+            step = -1 if key in (curses.KEY_UP, curses.KEY_BTAB) else 1
+            focus = field_keys[(field_keys.index(focus) + step) % len(field_keys)]
+            message = ""
+            continue
+        kind = FIELD_SPECS[focus][1]
+        if key in ENTER or key == " ":
+            if kind == "choice":
+                choices = FIELD_SPECS[focus][2]
+                values[focus] = choices[(choices.index(str(values[focus])) + 1) % len(choices)]
+            elif kind == "toggle":
+                values[focus] = not bool(values[focus])
+            else:
+                editors[focus].key(key)
+            message = ""
+        elif kind == "text":
+            if editors[focus].key(key):
+                message = ""
+        elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+            if kind == "choice":
+                choices = FIELD_SPECS[focus][2]
+                index = choices.index(str(values[focus]))
+                values[focus] = choices[(index + (-1 if key == curses.KEY_LEFT else 1)) % len(choices)]
+            else:
+                values[focus] = not bool(values[focus])
+            message = ""
 
 def mac_lookup(screen, initial, lookup):
     editor = Editor(initial, 24)
