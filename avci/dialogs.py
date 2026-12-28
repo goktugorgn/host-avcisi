@@ -4,7 +4,7 @@ from pathlib import Path
 import textwrap
 
 from .model import clean
-from .options import FIELD_SPECS, ScanOptions, sections_for, validate_options
+from .options import FIELD_SPECS, ScanOptions, choice_label, sections_for, validate_options
 from .widgets import (ACCENT, DIM, ENTER, ERROR, FIELD, NORMAL, PANEL, PORT, SELECT,
                       Canvas, Editor)
 
@@ -211,7 +211,7 @@ def scan_settings(screen, options):
         if not c:
             return None
         rows = []
-        for heading, keys in sections_for(values["engine"], bool(values["intel"])):
+        for heading, keys in sections_for(values["engine"], values["port_mode"], bool(values["intel"])):
             rows.append(("heading", heading))
             rows.extend(("field", key) for key in keys)
         field_keys = [key for kind, key in rows if kind == "field"]
@@ -241,7 +241,7 @@ def scan_settings(screen, options):
                     shown = editor.value or hint
                     c.put(y, 26, " " + shown, PANEL if editor.value else DIM, c.w - 28)
             elif field_kind == "choice":
-                text = f"◀ {values[key]} ▶"
+                text = f"◀ {choice_label(key, values[key])} ▶"
                 c.put(y, 26, " " + text, FIELD if focused else PANEL, c.w - 28)
             else:
                 text = "◉ Açık" if values[key] else "○ Kapalı"
@@ -274,6 +274,9 @@ def scan_settings(screen, options):
             if kind == "choice":
                 choices = FIELD_SPECS[focus][2]
                 values[focus] = choices[(choices.index(str(values[focus])) + 1) % len(choices)]
+                if focus == "port_mode" and values[focus] != "custom":
+                    editors["ports"].value = ""
+                    editors["ports"].pos = 0
             elif kind == "toggle":
                 values[focus] = not bool(values[focus])
             else:
@@ -287,6 +290,9 @@ def scan_settings(screen, options):
                 choices = FIELD_SPECS[focus][2]
                 index = choices.index(str(values[focus]))
                 values[focus] = choices[(index + (-1 if key == curses.KEY_LEFT else 1)) % len(choices)]
+                if focus == "port_mode" and values[focus] != "custom":
+                    editors["ports"].value = ""
+                    editors["ports"].pos = 0
             else:
                 values[focus] = not bool(values[focus])
             message = ""

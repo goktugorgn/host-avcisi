@@ -189,7 +189,7 @@ with patch.object(scanner, "run", fake_run), \\
         self.expect_all(["CİHAZ", "22/tcp", "OpenSSH 9.6"], "\r")
         self.expect("Bulgular", "\r")
         plan = (self.folder / "plan.txt").read_text().splitlines()
-        self.assertEqual(plan, ["--deep", "192.0.2.15", "--deep-json"])
+        self.assertEqual(plan, ["--deep", "192.0.2.15", "--port-mode", "default", "--deep-json"])
         self.quit()
 
     def test_open_and_compare(self):

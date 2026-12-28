@@ -31,6 +31,7 @@ class ScriptBridgeTests(unittest.TestCase):
     def test_csv_with_one_service_and_separator(self):
         fields = ["192.0.2.1", "-", "Apple", "80", "50", "=A|B", "", "🏗️ Enterprise,Apple,Apple"]
         rows = bridge.decode_rows(("\0".join(fields) + "\0").encode())
+        self.assertEqual(rows[0].labels, "🏗️ Enterprise,Apple,Apple")
         self.assertEqual(reports.summary(rows), (1, 1, 1, 0, 0, 0, 0, 1))
         path = integration.export_csv(self.folder, rows)
         self.assertEqual(reports.load(path), rows)

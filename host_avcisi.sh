@@ -33,7 +33,8 @@
 #    --engine <type>            auto|naabu|rustscan|nmap
 #    --warm-arp                 Wake up ARP cache for better MAC/Vendor intel
 #    --stealth                  Low-rate SYN, fragmentation, source port 53, jitter
-#    --ports <list>             Default: Top 38 Enterprise/SaaS/IoT ports
+#    --port-mode <mode>         default|top100|well_known|custom
+#    --ports <list>             Custom ports (e.g. 22,80,443 or 8000-8100)
 #    --rate <num>               Naabu packet rate (default 3000)
 #    --no-intel                 Skip httpx title/tech discovery
 #    --save                     Export Excel-friendly CSV to Desktop
@@ -288,6 +289,11 @@ SAVE_CSV=0
 NOTIFY=1
 
 PORTS="22,80,111,139,443,445,623,902,903,1433,1521,2049,2375,2376,3000,3306,3389,5000,5001,5432,5480,5601,5985,5986,6161,6379,8006,8080,8081,8443,9090,9100,9200,9443,10000,11211,17988,17990"
+PORTS_DEFAULT="$PORTS"
+TOP100_PORTS="21,22,23,25,53,69,80,88,110,111,119,123,135,139,143,161,162,179,389,427,443,445,465,548,554,587,623,631,636,873,902,903,993,995,1080,1194,1433,1521,1723,1883,2049,2181,2375,2376,2379,2380,3000,3128,3260,3306,3389,3478,4369,4443,4505,4506,4789,5000,5001,5060,5061,5222,5353,5432,5480,5601,5672,5683,5900,5985,5986,6161,6379,6443,6881,7547,8000,8006,8080,8081,8088,8123,8443,8888,9000,9090,9092,9100,9200,9300,9418,9443,10000,10250,11211,15672,17988,17990,27017,32400"
+WELL_KNOWN_PORTS="1-1023,1080,1194,1433,1521,1723,1883,2049,2181,2375,2376,2379,2380,3000,3128,3260,3306,3389,3478,4369,4443,4505,4506,4789,5000,5001,5060,5061,5222,5353,5432,5480,5601,5672,5683,5900,5985,5986,6161,6379,6443,6881,7547,8000,8006,8080,8081,8088,8123,8443,8888,9000,9090,9092,9100,9200,9300,9418,9443,10000,10250,11211,15672,17988,17990,27017,32400"
+PORT_MODE="default"     # default|top100|well_known|custom
+PORTS_CUSTOM=""
 HTTPX_PORTS="80,443,3000,5000,5001,5480,5986,8006,8080,8081,8443,9443,10000,17988,17990"
 
 RATE="3000"
@@ -315,7 +321,8 @@ while [[ $# -gt 0 ]]; do
     -h|--help) print_help; exit 0 ;;
     --engine) ENGINE="${2:-auto}"; shift 2 ;;
     --warm-arp) WARM_ARP=1; shift ;;
-    --ports) PORTS="${2:-}"; shift 2 ;;
+    --port-mode) PORT_MODE="${2:-default}"; shift 2 ;;
+    --ports) PORTS_CUSTOM="${2:-}"; shift 2 ;;
     --rate) RATE="${2:-3000}"; shift 2 ;;
     --httpx-timeout) HTTPX_TIMEOUT="${2:-3}"; shift 2 ;;
     --httpx-threads) HTTPX_THREADS="${2:-50}"; shift 2 ;;
@@ -346,6 +353,29 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+# Resolve the port mode before deep scan or any engine uses $PORTS.
+case "$PORT_MODE" in
+  default)
+    if [[ -n "$PORTS_CUSTOM" ]]; then
+      PORTS="$PORTS_CUSTOM"
+      PORT_MODE="custom"
+    else
+      PORTS="$PORTS_DEFAULT"
+    fi
+    ;;
+  custom)
+    if [[ -z "$PORTS_CUSTOM" ]]; then
+      echo "❌ --port-mode custom requires --ports <list>"; exit 1
+    fi
+    PORTS="$PORTS_CUSTOM"
+    ;;
+  top100) PORTS="$TOP100_PORTS" ;;
+  well_known) PORTS="$WELL_KNOWN_PORTS" ;;
+  *)
+    echo "❌ Unknown port mode: $PORT_MODE (use default|top100|well_known|custom)"; exit 1
+    ;;
+esac
 
 is_ip(){ [[ "${1:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 
@@ -528,6 +558,24 @@ count_subnet_hosts() {
   echo "1"
 }
 
+# Count concrete ports, including ranges like 1-1023.
+count_ports() {
+  python3 - "$1" <<'PY'
+import sys
+total = 0
+for part in sys.argv[1].split(","):
+    part = part.strip()
+    if not part:
+        continue
+    if "-" in part:
+        start, end = part.split("-", 1)
+        total += int(end) - int(start) + 1
+    else:
+        total += 1
+print(total)
+PY
+}
+
 # ---------------- Stealth Adjustments ----------------
 # Low-and-slow profile: cap user-supplied aggressive values instead of letting
 # them leak into the stealth scan. Applies before timeout calculation.
@@ -544,7 +592,7 @@ fi
 # Auto-calculate naabu hard timeout if not set (after stealth caps RATE)
 if [[ -z "$NAABU_HARD_TIMEOUT" ]]; then
   _host_count="$(count_subnet_hosts "$SUBNET")"
-  _port_count="$(echo "$PORTS" | tr ',' '\n' | wc -l | tr -d ' ')"
+  _port_count="$(count_ports "$PORTS")"
   # Formula: (hosts × ports) / rate × 5 safety margin, minimum 90s, max 450s
   _probes=$((_host_count * _port_count))
   _calc_timeout=$(( (_probes / ${RATE:-3000}) * 5 + 60 ))
@@ -569,7 +617,12 @@ if [[ "$STEALTH" -eq 1 ]]; then
 else
   echo "${ORG}▶ host-avcisi${RST}  subnet=${YLW}${SUBNET}${RST}"
 fi
-echo "  ${ORG}engine=${RST}${YLW}${ENGINE}${RST}  ${ORG}ports=${RST}${YLW}${PORTS}${RST}"
+_port_total="$(count_ports "$PORTS")"
+if [[ "$PORT_MODE" == "top100" || "$PORT_MODE" == "well_known" ]]; then
+  echo "  ${ORG}engine=${RST}${YLW}${ENGINE}${RST}  ${ORG}port_mode=${RST}${YLW}${PORT_MODE}${RST} (${_port_total} port)"
+else
+  echo "  ${ORG}engine=${RST}${YLW}${ENGINE}${RST}  ${ORG}port_mode=${RST}${YLW}${PORT_MODE}${RST}  ${ORG}ports=${RST}${YLW}${PORTS}${RST}"
+fi
 
 if [[ "$ENGINE" == "naabu" ]]; then
   if [[ "$STEALTH" -eq 1 ]]; then
@@ -1242,40 +1295,40 @@ label_from_intel() {
   v="$(echo "${vendor:-}" | tr '[:upper:]' '[:lower:]')"
 
   # Primary detections
-  [[ "$t" == *"synology"* || "$c" == *"synology"* ]] && add "Synology*"
-  [[ "$t" == *"qnap"* || "$t" == *"qts"* ]] && add "QNAP*"
-  [[ "$t" == *"truenas"* ]] && add "TrueNAS*"
-  [[ "$t" == *"pi-hole"* || "$t" == *"pihole"* ]] && add "Pi-hole*"
-  [[ "$t" == *"keenetic"* ]] && add "Keenetic*"
-  [[ "$t" == *"pfsense"* ]] && add "pfSense*"
-  [[ "$t" == *"fortigate"* || "$t" == *"fortinet"* ]] && add "FortiGate*"
-  [[ "$t" == *"sophos"* ]] && add "Sophos*"
-  [[ "$t" == *"mikrotik"* || "$t" == *"routeros"* ]] && add "MikroTik*"
-  [[ "$t" == *"ubiquiti"* || "$t" == *"unifi"* ]] && add "UniFi*"
-  [[ "$t" == *"asuswrt"* || "$t" == *"asus router"* ]] && add "ASUS-Router*"
-  [[ "$t" == *"tp-link"* || "$t" == *"tplink"* ]] && add "TP-Link*"
+  [[ "$t" == *"synology"* || "$c" == *"synology"* ]] && add "🗃️ Synology*"
+  [[ "$t" == *"qnap"* || "$t" == *"qts"* ]] && add "🗃️ QNAP*"
+  [[ "$t" == *"truenas"* ]] && add "🗃️ TrueNAS*"
+  [[ "$t" == *"pi-hole"* || "$t" == *"pihole"* ]] && add "🕳️ Pi-hole*"
+  [[ "$t" == *"keenetic"* ]] && add "🔌 Keenetic*"
+  [[ "$t" == *"pfsense"* ]] && add "🔌 pfSense*"
+  [[ "$t" == *"fortigate"* || "$t" == *"fortinet"* ]] && add "🔌 FortiGate*"
+  [[ "$t" == *"sophos"* ]] && add "🔌 Sophos*"
+  [[ "$t" == *"mikrotik"* || "$t" == *"routeros"* ]] && add "🔌 MikroTik*"
+  [[ "$t" == *"ubiquiti"* || "$t" == *"unifi"* ]] && add "🔌 UniFi*"
+  [[ "$t" == *"asuswrt"* || "$t" == *"asus router"* ]] && add "🔌 ASUS-Router*"
+  [[ "$t" == *"tp-link"* || "$t" == *"tplink"* ]] && add "🔌 TP-Link*"
   
-  [[ "$t" == *"airplay"* || "$t" == *"airtunes"* || "$v" == *"apple"* ]] && add "Apple/AirPlay*"
-  [[ "$t" == *"vmware esxi"* || "$g" == *"vmware"* ]] && add "ESXi*"
-  [[ "$t" == *"vcenter"* || "$t" == *"vami"* ]] && add "vCenter*"
-  [[ "$t" == *"integrated lights-out"* || "$t" == *"hpe ilo"* ]] && add "iLO*"
-  [[ "$t" == *"idrac"* ]] && add "iDRAC*"
-  [[ "$t" == *"proxmox"* ]] && add "Proxmox*"
+  [[ "$t" == *"airplay"* || "$t" == *"airtunes"* || "$v" == *"apple"* ]] && add "🍎 Apple/AirPlay*"
+  [[ "$t" == *"vmware esxi"* || "$g" == *"vmware"* ]] && add "🧊 ESXi*"
+  [[ "$t" == *"vcenter"* || "$t" == *"vami"* ]] && add "⚙️ vCenter*"
+  [[ "$t" == *"integrated lights-out"* || "$t" == *"hpe ilo"* ]] && add "🛠️ iLO*"
+  [[ "$t" == *"idrac"* ]] && add "🛠️ iDRAC*"
+  [[ "$t" == *"proxmox"* ]] && add "💎 Proxmox*"
   
   # DevOps / Apps
-  [[ "$t" == *"jenkins"* || "$g" == *"jenkins"* ]] && add "Jenkins*"
-  [[ "$t" == *"portainer"* ]] && add "Portainer*"
-  [[ "$t" == *"kubernetes"* || "$t" == *"k8s"* ]] && add "K8s*"
-  [[ "$t" == *"grafana"* ]] && add "Grafana*"
-  [[ "$t" == *"prometheus"* ]] && add "Prometheus*"
-  [[ "$t" == *"wordpress"* ]] && add "WordPress*"
-  [[ "$t" == *"apache"* || "$g" == *"apache"* ]] && add "Apache*"
-  [[ "$t" == *"nginx"* || "$g" == *"nginx"* ]] && add "Nginx*"
+  [[ "$t" == *"jenkins"* || "$g" == *"jenkins"* ]] && add "🧰 Jenkins*"
+  [[ "$t" == *"portainer"* ]] && add "🐳 Portainer*"
+  [[ "$t" == *"kubernetes"* || "$t" == *"k8s"* ]] && add "☸️ K8s*"
+  [[ "$t" == *"grafana"* ]] && add "📊 Grafana*"
+  [[ "$t" == *"prometheus"* ]] && add "📈 Prometheus*"
+  [[ "$t" == *"wordpress"* ]] && add "🌐 WordPress*"
+  [[ "$t" == *"apache"* || "$g" == *"apache"* ]] && add "🌐 Apache*"
+  [[ "$t" == *"nginx"* || "$g" == *"nginx"* ]] && add "🌐 Nginx*"
   
   # IoT / Home
-  [[ "$t" == *"shelly"* ]] && add "Shelly*"
-  [[ "$t" == *"tasmota"* ]] && add "Tasmota*"
-  [[ "$t" == *"home assistant"* || "$t" == *"homeassistant"* ]] && add "HomeAssistant*"
+  [[ "$t" == *"shelly"* ]] && add "🏠 Shelly*"
+  [[ "$t" == *"tasmota"* ]] && add "🏠 Tasmota*"
+  [[ "$t" == *"home assistant"* || "$t" == *"homeassistant"* ]] && add "🏠 HomeAssistant*"
   
   # Vendor contextual addition
   v_ctx="$(label_vendor_context "$vendor")"

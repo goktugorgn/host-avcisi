@@ -42,8 +42,13 @@ def style(color, bold=False):
 
 
 def width(text):
-    return sum(0 if unicodedata.combining(c) else
-               2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+    total = 0
+    for c in text:
+        if (unicodedata.combining(c) or c == "\u200d"
+                or "\ufe00" <= c <= "\ufe0f"):
+            continue
+        total += 2 if unicodedata.east_asian_width(c) in "WF" else 1
+    return total
 
 
 def fit(text, size):

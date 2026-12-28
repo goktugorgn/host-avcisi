@@ -4,11 +4,21 @@ import re
 from typing import Dict, List, Tuple
 
 ENGINES = ("auto", "naabu", "rustscan", "nmap")
+PORT_MODES = ("default", "top100", "well_known", "custom")
+CHOICE_LABELS = {
+    "port_mode": {
+        "default": "Varsayılan 38",
+        "top100": "Yaygın 100",
+        "well_known": "Well-known + yaygın",
+        "custom": "Özel liste",
+    }
+}
 
 
 @dataclass(frozen=True)
 class ScanOptions:
     engine: str = "auto"
+    port_mode: str = "default"
     ports: str = ""
     warm_arp: bool = False
     intel: bool = True
@@ -31,6 +41,7 @@ class ScanOptions:
 # key -> (label, kind, choices, placeholder)
 FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
     "engine": ("Motor", "choice", ENGINES, ""),
+    "port_mode": ("Port modu", "choice", PORT_MODES, ""),
     "ports": ("Portlar", "text", (), "varsayılan 38 port"),
     "warm_arp": ("ARP önbelleği ısıt", "toggle", (), ""),
     "intel": ("HTTPX istihbaratı", "toggle", (), ""),
@@ -57,10 +68,18 @@ NMAP_FIELDS = ("nmap_timing", "nmap_min_rate")
 HTTPX_FIELDS = ("httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects")
 
 
-def sections_for(engine, intel=True):
+def choice_label(key, value):
+    return CHOICE_LABELS.get(key, {}).get(value, value)
+
+
+def sections_for(engine, port_mode="default", intel=True):
     """Return settings sections visible for the selected engine and intel state."""
+    motor_fields = ["engine", "port_mode"]
+    if port_mode == "custom":
+        motor_fields.append("ports")
+    motor_fields.append("warm_arp")
     groups: List[Tuple[str, Tuple[str, ...]]] = [
-        ("MOTOR", ("engine", "ports", "warm_arp")),
+        ("MOTOR", tuple(motor_fields)),
     ]
     if engine in ("auto", "naabu"):
         groups.append(("NAABU" + (" (auto)" if engine == "auto" else ""), NAABU_FIELDS))
@@ -115,6 +134,9 @@ def validate_options(options):
     engine = str(options.engine)
     if engine not in ENGINES:
         raise OptionsError("Motor: auto, naabu, rustscan veya nmap olmalı.")
+    port_mode = str(options.port_mode)
+    if port_mode not in PORT_MODES:
+        raise OptionsError("Port modu: default, top100, well_known veya custom olmalı.")
     scan_order = str(options.rustscan_scan_order)
     if scan_order not in ("serial", "random"):
         raise OptionsError("RustScan sırası: serial veya random olmalı.")
@@ -123,8 +145,16 @@ def validate_options(options):
         raise OptionsError("Nmap zamanlaması: 0–5 arasında olmalı.")
     try:
         ports = _parse_ports(options.ports)
+        if port_mode == "default" and ports:
+            # Backward compatibility: ports= used to imply a custom list.
+            port_mode = "custom"
+        elif port_mode in ("top100", "well_known"):
+            ports = ""
+        elif port_mode == "custom" and not ports:
+            raise OptionsError("Özel port modu için port listesi girin.")
         values = dict(
             engine=engine,
+            port_mode=port_mode,
             ports=ports,
             warm_arp=bool(options.warm_arp),
             intel=bool(options.intel),
@@ -151,8 +181,8 @@ def validate_options(options):
 def option_args(options, stealth=False):
     """Translate selected settings into the script's CLI flags."""
     opts = validate_options(options)
-    args = ["--engine", opts.engine]
-    if opts.ports:
+    args = ["--engine", opts.engine, "--port-mode", opts.port_mode]
+    if opts.port_mode == "custom" and opts.ports:
         args += ["--ports", opts.ports]
     if opts.warm_arp or stealth:
         args += ["--warm-arp"]

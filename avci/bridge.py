@@ -24,8 +24,6 @@ def decode_rows(payload):
     devices = []
     for i in range(0, len(fields), len(reports.FIELDS)):
         record = dict(zip(reports.FIELDS, fields[i:i + len(reports.FIELDS)]))
-        record["LABELS"] = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\u2300-\u23ff\ufe0f]", "",
-                                   record["LABELS"])
         device = reports.from_row(record, False)
         if reports.is_noise(record, device):
             continue

@@ -134,14 +134,7 @@ def devices_from_report(report):
         # -Pn marks every address as up; skip addresses with no evidence at all.
         if not ports and not mac_address and not name:
             continue
-        services = []
-        for port in host.get("ports", []):
-            service_name = clean(port.get("service") or "").lower()
-            if not service_name or service_name in ("unknown", "tcpwrapped"):
-                service_name = details.service_for(int(port["port"])).lower()
-            if service_name and service_name not in services:
-                services.append(service_name)
-        labels = ", ".join(services)
+        labels = details.port_labels(ports)
         devices.append(Device(
             ip,
             name,

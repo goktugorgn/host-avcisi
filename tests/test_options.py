@@ -12,6 +12,7 @@ class OptionTests(unittest.TestCase):
     def test_defaults_match_script_defaults(self):
         args = option_args(ScanOptions())
         self.assertEqual(args[:2], ["--engine", "auto"])
+        self.assertIn(("--port-mode", "default"), list(zip(args, args[1:])))
         for pair in (("--rate", "3000"), ("--naabu-timeout", "300"),
                      ("--naabu-retries", "1"), ("--rustscan-timeout", "60"),
                      ("--rustscan-ulimit", "2000"), ("--rustscan-scan-order", "serial"),
@@ -21,6 +22,23 @@ class OptionTests(unittest.TestCase):
         self.assertNotIn("--ports", args)
         self.assertNotIn("--no-intel", args)
         self.assertNotIn("--httpx-rate-limit", args)
+
+    def test_port_modes_select_default_top100_well_known_or_custom(self):
+        top = option_args(ScanOptions(port_mode="top100"))
+        self.assertEqual(top[top.index("--port-mode") + 1], "top100")
+        self.assertNotIn("--ports", top)
+        well = option_args(ScanOptions(port_mode="well_known"))
+        self.assertEqual(well[well.index("--port-mode") + 1], "well_known")
+        custom = option_args(ScanOptions(port_mode="custom", ports="22, 8000-8100"))
+        self.assertEqual(custom[custom.index("--port-mode") + 1], "custom")
+        self.assertEqual(custom[custom.index("--ports") + 1], "22,8000-8100")
+        legacy = validate_options(ScanOptions(ports="22,443"))
+        self.assertEqual(legacy.port_mode, "custom")
+        self.assertEqual(validate_options(ScanOptions(port_mode="top100", ports="22")).ports, "")
+        with self.assertRaises(ValueError):
+            validate_options(ScanOptions(port_mode="custom"))
+        with self.assertRaises(ValueError):
+            validate_options(ScanOptions(port_mode="masscan"))
 
     def test_engines_only_send_their_own_tuning(self):
         naabu = option_args(ScanOptions(engine="naabu", rate="500", naabu_timeout="700"))
@@ -86,6 +104,10 @@ class OptionTests(unittest.TestCase):
                          ["MOTOR", "NMAP", "HTTPX / WEB İSTİHBARATI"])
         self.assertEqual(dict(sections_for("auto", intel=False))["HTTPX / WEB İSTİHBARATI"], ("intel",))
         self.assertEqual(dict(sections_for("nmap"))["NMAP"], ("nmap_timing", "nmap_min_rate"))
+        self.assertEqual(dict(sections_for("naabu"))["MOTOR"],
+                         ("engine", "port_mode", "warm_arp"))
+        self.assertEqual(dict(sections_for("naabu", "custom"))["MOTOR"],
+                         ("engine", "port_mode", "ports", "warm_arp"))
         self.assertEqual(set(ENGINES), {"auto", "naabu", "rustscan", "nmap"})
 
     def test_scanner_plan_uses_selected_engine_and_options(self):
@@ -124,6 +146,15 @@ class SettingsDialogTests(unittest.TestCase):
         with patch("avci.widgets.curses.has_colors", return_value=False):
             result = dialogs.scan_settings(screen, ScanOptions(engine="naabu"))
         self.assertEqual(result.rate, "5")
+
+    def test_port_mode_can_be_changed_in_settings_dialog(self):
+        screen = Mock()
+        screen.getmaxyx.return_value = (30, 110)
+        screen.get_wch.side_effect = ["\t", curses.KEY_RIGHT, "\x1b"]
+        with patch("avci.widgets.curses.has_colors", return_value=False):
+            result = dialogs.scan_settings(screen, ScanOptions())
+        self.assertEqual(result.port_mode, "top100")
+        self.assertEqual(result.ports, "")
 
 
 if __name__ == "__main__":

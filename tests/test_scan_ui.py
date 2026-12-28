@@ -81,7 +81,7 @@ class ScanControlTests(unittest.TestCase):
             self.app.handle("x")
         plan = run.call_args.args[0]
         self.assertTrue(plan.deep)
-        self.assertEqual(plan.args, ("--deep", "192.0.2.15", "--deep-json"))
+        self.assertEqual(plan.args, ("--deep", "192.0.2.15", "--port-mode", "default", "--deep-json"))
         self.assertIsNone(plan.password)
 
     def test_deep_scan_asks_for_password_and_passes_it(self):
@@ -112,7 +112,7 @@ class ScanControlTests(unittest.TestCase):
         plan = run.call_args.args[0]
         self.assertTrue(plan.deep)
         self.assertEqual(plan.target, "192.0.2.0/24")
-        self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--deep-json"))
+        self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--port-mode", "default", "--deep-json"))
 
     def test_main_menu_keyboard_filter_and_clear(self):
         self.enter_scope("192.0.2.15", "24")
@@ -210,7 +210,7 @@ class RunPlanTests(unittest.TestCase):
         self.assertEqual(self.app.tab, 1)
         self.assertEqual([str(row.ip) for row in self.app.rows], ["192.0.2.15"])
         self.assertEqual(self.app.rows[0].ports, (22, 443))
-        self.assertEqual(self.app.rows[0].labels, "ssh, https")
+        self.assertEqual(self.app.rows[0].labels, "🔐 SSH, 🌐 WEB")
         self.assertEqual(self.app.rows[0].vendor, "Ornek")
         self.assertIn("Derin tarama tamamlandı", self.app.message)
         self.assertEqual(self.app.source_name, "Derin tarama · 192.0.2.15")

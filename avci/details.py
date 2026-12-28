@@ -59,6 +59,57 @@ def confidence_label(value: str) -> str:
     return f"{score} / 100  ·  {rating}"
 
 
+def port_labels(ports) -> str:
+    """Category labels with emojis for deep-scan ports, matching the script."""
+    present = set(ports)
+    labels = []
+
+    def add(emoji, name):
+        tag = f"{emoji} {name}"
+        if tag not in labels:
+            labels.append(tag)
+
+    if present & {17988, 17990}:
+        add("🛠️", "iLO")
+    if 623 in present:
+        add("🔧", "IPMI")
+    if present & {902, 903} and 443 in present:
+        add("☁️", "ESXi")
+    if 5480 in present and 443 in present:
+        add("⚙️", "vCenter")
+    if 8006 in present:
+        add("💎", "Proxmox")
+    if 3389 in present:
+        add("🖥️", "RDP")
+    if present & {5985, 5986}:
+        add("📜", "WinRM")
+    if 22 in present:
+        add("🔐", "SSH")
+    if 23 in present:
+        add("📟", "Telnet")
+    if 161 in present:
+        add("📡", "SNMP")
+    if present & {1433, 1521, 3306, 5432, 6379, 27017}:
+        add("🗄️", "DB")
+    if present & {2375, 2376}:
+        add("🐳", "Docker")
+    if 3000 in present:
+        add("📊", "Grafana")
+    if present & {9100, 9090}:
+        add("📈", "Prom")
+    if present & {80, 443, 8080, 8081, 8443}:
+        add("🌐", "WEB")
+    if present & {445, 139}:
+        add("📁", "SMB")
+    if 6161 in present:
+        add("🎒", "Veeam")
+    if present & {5000, 5001}:
+        add("📦", "NAS")
+    if 8123 in present:
+        add("🏠", "HomeAsst")
+    return ", ".join(labels)
+
+
 def device_sections(device):
     """Return [(heading, [(label, value), ...]), ...] for the detail dialog."""
     tags = [tag.strip() for tag in (device.labels or "").split(",") if tag.strip()]

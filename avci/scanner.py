@@ -70,7 +70,8 @@ def deep_plan(ip, password=None, options=None):
     args = ["--deep", target]
     if options is not None:
         opts = validate_options(options)
-        if opts.ports:
+        args += ["--port-mode", opts.port_mode]
+        if opts.port_mode == "custom" and opts.ports:
             args += ["--ports", opts.ports]
     args.append("--deep-json")
     return Plan(target, tuple(args), deep=True, password=password)

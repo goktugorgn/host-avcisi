@@ -442,6 +442,26 @@ fi
 
 # ----------------------------------------------------------
 echo
+echo "--- 14. count_ports range-aware counting ---"
+# ----------------------------------------------------------
+_source_fn count_ports
+
+_got="$(count_ports "22,80,443")"
+if [[ "$_got" == "3" ]]; then
+  ok "count_ports counts single ports"
+else
+  fail "count_ports singles: expected 3, got '$_got'"
+fi
+
+_got="$(count_ports "1-1023,1080,8080")"
+if [[ "$_got" == "1025" ]]; then
+  ok "count_ports expands ranges"
+else
+  fail "count_ports range: expected 1025, got '$_got'"
+fi
+
+# ----------------------------------------------------------
+echo
 echo "=================================================="
 echo " Results: ${PASS} passed  ${FAIL} failed  ${SKIP} skipped"
 echo "=================================================="

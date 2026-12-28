@@ -5,7 +5,7 @@ import time
 from . import __version__, deep, dialogs, integration, local, reachability, reports, scanner
 from .details import device_sections
 from .model import address_range, clean, compare, scope, select
-from .options import ScanOptions
+from .options import ScanOptions, choice_label
 from .widgets import (ACCENT, ACTIVE, DIM, ENTER, ERROR, GOOD, HEAD, LABEL, NORMAL, PANEL,
                       PORT, SELECT, WARN, Canvas, Editor, palette, width)
 
@@ -519,7 +519,8 @@ class App:
                   ACCENT, c.w)
             if c.height >= 23:
                 matched = sum(d.ip in net for d in self.devices)
-                ports = self.options.ports or "varsayılan"
+                ports = (f"özel ({self.options.ports})" if self.options.port_mode == "custom"
+                         else choice_label("port_mode", self.options.port_mode))
                 intel = "açık" if self.options.intel else "kapalı"
                 c.put(16, 0, f"  Maske {net.netmask}   ·   {matched} eşleşen   ·   "
                            f"port: {ports}   ·   HTTPX: {intel}", DIM, c.w)

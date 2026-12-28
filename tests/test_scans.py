@@ -47,8 +47,8 @@ class PlanTests(unittest.TestCase):
 
     def test_deep_uses_configured_port_list(self):
         plan = scanner.deep_plan("192.0.2.0/24", options=ScanOptions(ports="22,8000-8100"))
-        self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--ports", "22,8000-8100",
-                                     "--deep-json"))
+        self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--port-mode", "custom",
+                                     "--ports", "22,8000-8100", "--deep-json"))
 
 
 class OutputTests(unittest.TestCase):
