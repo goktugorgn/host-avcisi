@@ -4,7 +4,7 @@ import curses
 
 from avci import dialogs, scanner
 from avci.model import scope
-from avci.options import (ENGINES, ScanOptions, option_args, sections_for,
+from avci.options import (ENGINES, FIELD_SPECS, ScanOptions, option_args, sections_for,
                           validate_options)
 
 
@@ -128,6 +128,30 @@ class OptionTests(unittest.TestCase):
 
 
 class SettingsDialogTests(unittest.TestCase):
+    @patch("avci.widgets.curses.has_colors", return_value=False)
+    def test_scope_labels_stay_visible_when_scrolling_at_minimum_size(self, _colors):
+        screen = Mock()
+        screen.getmaxyx.return_value = (21, 68)
+        screen.get_wch.side_effect = ["\t"] * (len(FIELD_SPECS) - 1) + ["\x1b"]
+        painted = {}
+        seen = set()
+
+        def check_frame():
+            self.assertIn("T+X  Her ikisi", painted[1, 4])
+            for (y, x), value in painted.items():
+                if x != 9:
+                    continue
+                label = value.strip()
+                expected = "T+X" if label in ("Motor", "Port modu", "Portlar") else "T"
+                self.assertEqual(painted[y, 4].strip(), expected, label)
+                seen.add(label)
+
+        screen.erase.side_effect = painted.clear
+        screen.addstr.side_effect = lambda y, x, text, attr: painted.update({(y, x): text})
+        screen.refresh.side_effect = check_frame
+        dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
+        self.assertEqual(seen, {spec[0] for spec in FIELD_SPECS.values()})
+
     def test_engine_can_be_changed_with_arrow_keys_and_saved_with_escape(self):
         screen = Mock()
         screen.getmaxyx.return_value = (30, 110)

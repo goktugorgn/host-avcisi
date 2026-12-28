@@ -1,5 +1,6 @@
 """Terminal interface for the Host Avcısı script and its saved reports."""
 import curses
+import os
 import time
 
 from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, scanner
@@ -513,6 +514,13 @@ class App:
             c.put(c.height - 3, 0,
                   "P Ping  T Tara  Z Gizli  X Derin  A Ayarlar  L Ağ arayüzü  Q Çık", DIM)
             hint = "^F Filtre  ^L Temizle  Tab/Oklar  Enter Onayla  F1-F4 Sekme"
+            # Only effective privileges count. A cached sudo login does not elevate the UI.
+            if os.geteuid() == 0:
+                source = "sudo" if os.environ.get("SUDO_USER") else "root"
+                badge, color = f"● Yönetici yetkisi etkin ({source})", GOOD
+            else:
+                badge, color = "● Yönetici yetkisi yok · Gerektiğinde sudo önerilir", ERROR
+            c.put(c.height - 1, c.w - width(badge), badge, color, bold=True)
         else:
             hint = "Tab Seç   ←→ Biçim   Enter Onayla   Esc Geri"
         c.put(c.height - 2, 0, hint, DIM)

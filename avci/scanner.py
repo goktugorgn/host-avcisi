@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 
 from . import integration
 from .model import clean
-from .options import ScanOptions, option_args, validate_options
+from .options import ScanOptions, option_args, shared_args, validate_options
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 STEP = re.compile(r"\[(\d+)/6\]")
@@ -72,9 +72,7 @@ def deep_plan(ip, password=None, options=None):
     if options is not None:
         opts = validate_options(options)
         engine = opts.engine
-        args += ["--port-mode", opts.port_mode]
-        if opts.port_mode == "custom" and opts.ports:
-            args += ["--ports", opts.ports]
+        args += shared_args(opts)
     args.append("--deep-json")
     return Plan(target, tuple(args), deep=True, password=password, engine=engine)
 

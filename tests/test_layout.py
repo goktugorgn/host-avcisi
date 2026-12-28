@@ -8,6 +8,32 @@ from avci.tui import ASCII_LOGO, App, table_columns
 
 
 class LayoutTests(unittest.TestCase):
+    def test_privilege_badge_is_right_aligned_and_only_on_main_menu(self):
+        app = App()
+        cases = (
+            (0, "user", "● Yönetici yetkisi etkin (sudo)", widgets.GOOD),
+            (0, "", "● Yönetici yetkisi etkin (root)", widgets.GOOD),
+            (501, "user", "● Yönetici yetkisi yok · Gerektiğinde sudo önerilir", widgets.ERROR),
+            (501, "", "● Yönetici yetkisi yok · Gerektiğinde sudo önerilir", widgets.ERROR),
+        )
+        for uid, sudo_user, badge, color in cases:
+            with self.subTest(uid=uid, sudo_user=sudo_user), \
+                 patch("avci.tui.os.geteuid", return_value=uid), \
+                 patch.dict("os.environ", SUDO_USER=sudo_user):
+                for rows, cols in ((21, 68), (24, 110)):
+                    canvas = Mock(height=rows, w=cols - 4)
+                    x = canvas.w - widgets.width(badge)
+                    self.assertGreaterEqual(x, 0)
+                    app.tab = 0
+                    app.header(canvas)
+                    canvas.put.assert_any_call(rows - 1, x, badge, color, bold=True)
+                    for tab in (1, 2, 3):
+                        app.tab = tab
+                        canvas.reset_mock()
+                        app.header(canvas)
+                        self.assertFalse(any(call.args[0] == rows - 1
+                                             for call in canvas.put.call_args_list))
+
     @patch("avci.widgets.curses.has_colors", return_value=False)
     def test_header_and_card_edges_after_resize(self, _colors):
         app = App()

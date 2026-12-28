@@ -4,7 +4,7 @@ from pathlib import Path
 import textwrap
 
 from .model import clean
-from .options import FIELD_SPECS, ScanOptions, choice_label, sections_for, validate_options
+from .options import FIELD_SPECS, SHARED_FLAGS, ScanOptions, choice_label, sections_for, validate_options
 from .widgets import (ACCENT, DIM, ENTER, ERROR, FIELD, NORMAL, PANEL, PORT, SELECT,
                       Canvas, Editor)
 
@@ -210,6 +210,7 @@ def scan_settings(screen, options):
                   "↑↓ Alan   ←→/Enter Değiştir   ^R Sıfırla   Esc Kaydet")
         if not c:
             return None
+        c.put(1, 2, "T  Ağ taraması     X  Derin tarama     T+X  Her ikisi", DIM, c.w - 4)
         rows = []
         for heading, keys in sections_for(values["engine"], values["port_mode"], bool(values["intel"])):
             rows.append(("heading", heading))
@@ -225,27 +226,31 @@ def scan_settings(screen, options):
         elif focus_row >= offset + page:
             offset = focus_row - page + 1
         offset = max(0, min(offset, max(0, len(rows) - page)))
+        value_x = 33
+        value_width = c.w - value_x - 2
         for i, (kind, key) in enumerate(rows[offset:offset + page]):
             y = 3 + i
             if kind == "heading":
-                c.put(y, 0, "▌ " + key, ACCENT, c.w, True)
+                c.put(y, 2, "▌ " + key, ACCENT, c.w - 4, True)
                 continue
             label, field_kind, choices, hint = FIELD_SPECS[key]
             focused = key == focus
-            c.put(y, 2, label, ACCENT if focused else DIM, 23)
+            shared = key in SHARED_FLAGS
+            c.put(y, 2, "T+X" if shared else "T", ACCENT if shared else DIM, 3, focused)
+            c.put(y, 7, label, ACCENT if focused else DIM, value_x - 8)
             if field_kind == "text":
                 editor = editors[key]
                 if focused:
-                    c.edit(y, 26, c.w - 28, editor, True, hint)
+                    c.edit(y, value_x, value_width, editor, True, hint)
                 else:
                     shown = editor.value or hint
-                    c.put(y, 26, " " + shown, PANEL if editor.value else DIM, c.w - 28)
+                    c.put(y, value_x, " " + shown, PANEL if editor.value else DIM, value_width)
             elif field_kind == "choice":
                 text = f"◀ {choice_label(key, values[key])} ▶"
-                c.put(y, 26, " " + text, FIELD if focused else PANEL, c.w - 28)
+                c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
             else:
                 text = "◉ Açık" if values[key] else "○ Kapalı"
-                c.put(y, 26, " " + text, FIELD if focused else PANEL, c.w - 28)
+                c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
         if message:
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
         c.show()

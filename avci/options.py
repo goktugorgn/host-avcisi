@@ -67,6 +67,19 @@ RUSTSCAN_FIELDS = ("rustscan_timeout", "rustscan_ulimit", "rustscan_batch_size",
 NMAP_FIELDS = ("nmap_timing", "nmap_min_rate")
 HTTPX_FIELDS = ("httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects")
 
+# The settings dialog and both plans use the same set of shared fields.
+SHARED_FLAGS = {"engine": "--engine", "port_mode": "--port-mode", "ports": "--ports"}
+
+
+def shared_args(opts):
+    """Serialize validated settings that apply to both T and X."""
+    args = []
+    for key, flag in SHARED_FLAGS.items():
+        if key == "ports" and opts.port_mode != "custom":
+            continue
+        args.extend((flag, getattr(opts, key)))
+    return args
+
 
 def choice_label(key, value):
     return CHOICE_LABELS.get(key, {}).get(value, value)
@@ -181,9 +194,7 @@ def validate_options(options):
 def option_args(options, stealth=False):
     """Translate selected settings into the script's CLI flags."""
     opts = validate_options(options)
-    args = ["--engine", opts.engine, "--port-mode", opts.port_mode]
-    if opts.port_mode == "custom" and opts.ports:
-        args += ["--ports", opts.ports]
+    args = shared_args(opts)
     if opts.warm_arp or stealth:
         args += ["--warm-arp"]
     if opts.engine in ("auto", "naabu"):

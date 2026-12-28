@@ -6,16 +6,22 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.1-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.2-blue.svg)](#)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.1
+# Host Avcısı 3.9.2
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya gizli modda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
 [Özellikler](#özellikler) · [Gizli mod profili](#gizli-mod-profili) · [Port tarama modları](#port-tarama-modları) · [Kurulum](#kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+
+### 3.9.2 sürümündeki değişiklikler
+
+- Derin tarama artık **A** panelinde seçilen motoru kullanır.
+- Ayarların yanındaki **T** etiketi yalnızca ağ taramasında, **T+X** etiketi her iki taramada geçerli olan ayarları gösterir.
+- Ana menünün sağ alt köşesinde uygulamanın yönetici yetkisiyle çalışıp çalışmadığı görünür.
 
 ### 3.9.1 sürümündeki düzeltmeler
 
@@ -126,7 +132,7 @@ Başlatıcı, `avci/` paketini ve `host_avcisi.sh` betiğini proje klasöründen
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.1  ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.2  ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -150,7 +156,10 @@ Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, s
 
   P Ping  T Tara  Z Gizli  X Derin  A Ayarlar  L Ağ arayüzü  Q Çık
   ^F Filtre  ^L Temizle  Tab/Oklar  Enter Onayla  F1-F4 Sekme
+                                                          ● Yönetici yetkisi yok · Gerektiğinde sudo önerilir
 ```
+
+Ana menünün sağ altındaki gösterge uygulamanın geçerli yetkisini gösterir. Yönetici yetkisi etkinse yeşil renkte `sudo` veya `root` görünür. Normal kullanıcı olarak çalışırken gösterge kırmızıdır. Önceden girilmiş bir sudo parolası göstergenin rengini değiştirmez. Menüyü ve kayıtlı raporları açmak için yönetici yetkisi gerekmez.
 
 Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mor ton içermez. Üst logo, menü ve başlıklar camgöbeği, etiketler okunaklı kırmızı, portlar yeşil, IP adresleri camgöbeği, seçili satır ise camgöbeği zemin üzerinde siyah gösterilir. Bulgular tablosu terminal genişliğine göre sütunlarını yeniden hesaplar: geniş ekranda uzun port ve etiketler tam görünür, dar ekranda önce Etiketler ardından MAC sütunu gizlenir; hiçbir sütun diğerinin üzerine taşmaz.
 
@@ -289,7 +298,14 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 | `--save` | Bash sonuçlarını CSV olarak kaydeder. **T** ile başlatılan ağ taraması bu seçeneği otomatik kullanır; ayrıca **F4** ile CSV, JSON veya HTML seçebilirsiniz. |
 | `--no-progress` | Betiğin ilerleme göstergesini kapatır. Arayüzün kendi işlem durumu ayarı **I** tuşundadır. |
 
-Motor ve ilgili parametreler **A** panelinde düzenlenir; seçim tarama başlatılmadan önce doğrulanır. `auto` motoru Naabu → RustScan → Nmap sırasıyla dener. Arayüzde `T` ile başlatılan tarama seçilen ayarları kullanır; `Esc` ile kaydedilen ayarlar sonraki açılışta da yüklenir.
+**A** panelinde her ayarın solundaki işaret, seçimin hangi taramalara uygulandığını gösterir.
+
+| İşaret | Geçerli olduğu tarama | Ayarlar |
+| --- | --- | --- |
+| **T+X** | Ağ taraması ve derin tarama | Motor, port modu ve özel port listesi |
+| **T** | Yalnızca ağ taraması | ARP önbelleği, Naabu, RustScan ve Nmap'in ayrıntılı ayarları, HTTPX seçenekleri |
+
+**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. Servis ayrıntılarını Nmap toplar. `Esc` ile kaydedilen ayarlar sonraki açılışta da yüklenir.
 
 Ayar dosyası `~/.config/host-avcisi/settings.json` konumundadır. Mutlak bir `XDG_CONFIG_HOME` tanımlıysa uygulama bu dizinin altındaki `host-avcisi/settings.json` dosyasını kullanır. `Ctrl+R` ve ardından `Esc` varsayılanları kaydeder. Dosya okunamazsa arayüz uyarı gösterir ve varsayılanlarla açılır. Yazma başarısız olursa değişiklikler yalnızca açık oturumda geçerli olur. Hedef, sudo parolası ve gizli mod bu dosyaya yazılmaz.
 

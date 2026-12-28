@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from avci import deep, integration, scanner
 from avci.model import scope
-from avci.options import ScanOptions, option_args
+from avci.options import ENGINES, ScanOptions, option_args
 
 
 class PlanTests(unittest.TestCase):
@@ -47,8 +47,17 @@ class PlanTests(unittest.TestCase):
 
     def test_deep_uses_configured_port_list(self):
         plan = scanner.deep_plan("192.0.2.0/24", options=ScanOptions(ports="22,8000-8100"))
-        self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--port-mode", "custom",
-                                     "--ports", "22,8000-8100", "--deep-json"))
+        self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--engine", "auto",
+                                     "--port-mode", "custom", "--ports", "22,8000-8100", "--deep-json"))
+
+    def test_deep_plan_only_forwards_shared_settings(self):
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                options = ScanOptions(engine=engine, port_mode="top100", warm_arp=True, intel=False)
+                plan = scanner.deep_plan("192.0.2.15", options=options)
+                self.assertEqual(plan.engine, engine)
+                self.assertEqual(plan.args, ("--deep", plan.target, "--engine", engine,
+                                             "--port-mode", "top100", "--deep-json"))
 
 
 class OutputTests(unittest.TestCase):

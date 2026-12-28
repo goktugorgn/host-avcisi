@@ -38,7 +38,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 - `avci/html_report.py` cihaz ayrıntılarını terminalle aynı bölüm işlevlerinden alır. Derin raporun betik çıktıları HTML’de 180 karakterle sınırlanmaz. `avci/report.css` dosyası dışa aktarım sırasında HTML içine gömülür.
 
 - `avci/scanner.py`: hedef, komut argümanları ve `--deep` sudo parolasını tutan `Plan`; çocuk süreç sonucu için `Result`. Betik `/bin/bash` ile argüman dizisi üzerinden, kabuk yorumu olmadan başlatılır.
-- `avci/options.py`: `ScanOptions` varsayılanları, alan doğrulaması, port modları (`default`/`top100`/`well_known`/`custom`) ve motora özel betik argümanlarını üretir. `A` paneli motor/port modu seçimine göre Naabu/RustScan/Nmap/HTTPX bölümlerini dinamik gösterir.
+- `avci/options.py` ayarları doğrular. `SHARED_FLAGS` hem `A` panelindeki **T+X** etiketlerini hem de iki tarama planının ortak seçeneklerini belirler. Motor, port modu ve özel port listesi ortaktır. **T** etiketli ARP, motor ayrıntıları ve HTTPX ayarları yalnızca ağ taramasına aktarılır.
 - `avci/reports.py` / `avci/model.py`: `Device.tech` ve `TECH` sütunu ile httpx teknolojileri CSV/JSON/HTML raporlarında kalıcıdır; `reports.cells()` 9 alan döndürür, eski 8 sütunlu CSV/JSON dosyaları `TECH` boş kalacak şekilde geriye dönük okunur.
 - `avci/deep.py`: Nmap `-oX` XML çıktısını IP/MAC/üretici, açık portlar, servis ürün/sürüm, `http-title`, `ssl-cert` CN ve diğer betik çıktılarıyla ayrıştırır; `devices_from_report()` bunları `Device` listesine, `deep_device_sections()` detay bölümlerine dönüştürür.
 - Taramalar ayrı oturumda (`start_new_session=True`) çalışır. İptal, süreç grubuna önce `SIGTERM`, gerekirse `SIGKILL` gönderir. GUI olay döngüsü `tick` geri çağrısıyla çizim ve `Esc` kontrolü yapar.

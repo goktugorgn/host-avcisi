@@ -72,7 +72,8 @@ with patch.object(scanner, "run", fake_run), \\
     raise SystemExit(cli.main())
 """, str(COMMAND.parent), str(self.folder)]
         self.proc = subprocess.Popen(command, cwd=self.home,
-            env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home), PYTHONUTF8="1"),
+            env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home),
+                     XDG_CONFIG_HOME=str(self.home / ".config"), PYTHONUTF8="1"),
             stdin=self.slave, stdout=self.slave, stderr=self.slave)
         self.addCleanup(self.stop)
         self.expect("Betik işlemleri")
@@ -189,11 +190,15 @@ with patch.object(scanner, "run", fake_run), \\
         self.assertIn("--warm-arp", plan)
         self.expect_all(["CİHAZ", "AÇIK PORTLAR / SERVİSLER", "TLS sertifikası"], "\r")
         self.expect("Bulgular", "\r")
+        self.expect_all(["Tarama ayarları", "Her ikisi", "T+X"], "a")
+        self.expect("naabu", " ")
+        self.expect("Motor: naabu", "\x1b")
         self.expect("Derin tarama tamamlandı", "x")
         self.expect_all(["CİHAZ", "22/tcp", "OpenSSH 9.6"], "\r")
         self.expect("Bulgular", "\r")
         plan = (self.folder / "plan.txt").read_text().splitlines()
-        self.assertEqual(plan, ["--deep", "192.0.2.15", "--port-mode", "default", "--deep-json"])
+        self.assertEqual(plan, ["--deep", "192.0.2.15", "--engine", "naabu",
+                                "--port-mode", "default", "--deep-json"])
         self.quit()
 
     def test_compare_service_version_in_table_and_details(self):
