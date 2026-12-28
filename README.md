@@ -6,16 +6,23 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.2-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.3-blue.svg)](#)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.2
+# Host Avcısı 3.9.3
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya gizli modda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
 [Özellikler](#özellikler) · [Gizli mod profili](#gizli-mod-profili) · [Port tarama modları](#port-tarama-modları) · [Kurulum](#kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+
+### 3.9.3 sürümündeki değişiklikler
+
+- Normal ve derin raporlar seçilen TCP profilini ve port listesini saklar. **Fark** ekranı kapsam dışı kalan portları ve kapsamı bilinmeyen eski kayıtları ayırt eder.
+- 🧭 **Well-known + yaygın** profilindeki 1.089 portun tamamı için çevrimdışı servis ipucu veya IANA kayıt durumu gösterilir.
+- **D** özeti ve HTML raporları en sık görülen 100 TCP portunu ve olası cihaz rollerini gösterir. **Enter** ile rol tahmininin dayanaklarını inceleyebilirsiniz.
+- CSV ve JSON raporlarına emojili cihaz rolleri eklendi. Tarama profillerinin port listeleri korundu.
 
 ### 3.9.2 sürümündeki değişiklikler
 
@@ -70,6 +77,31 @@ Betik, üretici, hostname ve servis bilgilerine göre bir cihaza birden fazla et
 
 **D** ile açılan özet, cihaz ve açık port toplamlarının yanında kurumsal donanım, IoT, sanallaştırma, depolama, ağ ekipmanı ve Apple/AirPlay sayılarını gösterir. Kategoriler rapordaki etiketlerden hesaplanır. Aynı cihaz farklı kategorilerde sayılabilir.
 
+### Ortamda en sık görülen servisler
+
+**D** ile açılan altyapı özetinde aşağı kaydırarak en çok cihazda açık görülen 100 TCP portuna bakabilirsiniz. HTML raporunda aynı tablo cihazların üstünde yer alır. Her cihaz bir port için bir kez sayılır. Eşitlikte küçük port numarası önce gelir. IP filtresi listeye de uygulanır. Sonuçlar yalnızca açık rapordaki gözlemleri kapsar. **Yaygın 100** ise sabit bir port profilidir. [Nmap'in sıklık verileri](https://nmap.org/book/port-scanning-options.html) farklı bir örnekleme dayanır.
+
+**Enter** ile cihaz ayrıntılarında 🌍 DNS, 🎫 Kerberos, 📇 LDAP ve 📂 SMB gibi olası servisleri inceleyebilirsiniz. Derin kayıtlarda servis veya ürün bilgisi varsa öncelik bu bilgidedir. [IANA kayıtları](https://www.iana.org/assignments/service-names-port-numbers/) bir portun standart kullanımını açıklar. Çalışan uygulamayı tek başına doğrulamaz. Örneğin [mDNS](https://www.rfc-editor.org/info/rfc6762/) UDP kullanır ve aynı numarada görülen TCP kaydı mDNS olarak etiketlenmez.
+
+[Yerel sözlük](avci/services.py) için kurumsal başvuru kaynakları arasında [Microsoft Windows ve Active Directory](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements), [Kubernetes](https://kubernetes.io/docs/reference/networking/ports-and-protocols/), [RabbitMQ](https://www.rabbitmq.com/docs/networking), [Salt](https://docs.saltproject.io/salt/install-guide/en/latest/topics/before-you-start/check-network-ports.html) ve [Prometheus](https://prometheus.io/docs/guides/node-exporter/) belgeleri bulunur. Rapor görüntülemek için internet bağlantısı gerekmez.
+
+### 🧭 Servis sözlüğü ve olası cihaz rolleri
+
+Geniş profildeki 1.089 TCP portunun her biri için sözlükte bir servis ipucu veya kayıt durumu bulunur. 1–1023 aralığındaki [IANA TCP dizini](avci/iana_tcp.json), [resmî kayıt dosyasından](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.csv) üretildi. Dizin 682 adlandırılmış, 282 atanmamış, 48 ayrılmış, 7 özel kullanım, 2 kaydı kaldırılmış ve 2 TCP kaydı bulunmayan port içerir. Aynı numaradaki birden fazla ad saklanır. Yerel açıklama varsa gösterimde öncelik alır.
+
+| Simge | Rapordaki anlamı |
+| --- | --- |
+| 📘 | IANA tarafından kaydedilen servis adı veya adları |
+| ⚪ / 🚧 | Atanmamış veya ayrılmış numara |
+| 🏢 / 🗃️ | Özel kullanım veya kaldırılmış kayıt |
+| ❔ | TCP kaydı veya sınıflandırma için yeterli bilgi yok |
+
+**D** özetinde ve HTML raporunda olası roller cihaz sayılarıyla gösterilir. **Enter** ile rolün hangi servis, ürün veya port bilgisine dayandığını görebilirsiniz. Bir cihaz hem 🌍 DNS hem 📇 dizin hizmeti sunabilir. Her rol için bir kez sayılır. Örneğin tek başına 9100 numarası yazıcı sınıflandırması için yeterli değildir. **Fark** ekranı ham bulguları karşılaştırır. Sözlük güncellemeleri cihaz değişikliği sayılmaz.
+
+CSV'deki `POSSIBLE_ROLES` sütunu rol adlarını, JSON'daki `possible_roles` alanı adlarla birlikte dayanakları içerir. Rapor yeniden açıldığında uygulama rolleri özgün bulgulardan hesaplar. Ping raporları bu sınıflandırmanın dışındadır.
+
+Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel IANA CSV dosyasını verin. `python3 tools/build_iana.py service-names-port-numbers.csv > /tmp/iana_tcp.json` komutu kaynak adresi ve SHA-256 özetiyle yeni bir dizin üretir. Mevcut dizini değiştirmeden önce farkları inceleyin.
+
 ### 3.9 terminal arayüzü
 
 - **Betik** sekmesi yerel adres seçimini, otomatik maske önerisini, ping kontrolünü ve rapor filtrelerini bir araya getirir.
@@ -98,8 +130,8 @@ Arayüz ve betik aynı üretici listesini ve CSV biçimini kullanır. `T` ile ba
 | Mod | Portlar | Kullanım |
 | --- | --- | --- |
 | **Varsayılan 38** | Betiğin mevcut kurumsal/SaaS/IoT odaklı 38 portu | Hızlı günlük tarama; mevcut davranış |
-| **Yaygın 100** | Web, uzak erişim, e-posta, veritabanı, DevOps, ağ ve IoT için seçilmiş 100 optimal port | Daha geniş kapsam, hâlâ hızlı |
-| **Well-known + yaygın** | `1-1023` well-known TCP portları + yaygın yüksek portlar (toplam 1089 port) | Kapsamlı keşif; özellikle `X` derin taramada daha uzun sürer |
+| **Yaygın 100** | Kimlik, dizin, ağ, web, e-posta, veritabanı ve altyapı servisleri için seçilmiş 100 port | Sabit kurumsal profil |
+| **🧭 Well-known + yaygın** | `1–1023` aralığı ve 66 yüksek port (toplam 1.089 TCP portu) | Yaygın 100 profilinin tamamını içerir. UDP kapsam dışıdır. |
 | **Özel liste** | Sizin girdiğiniz `22,80,443` veya `8000-8100` biçimli liste | Belirli servis/aralık taraması |
 
 Port modu seçimi motorun hız/timeout ayarlarından bağımsızdır; `well_known` modu `top100` ve varsayılan portları da kapsar. CLI karşılığı `--port-mode default|top100|well_known|custom` ve özel mod için `--ports <liste>` şeklindedir. Eski `--ports <liste>` kullanımı geriye dönük olarak `custom` moduna dönüşür.
@@ -132,7 +164,7 @@ Başlatıcı, `avci/` paketini ve `host_avcisi.sh` betiğini proje klasöründen
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.2  ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.3  ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -195,7 +227,13 @@ CSV ve JSON çıktılarını yeniden açabilirsiniz. HTML çıktısını tarayı
 
 ### Derin raporları yeniden açma
 
-Yeni derin raporlarda servis sürümleri ve betik çıktıları cihazla birlikte saklanır. CSV’de dokuz temel sütunun ardından `DEEP_JSON` gelir. JSON’da her cihazın ayrıntıları `deep_host` alanındadır. Bu dosyaları yeniden açıp **Enter** ile ayrıntılara bakabilirsiniz. Normal CSV biçimi değişmedi. Eski raporlar açılır, ancak daha önce kaydedilmemiş ayrıntılar geri getirilemez.
+Yeni derin raporlarda servis sürümleri ve betik çıktıları cihazla birlikte saklanır. CSV’de dokuz temel sütunun ardından `DEEP_JSON` gelir. JSON’da her cihazın ayrıntıları `deep_host` alanındadır. Bu dosyaları yeniden açıp **Enter** ile ayrıntılara bakabilirsiniz.
+
+### Port kapsamı
+
+Normal ve derin raporlar, tarama sırasında seçilen profil ile motora verilen TCP port listesini saklar. **Bulgular** sekmesinde profil ve benzersiz port sayısı görünür. **Enter** ile cihaz ayrıntılarındaki **Tarama kapsamı** bölümünden portları ve aralıkları görebilirsiniz. Filtreleme ve **F4** ile dışa aktarma sırasında ilk raporun kapsamı korunur.
+
+CSV dosyalarının son iki sütunu `PORT_MODE` ve `TCP_SCOPE` olur. Boş sonuçlarda yalnızca bu iki alanı dolu bir satır bulunur. JSON'da aynı bilgiler `tcp_scope.mode` ve `tcp_scope.ports` alanlarında, HTML'de raporun başında yer alır. Kapsam, her cihazda her kontrolün tamamlandığını garanti etmez. Açık görülen portlar cihaz bazında ayrıca saklanır.
 
 Otomatik kayıt başarısız olursa arayüz sonuçları açık tutar. Uygulamayı kapatmadan önce **F4** ile yazılabilir bir klasöre CSV veya JSON kaydedin.
 
@@ -257,6 +295,8 @@ IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS;TECH
 3. Sunucu için **Değişti**, depolama cihazı için **Çıktı** görünür. Yalnızca güncel raporda bulunan IP adresleri **Eklendi** olarak işaretlenir.
 
 Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi değiştiğinde eski ve yeni adresler iki ayrı kayıt olarak görünebilir.
+
+**Fark** ekranında aynı cihazın iki rapordaki portları karşılaştırılır. Örneğin önceki raporda 443 açıkken son rapor yalnızca 80'i kapsıyorsa **Şimdi kapsam dışı 443** görünür. 443 seçili olduğu halde açık portlar arasında yoksa **Şimdi açık görülmedi 443** görünür. Bu sonuç tek başına portun kapandığını kanıtlamaz. Eski raporda seçim bilgisi yoksa **Kapsam bilinmiyor** yazılır. **Enter** ile iki listenin ayrıntılarını inceleyebilirsiniz.
 
 İki derin raporda aynı port ve protokol için kayıtlı servis sürümleri de karşılaştırılır. Örneğin `22/tcp` sürümü `9.5` iken `9.6` olmuşsa açık portlar aynı kalsa bile **Değişti** görünür. **Enter** ile tüm sürüm farklarını inceleyebilirsiniz. Raporlardan birinde derin kayıt yoksa karşılaştırma cihaz özetiyle sınırlı kalır.
 

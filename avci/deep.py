@@ -6,7 +6,10 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import details
+from .coverage import Inventory, PortScope
 from .model import Device, clean
+from .roles import detail_rows
+from .services import hint
 
 DEEP_MARKER = "__HOST_AVCISI_DEEP_JSON__"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -177,7 +180,7 @@ def devices_from_report(report):
             technology(host),
             deep_host=host,
         ))
-    return sorted(devices, key=lambda device: device.ip)
+    return Inventory(sorted(devices, key=lambda device: device.ip), PortScope.read(report.get("tcp_scope")))
 
 
 def hosts_by_ip(report):
@@ -209,8 +212,10 @@ def validate_saved_host(host, ip, ports):
 def _service_value(port, url):
     bits = []
     service = clean(port.get("service") or "").lower()
-    if service:
+    if service and service != "unknown":
         bits.append(service)
+    elif not clean(port.get("product")) and clean(port.get("protocol") or "tcp").lower() == "tcp":
+        bits.append("Olası · " + hint(port["port"]))
     product = clean(" ".join(part for part in (port.get("product"), port.get("version")) if part))
     if product:
         bits.append(product)
@@ -234,9 +239,10 @@ def deep_device_sections(host, device, *, full_scripts=False):
     ]
     ports = []
     for port in host.get("ports", []):
-        url = details.web_url(device.ip, port["port"])
+        protocol = clean(port.get("protocol") or "tcp").lower()
+        url = details.web_url(device.ip, port["port"]) if protocol == "tcp" else ""
         value = _service_value(port, url)
-        ports.append((f"{port['port']}/{clean(port.get('protocol', 'tcp'))}", value))
+        ports.append((f"{port['port']}/{protocol}", value))
     if not ports:
         ports = [("", "Açık port bilgisi yok.")]
     urls = details.web_urls(device)
@@ -265,7 +271,7 @@ def deep_device_sections(host, device, *, full_scripts=False):
                 scripts.append((f"{port['port']} {clean(script_id)}", value))
     sections = [
         ("CİHAZ", identity),
-        ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—")]),
+        ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—"), *detail_rows(device)]),
         (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}", ports),
         ("WEB & TLS", web),
     ]

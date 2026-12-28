@@ -22,6 +22,17 @@ h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); letter-spacing: -.04em; }
 .intro p { color: var(--accent); font-weight: 600; }
 header span, .hint, dt, small { color: var(--muted); }
 .hint { font-size: .875rem; margin-bottom: 1.2rem; }
+.roles, .frequency { margin: 1.5rem 0; }
+.roles .hint, .frequency .hint { margin: .6rem 0; }
+.roles ul { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; padding: 0; }
+.roles li { padding: .3rem .6rem; background: var(--surface); border: 1px solid var(--edge); border-radius: .5rem; }
+.roles b { margin-left: .5rem; white-space: nowrap; }
+.frequency > div { max-height: 17rem; overflow: auto; border-radius: .6rem; }
+.frequency table { width: 100%; border-spacing: 0; background: var(--surface); }
+.frequency th, .frequency td { text-align: left; padding: .55rem .8rem; border-bottom: 1px solid var(--edge); }
+.frequency th { position: sticky; top: 0; background: #193344; }
+.frequency td:first-child { color: var(--accent); font-family: var(--mono); }
+.frequency :is(th, td):last-child { text-align: right; white-space: nowrap; }
 .list { background: var(--surface); border: 1px solid var(--edge); border-radius: .85rem; }
 .row {
   display: grid;

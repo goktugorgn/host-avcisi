@@ -10,6 +10,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from avci import deep, integration, reports
+from avci.coverage import Inventory, PortScope
 from avci.model import clean
 
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
@@ -33,8 +34,8 @@ def decode_rows(payload):
     return devices
 
 
-def finish(payload, save, folder=None):
-    devices = decode_rows(payload)
+def finish(payload, save, folder=None, port_scope=None):
+    devices = Inventory(decode_rows(payload), port_scope)
     counts = reports.summary(devices)
     print(" ".join(map(str, counts)))
     if save:
@@ -42,17 +43,16 @@ def finish(payload, save, folder=None):
         print(path.name if folder else path)
 
 
-def deep_finish(xml_path, target):
-    raw = Path(xml_path).read_text(encoding="utf-8", errors="replace")
+def deep_finish(path, target, merge=False, port_scope=None):
+    raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    if merge:
+        report = deep.merge_reports([s.strip() for s in raw.splitlines() if s.strip()], target)
+    else:
+        report = deep.parse_xml(raw, target)
+    if port_scope:
+        report["tcp_scope"] = port_scope.record()
     print(deep.DEEP_MARKER)
-    print(deep.report_json(raw, target))
-
-
-def deep_merge_finish(list_path, target):
-    paths = [line.strip() for line in Path(list_path).read_text(encoding="utf-8").splitlines()
-             if line.strip()]
-    print(deep.DEEP_MARKER)
-    print(deep.dump_report(deep.merge_reports(paths, target)))
+    print(deep.dump_report(report))
 
 
 def replace_database(raw, path):
@@ -92,10 +92,11 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["update"]:
             update()
-        elif len(sys.argv) == 4 and sys.argv[1] == "deep":
-            deep_finish(sys.argv[2], sys.argv[3])
-        elif len(sys.argv) == 4 and sys.argv[1] == "deep-merge":
-            deep_merge_finish(sys.argv[2], sys.argv[3])
+        elif len(sys.argv) in (4, 6) and sys.argv[1] in ("deep", "deep-merge"):
+            profile = PortScope(*sys.argv[4:]) if len(sys.argv) == 6 else None
+            deep_finish(sys.argv[2], sys.argv[3], sys.argv[1] == "deep-merge", profile)
+        elif len(sys.argv) == 5 and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
+            finish(sys.stdin.buffer.read(), sys.argv[2] == "1", port_scope=PortScope(*sys.argv[3:]))
         elif len(sys.argv) in (3, 4) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
             directory = Path(sys.argv[3]) if len(sys.argv) == 4 else None
             finish(sys.stdin.buffer.read(), sys.argv[2] == "1", directory)

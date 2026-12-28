@@ -9,7 +9,7 @@ CHOICE_LABELS = {
     "port_mode": {
         "default": "Varsayılan 38",
         "top100": "Yaygın 100",
-        "well_known": "Well-known + yaygın",
+        "well_known": "🧭 Well-known + yaygın",
         "custom": "Özel liste",
     }
 }

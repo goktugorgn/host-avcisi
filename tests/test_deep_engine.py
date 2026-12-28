@@ -79,6 +79,8 @@ class DeepEngineScriptTests(unittest.TestCase):
             self.assertIn("-a 192.0.2.5", rs_args)
             self.assert_nmap_only_open_ports(logs)
             payload = deep.parse_payload(result.stdout)
+            self.assertEqual(payload["tcp_scope"]["mode"], "default")
+            self.assertEqual(len(payload["tcp_scope"]["ports"].split(",")), 38)
             self.assertEqual(payload["hosts"][0]["ip"], "192.0.2.5")
             self.assertEqual([port["port"] for port in payload["hosts"][0]["ports"]], [22, 443])
 

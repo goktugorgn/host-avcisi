@@ -1,9 +1,11 @@
 """Pure IPv4 scope, inventory and comparison logic."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 from typing import Optional, Tuple
 import re
 import unicodedata
+
+from .coverage import Inventory
 
 
 def clean(value):
@@ -96,6 +98,7 @@ class Change:
     old: Optional[Device]
     new: Optional[Device]
     version_changes: Tuple[Tuple[str, str, str], ...] = ()
+    port_notes: Tuple[Tuple[str, str], ...] = ()
 
     @property
     def ip(self):
@@ -103,7 +106,31 @@ class Change:
 
 
 def select(devices, network):
-    return sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
+    rows = sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
+    return Inventory(rows, getattr(devices, "port_scope", None))
+
+
+def _port_notes(old, new, previous, current):
+    """Only compare an observation with a report that included that port."""
+    notes = []
+    comparable = False
+    for side, missing, report in (
+        ("Şimdi", set(old.ports) - set(new.ports), current),
+        ("Önce", set(new.ports) - set(old.ports), previous),
+    ):
+        if not missing:
+            continue
+        profile = getattr(report, "port_scope", None)
+        if profile is None:
+            groups = [("kapsam bilinmiyor", missing)]
+        else:
+            common = missing & profile.numbers
+            comparable |= bool(common)
+            groups = [("kapsam dışı", missing - common), ("açık görülmedi", common)]
+        for reason, ports in groups:
+            if ports:
+                notes.append((f"{side} {reason}", ",".join(map(str, sorted(ports)))))
+    return tuple(notes), comparable
 
 
 def _version_changes(old, new):
@@ -132,5 +159,10 @@ def compare(previous, current):
         versions = _version_changes(old, new)
         if old != new or versions:
             status = "Eklendi" if ip not in before else "Çıktı" if ip not in after else "Değişti"
-            changes.append(Change(status, old, new, versions))
+            notes = ()
+            if old and new and old.ports != new.ports:
+                notes, comparable = _port_notes(old, new, previous, current)
+                if not comparable and not versions and replace(old, ports=new.ports) == new:
+                    status = "Kapsam"
+            changes.append(Change(status, old, new, versions, notes))
     return changes

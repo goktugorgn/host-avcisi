@@ -194,6 +194,7 @@ class RunPlanTests(unittest.TestCase):
         plan = scanner.deep_plan("192.0.2.15")
         report = {
             "target": "192.0.2.15",
+            "tcp_scope": {"mode": "custom", "ports": "22,80,443"},
             "hosts": [{
                 "ip": "192.0.2.15", "hostname": "sunucu", "mac": "02:00:00:00:00:15",
                 "vendor": "Ornek", "scripts": {},
@@ -221,6 +222,7 @@ class RunPlanTests(unittest.TestCase):
         self.assertEqual(len(saved), 1)
         self.assertEqual(self.app.source, saved[0])
         loaded = reports.load(saved[0])
+        self.assertEqual(loaded.port_scope.record(), report["tcp_scope"])
         self.assertEqual(loaded[0].labels, "🔐 SSH, 🌐 WEB")
         self.assertEqual(loaded[0].tech, "OpenSSH")
         reopened = App(saved[0])

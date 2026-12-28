@@ -30,7 +30,7 @@ class ServiceDetailTests(unittest.TestCase):
     def test_device_sections_show_every_known_field(self):
         sections = details.device_sections(self.device)
         self.assertEqual([heading for heading, _rows in sections],
-                         ["CİHAZ", "ETİKETLER", "AÇIK PORTLAR / SERVİSLER  ·  6", "WEB & TLS"])
+                         ["CİHAZ", "ETİKETLER", "AÇIK PORTLAR / SERVİSLER  ·  6  ·  OLASI", "WEB & TLS"])
         identity = dict(sections[0][1])
         self.assertEqual(identity["IP adresi"], "192.168.2.11")
         self.assertEqual(identity["Cihaz adı"], "depo-01")
@@ -39,9 +39,9 @@ class ServiceDetailTests(unittest.TestCase):
         self.assertEqual(identity["Güven puanı"], "40 / 100  ·  Düşük")
         self.assertEqual(dict(sections[1][1])["Etiketler"], "WEB  ·  SMB  ·  NAS  ·  Storage")
         ports = dict(sections[2][1])
-        self.assertEqual(ports["443/tcp"], "HTTPS  ·  https://192.168.2.11")
-        self.assertEqual(ports["8080/tcp"], "HTTP  ·  http://192.168.2.11:8080")
-        self.assertEqual(ports["22/tcp"], "SSH")
+        self.assertEqual(ports["443/tcp"], "🔒 HTTPS · TLS üzerinden web erişimi  ·  https://192.168.2.11")
+        self.assertEqual(ports["8080/tcp"], "🌐 HTTP · Alternatif web servisi  ·  http://192.168.2.11:8080")
+        self.assertIn("🔐 SSH", ports["22/tcp"])
         web = dict(sections[3][1])
         self.assertIn("https://192.168.2.11", web["Web adresleri"])
         self.assertEqual(web["Web başlığı"], "Depolama Paneli")

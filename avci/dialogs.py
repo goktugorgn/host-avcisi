@@ -253,6 +253,8 @@ def scan_settings(screen, options):
                 c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
         if message:
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
+        elif values["port_mode"] == "well_known":
+            c.put(c.height - 4, 2, "1–1023 + 66 yüksek port  ·  Toplam 1.089 TCP portu", ACCENT, c.w - 4)
         c.show()
         key = screen.get_wch()
         if key == "\x1b":

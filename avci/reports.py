@@ -11,10 +11,13 @@ import tempfile
 import os
 
 from . import deep, reachability
+from .coverage import Inventory, PortScope
 from .html_report import write_html
 from .model import Device, clean, parse_ports
+from .roles import classify
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
+SCOPE_FIELDS = ("PORT_MODE", "TCP_SCOPE")
 FORMATS = ("CSV", "JSON", "HTML")
 CATEGORIES = {"Enterprise": "Kurumsal", "IoT": "IoT / Akıllı ev", "Virt": "Sanallaştırma",
               "Storage": "Depolama / NAS", "Network": "Ağ ekipmanı", "Apple": "Apple / AirPlay"}
@@ -129,9 +132,11 @@ def csv_rows(stream):
     if "IP" not in headers or len(headers) != len(set(headers)):
         raise ValueError("CSV başlığında IP ve benzersiz sütun isimleri gerekli.")
     for row in reader:
+        if None in row:
+            raise ValueError(f"CSV satırı {reader.line_num} fazla sütun içeriyor.")
         if None in row.values():
             raise ValueError(f"CSV satırı {reader.line_num} eksik sütun içeriyor.")
-        yield row
+        yield {k.upper(): v for k, v in row.items()}
 
 
 def load(path):
@@ -142,6 +147,7 @@ def load(path):
     if not path.is_file():
         raise ValueError("Dosya bulunamadı.")
     devices = {}
+    profile = None
     try:
         stream = path.open(encoding="utf-8-sig", newline="")
     except PermissionError:
@@ -155,12 +161,22 @@ def load(path):
         else:
             rows = json.load(stream)
             if isinstance(rows, dict):
+                profile = PortScope.read(rows.get("tcp_scope"))
                 rows = rows.get("devices")
             if not isinstance(rows, list):
                 raise ValueError("JSON içinde cihaz listesi gerekli.")
         try:
             for index, row in enumerate(rows, 1):
                 try:
+                    if is_csv and any(key in row for key in SCOPE_FIELDS):
+                        mode, ports = (row.get(key) for key in SCOPE_FIELDS)
+                        if profile is None:
+                            profile = PortScope(mode, ports)
+                        elif (mode, ports) != (profile.mode, profile.ports):
+                            raise ValueError("Raporda farklı TCP kapsamları var.")
+                        # Empty inventories have a single metadata-only row.
+                        if index == 1 and not any(v for k, v in row.items() if k not in SCOPE_FIELDS):
+                            continue
                     device = from_row(row, is_csv)
                     if is_noise(row, device):
                         continue
@@ -174,7 +190,7 @@ def load(path):
         finally:
             if is_csv:
                 csv.field_size_limit(old_limit)
-    return [devices[ip] for ip in sorted(devices)]
+    return Inventory((devices[ip] for ip in sorted(devices)), profile)
 
 
 def record(device):
@@ -183,6 +199,8 @@ def record(device):
                 tls=device.tls, labels=device.labels, tech=device.tech)
     if device.deep_host is not None:
         data["deep_host"] = device.deep_host
+    if not reachability.is_report([device]):
+        data["possible_roles"] = classify(device)
     return data
 
 
@@ -191,6 +209,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
     if fmt not in FORMATS or not folder.is_dir():
         raise ValueError("Geçerli bir klasör ve rapor biçimi seçin.")
     label = str(network) if network else "Tüm kayıtlar"
+    profile = getattr(devices, "port_scope", None)
     total = sum(len(d.ports) for d in devices)
     prefix = ("host-avcisi-betik-" if script else "host-avcisi-") + datetime.now().strftime("%Y%m%d-%H%M%S-")
     encoding = "utf-8-sig" if fmt == "CSV" else "utf-8"
@@ -201,15 +220,26 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 out.write("sep=;\r\n")
                 writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL)
                 has_details = any(d.deep_host is not None for d in devices)
-                writer.writerow(FIELDS + (("DEEP_JSON",) if has_details else ()))
+                columns = FIELDS + (("DEEP_JSON",) if has_details else ())
+                include_roles = bool(devices) and not reachability.is_report(devices)
+                if include_roles:
+                    columns += ("POSSIBLE_ROLES",)
+                metadata = [profile.mode, profile.ports] if profile else []
+                writer.writerow(columns + (SCOPE_FIELDS if profile else ()))
+                if profile and not devices:
+                    writer.writerow([""] * len(columns) + metadata)
                 for device in devices:
                     row = [safe_cell(c) for c in cells(device)]
                     if has_details:
                         row.append(json.dumps(device.deep_host, ensure_ascii=False,
                                               separators=(",", ":")) if device.deep_host else "")
-                    writer.writerow(row)
+                    if include_roles:
+                        row.append(" · ".join(classify(device)))
+                    writer.writerow(row + metadata)
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
+                if profile:
+                    data["tcp_scope"] = profile.record()
                 if reachability.is_report(devices):
                     data["ping"] = dict(zip(("replied", "unanswered", "errors"), reachability.counts(devices)))
                 else:

@@ -3,6 +3,8 @@ from html import escape
 from pathlib import Path
 
 from . import deep, details, reachability
+from .services import hint, popular_ports
+from .roles import classify, totals as role_totals
 
 INVENTORY = ("IP adresi / Ad", "Üretici / MAC", "Açık portlar", "Etiketler", "Teknolojiler")
 PING = ("IP adresi", "Ping sonucu")
@@ -22,7 +24,7 @@ def _summary(device, ping):
         pair(str(device.ip), device.name),
         pair(device.vendor, device.mac),
         ports or "—",
-        escape(device.labels or "—"),
+        pair(device.labels, "Olası · " + " · ".join(classify(device))),
         escape(device.tech or "—"),
     ]
 
@@ -33,6 +35,30 @@ def _sections(device, ping):
     if device.deep_host is not None:
         return deep.deep_device_sections(device.deep_host, device, full_scripts=True)
     return details.device_sections(device)
+
+
+def _role_summary(out, devices):
+    out.write('<section class="roles"><h2>🏷️ Olası cihaz rolleri</h2>'
+              '<p class="hint">Bir cihaz birden fazla rolde sayılabilir. '
+              'Dayanakları görmek için cihaz satırını açın.</p><ul>')
+    for label, count in role_totals(devices):
+        out.write(f'<li>{escape(label)} <b>{count} cihaz</b></li>')
+    out.write('</ul></section>')
+
+
+def _port_summary(out, devices):
+    rows = popular_ports(devices)
+    if not rows:
+        return
+    out.write('<section class="frequency"><h2>📊 En sık görülen TCP portları</h2>'
+              '<p class="hint">Bu raporda en çok cihazda görülen 100 porta kadar gösterilir. '
+              'Servis adları port numarasına dayalı tahminlerdir.</p>'
+              '<div tabindex="0" role="region" aria-label="Port sıklığı"><table>'
+              '<thead><tr><th>Port</th><th>Olası servis</th><th>Cihaz</th></tr></thead><tbody>')
+    for port, count in rows:
+        out.write(f'<tr><td>{port}</td><td>{escape(hint(port))}</td>'
+                  f'<td>{count} / {len(devices)}</td></tr>')
+    out.write('</tbody></table></div></section>')
 
 
 def write_html(out, devices, network, services):
@@ -52,6 +78,15 @@ def write_html(out, devices, network, services):
 <path d="M16 16L26 6"/><circle cx="10" cy="20" r="2" fill="currentColor"/>
 </svg>Host Avcısı</strong><span>{escape(network)}</span></header>
 <div class="intro"><h1>{title}</h1><p>{stats}</p></div>""")
+    profile = getattr(devices, "port_scope", None)
+    if profile:
+        out.write(f'<p class="hint">Port profili · {escape(profile.label)}</p>'
+                  f'<p style="overflow-wrap:anywhere">Seçilen TCP portları · {escape(profile.ports)}</p>')
+    elif not ping:
+        out.write('<p class="hint">TCP kapsamı bilinmiyor.</p>')
+    if devices and not ping:
+        _role_summary(out, devices)
+        _port_summary(out, devices)
     if not devices:
         out.write("<p>Bu kapsamda cihaz kaydı yok.</p>")
     else:

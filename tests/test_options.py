@@ -129,6 +129,17 @@ class OptionTests(unittest.TestCase):
 
 class SettingsDialogTests(unittest.TestCase):
     @patch("avci.widgets.curses.has_colors", return_value=False)
+    def test_well_known_profile_fits_minimum_width(self, _colors):
+        screen = Mock()
+        screen.getmaxyx.return_value = (21, 68)
+        screen.get_wch.return_value = "\x1b"
+        result = dialogs.scan_settings(screen, ScanOptions(port_mode="well_known"))
+        lines = [call.args[2] for call in screen.addstr.call_args_list]
+        self.assertTrue(any("◀ 🧭 Well-known + yaygın ▶" in line for line in lines))
+        self.assertTrue(any("1–1023 + 66 yüksek port  ·  Toplam 1.089 TCP portu" in line for line in lines))
+        self.assertEqual(result.port_mode, "well_known")
+
+    @patch("avci.widgets.curses.has_colors", return_value=False)
     def test_scope_labels_stay_visible_when_scrolling_at_minimum_size(self, _colors):
         screen = Mock()
         screen.getmaxyx.return_value = (21, 68)

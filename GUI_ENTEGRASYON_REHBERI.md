@@ -28,12 +28,15 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 
 ## Dosya yönetimi
 
+- `avci/coverage.py` içindeki `Inventory.port_scope` raporun özgün TCP profilini ve port listesini tutar. Bash, çözümlenmiş listeyi rapor köprüsüne ayrı argümanlarla iletir. CSV'nin sonuna `PORT_MODE` ve `TCP_SCOPE` eklenir. JSON'da `tcp_scope` rapor düzeyindedir. Profil bilgisi eksikse arayüz güncel ayarlardan kapsam tahmin etmez.
 - Bash, her çalıştırmada `TMPDIR` altında benzersiz bir dizin oluşturur. `TMPDIR` boşsa `/tmp` kullanılır. Çıkışta yalnızca o çalışmanın dizini silinir.
 - `avci/preferences.py`, `A` panelindeki ayarları doğrular ve kullanıcıya özel `host-avcisi/settings.json` dosyasını atomik olarak değiştirir. Varsayılan kök `~/.config` dizinidir. Mutlak `XDG_CONFIG_HOME` değeri önceliklidir.
 - Derin cihaz kayıtları `Device.deep_host` alanında taşınır. CSV dışa aktarımı ayrıntı varsa `DEEP_JSON` sütununu ekler. JSON karşılığı `deep_host` alanıdır. Dokuz alanlı Bash aktarımı değişmedi. İki derin kaydın karşılaştırması cihaz özetine ek olarak ortak port ve protokollerin servis sürümlerini kapsar. Ham betik çıktıları karşılaştırmaya katılmaz.
 - Otomatik kayıtta hata oluşursa cihazlar ekranda kalır. Kullanıcı `F4` ile tekrar kaydedebilir.
 
 ## Python tarafındaki uygulama
+
+- `avci/services.py`, yerel açıklamaları ve `iana_tcp.json` içindeki servis adlarını birleştirir. `avci/roles.py` cihaz başına olası rolleri ve dayanaklarını hesaplar. Ham etiketler ve karşılaştırma alanları korunur. CSV'de `POSSIBLE_ROLES` sütunu varsa kapsam sütunlarından önce gelir. JSON'da `possible_roles` her cihazın içindedir.
 
 - `avci/html_report.py` cihaz ayrıntılarını terminalle aynı bölüm işlevlerinden alır. Derin raporun betik çıktıları HTML’de 180 karakterle sınırlanmaz. `avci/report.css` dosyası dışa aktarım sırasında HTML içine gömülür.
 

@@ -512,7 +512,7 @@ deep_fingerprint() {
       rm -f "$xml_file" "$err_file" || true
       exit 1
     fi
-    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip"
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS"
     rm -f "$xml_file" "$err_file" || true
     return 0
   fi
@@ -619,7 +619,7 @@ PY
     fi
   done < "$map"
   if [[ "$DEEP_JSON" -eq 1 ]]; then
-    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target"
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS"
   fi
 }
 
@@ -1599,7 +1599,7 @@ SC_END=$(date +%s); SC_DIFF=$((SC_END - SC_START))
 # Transfer completed fields without interpreting pipes or exposing them in argv.
 report_output="$(
   if (( ${#REPORT_FIELDS[@]} )); then printf '%s\0' "${REPORT_FIELDS[@]}"; fi |
-    finish_report "$SAVE_CSV"
+    finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS"
 )"
 read -r H_COUNT P_COUNT ENT_COUNT IOT_COUNT VIRT_COUNT STOR_COUNT NET_COUNT APPLE_COUNT <<< "$report_output"
 

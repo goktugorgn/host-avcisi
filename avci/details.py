@@ -3,27 +3,10 @@ import re
 from typing import Dict, List
 
 from .model import clean
+from .roles import detail_rows
+from .services import TCP_HINTS, hint
 
-# Common services for the ports this tool reports. These are hints, not proof:
-# a banner or TLS certificate is still needed to confirm the actual service.
-PORT_SERVICES: Dict[int, str] = {
-    21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP", 53: "DNS",
-    80: "HTTP", 111: "rpcbind", 135: "MSRPC", 139: "NetBIOS", 161: "SNMP",
-    443: "HTTPS", 445: "SMB", 554: "RTSP", 623: "IPMI", 902: "VMware ESXi",
-    903: "VMware ESXi", 993: "IMAPS", 995: "POP3S", 1433: "MSSQL",
-    1521: "Oracle", 1723: "PPTP", 1883: "MQTT", 2049: "NFS",
-    2375: "Docker (HTTP)", 2376: "Docker (TLS)", 3000: "Grafana / HTTP",
-    3306: "MySQL", 3389: "RDP", 4443: "HTTPS", 5000: "HTTP / AirPlay",
-    5001: "HTTPS / AirPlay", 5060: "SIP", 5432: "PostgreSQL",
-    5480: "vCenter Web", 5900: "VNC", 5985: "WinRM (HTTP)",
-    5986: "WinRM (HTTPS)", 6161: "Veeam", 6379: "Redis",
-    6881: "BitTorrent", 7547: "TR-069", 8000: "HTTP", 8006: "Proxmox Web",
-    8080: "HTTP", 8081: "HTTP", 8123: "Home Assistant", 8443: "HTTPS",
-    8888: "HTTP", 9090: "Prometheus", 9100: "Printer / JetDirect",
-    9200: "Elasticsearch", 9443: "HTTPS", 10000: "Webmin / HTTP",
-    11211: "Memcached", 17988: "HPE iLO", 17990: "HPE iLO",
-    27017: "MongoDB", 32400: "Plex",
-}
+PORT_SERVICES = {port: info[1] for port, info in TCP_HINTS.items()}
 
 # The same scheme choice the script uses when it feeds ports to httpx.
 WEB_PORTS: Dict[int, str] = {
@@ -156,7 +139,7 @@ def device_sections(device):
     ]
     ports = []
     for port in device.ports:
-        service = service_for(port)
+        service = hint(port)
         url = web_url(device.ip, port)
         ports.append((f"{port}/tcp", f"{service}  ·  {url}" if url else service))
     if not ports:
@@ -170,7 +153,7 @@ def device_sections(device):
     ]
     return [
         ("CİHAZ", identity),
-        ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—")]),
-        (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}", ports),
+        ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—"), *detail_rows(device)]),
+        (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}  ·  OLASI", ports),
         ("WEB & TLS", web),
     ]

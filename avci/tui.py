@@ -7,6 +7,8 @@ from . import __version__, deep, dialogs, integration, local, preferences, reach
 from .details import device_sections
 from .model import address_range, clean, compare, scope, select
 from .options import ScanOptions, choice_label
+from .roles import totals as role_totals
+from .services import hint, popular_ports
 from .widgets import (ACCENT, ACTIVE, DIM, ENTER, ERROR, GOOD, HEAD, LABEL, NORMAL, PANEL,
                       PORT, SELECT, WARN, Canvas, Editor, palette, width)
 
@@ -59,6 +61,13 @@ def _display_change(item, ping_change):
             return "—"
         return (device.labels.removeprefix("Ping · ") if ping_change else device.services) or "—"
 
+    if item.port_notes:
+        return " · ".join(f"{reason} {ports}" for reason, ports in item.port_notes)
+    if not ping_change and (not item.old or not item.new):
+        device = item.old or item.new
+        if not device.ports:
+            return "—"
+        return ("Önce açık " if item.old else "Şimdi açık ") + device.services
     if item.version_changes and item.old.ports == item.new.ports:
         port, old, new = item.version_changes[0]
         extra = len(item.version_changes) - 1
@@ -78,7 +87,7 @@ def table_columns(items, table_width, diff=False, ping_report=False, ping_change
         statuses = [item.status for item in items]
         changes = [_display_change(item, ping_change) for item in items]
         status_width = natural("Durum", statuses)
-        change_header = "Önce → Şimdi"
+        change_header = "Port gözlemleri" if any(i.port_notes for i in items) else "Önce → Şimdi"
         specs = [("ip", "IP adresi", ip_natural, ip_natural),
                  ("status", "Durum", status_width, status_width),
                  ("change", change_header, natural(change_header, changes),
@@ -361,6 +370,13 @@ class App:
         values = [("Dosya", self.source_name), ("IP filtresi", str(self.network or "Tüm kayıtlar")),
                   ("Cihaz", str(count)), ("Açık port", str(ports))]
         values.extend((name, str(n)) for name, n in zip(reports.CATEGORIES.values(), categories))
+        if self.rows:
+            values.append(("🏷️ Olası roller", "Bir cihaz birden fazla rol üstlenebilir."))
+            values.extend((f"{n} cihaz", role) for role, n in role_totals(self.rows))
+        popular = popular_ports(self.rows)
+        if popular:
+            values.append(("📊 TCP", "En sık görülen portlar · Olası servisler · İlk 100"))
+            values.extend((f"{port}/tcp", f"{n} cihaz · {hint(port)}") for port, n in popular)
         dialogs.details(self.screen, "Host Avcısı   /   Altyapı özeti", values)
 
     def vendor(self):
@@ -588,6 +604,17 @@ class App:
         else:
             title += "Bulgular"
         c.put(6, 0, title, ACCENT, bold=True)
+        if not self.ping_report and self.has_data:
+            current = getattr(self.devices, "port_scope", None)
+            label = current.label if current else "Bilinmiyor"
+            if diff and self.reference:
+                previous = getattr(self.baseline, "port_scope", None)
+                before = previous.brief if previous else "Bilinmiyor"
+                after = current.brief if current else "Bilinmiyor"
+                label = f"{before} → {after}"
+                if previous and current and previous.numbers != current.numbers:
+                    label += " · Farklı"
+            c.put(7, 0, "TCP kapsamı · " + label, DIM)
         if not items:
             if not self.has_data:
                 action = "Güncel raporu aç"
@@ -651,14 +678,28 @@ class App:
                 host = self.deep_hosts.get(str(item.ip))
                 sections = (deep.deep_device_sections(host, item) if host is not None
                             else device_sections(item))
+                profile = getattr(self.rows, "port_scope", None)
+                if profile:
+                    sections.append(("TARAMA KAPSAMI", [("Profil", profile.label),
+                                                       ("Seçilen TCP", profile.ports)]))
                 dialogs.sections(self.screen, "Cihaz   /   " + str(item.ip), sections)
         elif self.tab == 2 and self.changes:
             item = self.changes[self.row]
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)
-            lines = [(k, f"{a or '—'}  →  {b or '—'}") for k, a, b in zip(FIELDS, before, after) if a != b]
+            lines = [("Portlar", f"{reason} · {ports}") for reason, ports in item.port_notes]
+            lines.extend((k, f"{a or '—'}  →  {b or '—'}") for k, a, b in zip(FIELDS, before, after)
+                         if a != b and k != "Açık portlar")
+            if not item.old or not item.new:
+                device = item.old or item.new
+                if device.ports:
+                    lines.append(("Önce açık" if item.old else "Şimdi açık", device.services))
             lines.extend((port, f"Sürüm  {a or '—'}  →  {b or '—'}")
                          for port, a, b in item.version_changes)
+            for label, report in (("Önceki kapsam", self.baseline), ("Güncel kapsam", self.devices)):
+                profile = getattr(report, "port_scope", None)
+                if profile:
+                    lines.append((label, f"{profile.label} · {profile.ports}"))
             dialogs.details(self.screen, f"{item.ip}   /   {item.status}", lines)
         else:
             self.pick(self.tab == 2 and self.has_data)
