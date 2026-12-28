@@ -1,6 +1,7 @@
 """Parse Nmap deep-scan XML into the same device list the normal scan uses."""
 from ipaddress import IPv4Address
 import json
+from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
@@ -77,7 +78,24 @@ def parse_xml(xml_text, target):
 
 
 def report_json(xml_text, target):
-    return json.dumps(parse_xml(xml_text, target), ensure_ascii=False)
+    return dump_report(parse_xml(xml_text, target))
+
+
+def dump_report(report):
+    return json.dumps(report, ensure_ascii=False)
+
+
+def merge_reports(xml_paths, target):
+    """Merge per-host deep XML reports into one findings payload."""
+    by_ip = {}
+    for path in xml_paths:
+        raw = Path(path).read_text(encoding="utf-8", errors="replace")
+        for host in parse_xml(raw, target)["hosts"]:
+            previous = by_ip.get(host["ip"])
+            if previous is None or len(host.get("ports", [])) > len(previous.get("ports", [])):
+                by_ip[host["ip"]] = host
+    hosts = sorted(by_ip.values(), key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
+    return {"target": str(target), "hosts": hosts}
 
 
 def parse_payload(output):

@@ -75,7 +75,11 @@ cleanup() {
   trap - EXIT
   # Use ${VAR+SET} trick to avoid unbound variable error if array is empty with set -u
   for f in ${TMP_FILES[@]+"${TMP_FILES[@]}"}; do
-    [[ -f "$f" ]] && rm -f "$f" || true
+    if [[ -d "$f" ]]; then
+      rm -rf "$f" || true
+    elif [[ -f "$f" ]]; then
+      rm -f "$f" || true
+    fi
   done
   exit "$exit_code"
 }
@@ -484,30 +488,35 @@ PY
 
 
 # ---------------- Deep confirm ----------------
+DEEP_SUDO_PW=""
+DEEP_NMAP_ARGS=(-sS -sV -Pn
+                --script http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey)
+
+deep_run_nmap() {
+  if [[ "$EUID" -ne 0 ]] && have sudo; then
+    if [[ "${HOST_AVCISI_SUDO_STDIN:-0}" == "1" ]]; then
+      printf '%s\n' "${DEEP_SUDO_PW:-}" | sudo -S -p "" nmap "$@"
+    else
+      sudo nmap "$@"
+    fi
+  else
+    nmap "$@"
+  fi
+}
+
 deep_fingerprint() {
   local ip="$1"
   if ! have nmap; then
     echo "❌ nmap not found. Install: brew install nmap"; exit 1
   fi
-  # The terminal interface has no tty for sudo: read its password from stdin.
-  local -a sudo_cmd=()
-  if [[ "$EUID" -ne 0 ]] && have sudo; then
-    if [[ "${HOST_AVCISI_SUDO_STDIN:-0}" == "1" ]]; then
-      sudo_cmd=(sudo -S -p "")
-    else
-      sudo_cmd=(sudo)
-    fi
-  fi
   # Deep scan covers the same port list as a normal scan and adds service,
   # HTTP-header, TLS-certificate, banner and SSH-hostkey discovery.
-  local -a nmap_args=(-sS -sV -Pn -p "$PORTS"
-                     --script http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey)
   if [[ "$DEEP_JSON" -eq 1 ]]; then
     local xml_file
     xml_file="$(track_tmp "$(mktemp -t sh_deep.XXXXXX)")"
     local err_file
     err_file="$(track_tmp "$(mktemp -t sh_deep_err.XXXXXX)")"
-    if ! "${sudo_cmd[@]}" nmap "${nmap_args[@]}" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
+    if ! deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
       if [[ -s "$err_file" ]]; then
         grep -v 'NSOCK ERROR' "$err_file" >&2 || true
       fi
@@ -522,11 +531,125 @@ deep_fingerprint() {
   echo "${CYN}▶ deep scan${RST} ${YLW}${ip}${RST}"
   echo "${DIM}  nmap -sV + scripts (http-title, http-headers, ssl-cert, banner, ssh-hostkey)${RST}"
   echo
-  "${sudo_cmd[@]}" nmap "${nmap_args[@]}" "$ip"
+  deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" "$ip"
+}
+
+deep_with_engine() {
+  local target="$1" engine="$2"
+  if ! have nmap; then
+    echo "❌ nmap not found. Install: brew install nmap" >&2
+    exit 1
+  fi
+  local work_dir raw map xml_list host ports xml rc
+  work_dir="$(track_tmp "$(mktemp -d "${TMPDIR:-/tmp}/hostavcisi-deep.XXXXXX")")"
+  raw="$work_dir/ports.txt"
+  map="$work_dir/hosts.tsv"
+  xml_list="$work_dir/xml.list"
+  : > "$raw"
+  : > "$map"
+  : > "$xml_list"
+  if [[ "$engine" == "rustscan" ]]; then
+    if ! have rustscan; then
+      echo "❌ rustscan not found. Install: brew install rustscan" >&2
+      exit 1
+    fi
+    local -a rs_args=(-a "$target" -p "$PORTS" --ulimit "$RUSTSCAN_ULIMIT"
+                      --host-port --no-banner --scan-order "$RUSTSCAN_SCAN_ORDER")
+    if [[ -n "$RUSTSCAN_BATCH_SIZE" ]]; then
+      rs_args+=(-b "$RUSTSCAN_BATCH_SIZE")
+    fi
+    if [[ "$(uname -s)" == "Linux" && "$EUID" -eq 0 ]]; then
+      rs_args+=(--scan-type syn)
+    fi
+    set +e
+    run_with_timeout_capture "$RUSTSCAN_HARD_TIMEOUT" "$raw" rustscan "${rs_args[@]}" 2>/dev/null
+    rc=$?
+    set -e
+    if [[ "$rc" -ne 0 && ! -s "$raw" ]]; then
+      echo "${YLW}[!] rustscan deep pre-scan failed (rc=$rc); falling back to nmap.${RST}" >&2
+      deep_fingerprint "$target"
+      return
+    fi
+  else
+    if ! have naabu; then
+      echo "❌ naabu not found. Install: brew install naabu" >&2
+      exit 1
+    fi
+    local -a naabu_args=(-host "$target" -p "$PORTS" -rate "$RATE"
+                         -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent)
+    set +e
+    run_with_timeout_capture "${NAABU_HARD_TIMEOUT:-450}" "$raw" naabu "${naabu_args[@]}" 2>/dev/null
+    rc=$?
+    set -e
+    if [[ "$rc" -ne 0 && ! -s "$raw" ]]; then
+      if have rustscan; then
+        echo "${YLW}[!] naabu deep pre-scan failed (rc=$rc); falling back to rustscan.${RST}" >&2
+        deep_with_engine "$target" "rustscan"
+        return
+      fi
+      echo "${YLW}[!] naabu deep pre-scan failed (rc=$rc); falling back to nmap.${RST}" >&2
+      deep_fingerprint "$target"
+      return
+    fi
+  fi
+  python3 - "$raw" "$engine" > "$map" <<'PY'
+import json, re, sys
+from collections import defaultdict
+path, engine = sys.argv[1], sys.argv[2]
+open_ports = defaultdict(set)
+with open(path, encoding='utf-8', errors='ignore') as stream:
+    for line in stream:
+        line = line.strip()
+        if not line:
+            continue
+        if engine == 'naabu':
+            try:
+                obj = json.loads(line)
+                ip, port = obj.get('ip'), obj.get('port')
+                if ip and port:
+                    open_ports[ip].add(int(port))
+            except Exception:
+                pass
+        else:
+            m = re.search(r'(?:Open\s+)?(\d+\.\d+\.\d+\.\d+):(\d+)', line)
+            if m:
+                open_ports[m.group(1)].add(int(m.group(2)))
+for ip in sorted(open_ports, key=lambda s: tuple(int(x) for x in s.split('.'))):
+    ports = ','.join(str(p) for p in sorted(open_ports[ip]))
+    print(f"{ip}\t{ports}")
+PY
+  while IFS=$'\t' read -r host ports; do
+    [[ -z "$host" || -z "$ports" ]] && continue
+    if [[ "$DEEP_JSON" -eq 1 ]]; then
+      xml="$work_dir/${host}.xml"
+      if deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" -oX "$xml" "$host" >/dev/null 2>/dev/null; then
+        [[ -s "$xml" ]] && printf '%s\n' "$xml" >> "$xml_list"
+      fi
+    else
+      echo "${CYN}▶ deep scan${RST} ${YLW}${host}${RST} ${DIM}(${engine} → nmap, port: ${ports})${RST}"
+      deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" "$host"
+    fi
+  done < "$map"
+  if [[ "$DEEP_JSON" -eq 1 ]]; then
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target"
+  fi
 }
 
 if [[ -n "$DEEP_IP" ]]; then
-  deep_fingerprint "$DEEP_IP"
+  if [[ "$EUID" -ne 0 && "${HOST_AVCISI_SUDO_STDIN:-0}" == "1" ]]; then
+    IFS= read -r DEEP_SUDO_PW || true
+  fi
+  if [[ "$ENGINE" == "auto" ]]; then
+    if have naabu; then ENGINE="naabu"
+    elif have rustscan; then ENGINE="rustscan"
+    else ENGINE="nmap"
+    fi
+  fi
+  case "$ENGINE" in
+    nmap) deep_fingerprint "$DEEP_IP" ;;
+    rustscan|naabu) deep_with_engine "$DEEP_IP" "$ENGINE" ;;
+    *) echo "❌ Unknown engine: $ENGINE (use auto|naabu|rustscan|nmap)" >&2; exit 1 ;;
+  esac
   exit 0
 fi
 

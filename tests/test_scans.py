@@ -140,7 +140,7 @@ class ProcessTests(unittest.TestCase):
 
 
 class DeepScriptTests(unittest.TestCase):
-    def run_deep(self, target, password="s3cret\n", extra_args=()):
+    def run_deep(self, target, password="s3cret\n", extra_args=("--engine", "nmap")):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             binary = folder / "bin"
@@ -201,7 +201,7 @@ class DeepScriptTests(unittest.TestCase):
         self.assertIn("[--script]", output)
 
     def test_script_deep_json_is_machine_readable(self):
-        output = self.run_deep("192.0.2.0/24", extra_args=("--deep-json",))
+        output = self.run_deep("192.0.2.0/24", extra_args=("--engine", "nmap", "--deep-json"))
         payload = deep.parse_payload(output)
         self.assertEqual(payload["target"], "192.0.2.0/24")
         self.assertEqual(payload["hosts"][0]["ip"], "192.0.2.5")

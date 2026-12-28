@@ -68,13 +68,15 @@ def deep_plan(ip, password=None, options=None):
     except ValueError:
         raise ValueError("Geçersiz IPv4 adresi veya CIDR. Örnek 192.168.1.50 veya 192.168.1.0/24") from None
     args = ["--deep", target]
+    engine = "auto"
     if options is not None:
         opts = validate_options(options)
+        engine = opts.engine
         args += ["--port-mode", opts.port_mode]
         if opts.port_mode == "custom" and opts.ports:
             args += ["--ports", opts.ports]
     args.append("--deep-json")
-    return Plan(target, tuple(args), deep=True, password=password)
+    return Plan(target, tuple(args), deep=True, password=password, engine=engine)
 
 
 def needs_password():

@@ -211,7 +211,10 @@ class App:
 
     def mode_name(self, plan):
         if plan.deep:
-            return "nmap -sS -sV + betikler"
+            engine = plan.engine or "auto"
+            if engine == "nmap":
+                return "Motor: nmap · -sS -sV + betikler"
+            return f"Motor: {engine} → nmap · -sV + betikler"
         mode = "Gizli mod açık" if plan.stealth else "Normal"
         engine = plan.engine or "auto"
         return f"Motor: {engine}  ·  {mode}"

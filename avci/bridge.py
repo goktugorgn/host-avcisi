@@ -48,6 +48,13 @@ def deep_finish(xml_path, target):
     print(deep.report_json(raw, target))
 
 
+def deep_merge_finish(list_path, target):
+    paths = [line.strip() for line in Path(list_path).read_text(encoding="utf-8").splitlines()
+             if line.strip()]
+    print(deep.DEEP_MARKER)
+    print(deep.dump_report(deep.merge_reports(paths, target)))
+
+
 def replace_database(raw, path):
     entries = {}
     for match in re.finditer(rb"(?mi)^([0-9a-f]{2}-[0-9a-f]{2}-[0-9a-f]{2})[ \t]+\(hex\)[ \t]+([^\r\n]+)", raw):
@@ -87,6 +94,8 @@ if __name__ == "__main__":
             update()
         elif len(sys.argv) == 4 and sys.argv[1] == "deep":
             deep_finish(sys.argv[2], sys.argv[3])
+        elif len(sys.argv) == 4 and sys.argv[1] == "deep-merge":
+            deep_merge_finish(sys.argv[2], sys.argv[3])
         elif len(sys.argv) in (3, 4) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
             directory = Path(sys.argv[3]) if len(sys.argv) == 4 else None
             finish(sys.stdin.buffer.read(), sys.argv[2] == "1", directory)
