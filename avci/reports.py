@@ -44,13 +44,7 @@ def restore_owner(path):
     owner = _sudo_owner()
     if not owner:
         return
-    try:
-        os.chown(path, *owner)
-    except OSError:
-        try:
-            Path(path).chmod(0o644)
-        except OSError:
-            pass
+    os.chown(path, *owner, follow_symlinks=False)
 
 
 def summary(devices):
@@ -227,5 +221,10 @@ def save(folder, fmt, devices, network=None, *, script=False):
         Path(name).unlink(missing_ok=True)
         raise
     path = Path(name)
-    restore_owner(path)
+    try:
+        restore_owner(path)
+    except OSError as exc:
+        # Keep the completed report private even if its owner could not be changed.
+        raise OSError(f"Rapor yazıldı ancak sahipliği devredilemedi. Dosya yalnızca "
+                      f"sahibine açık kaldı · {path} · {exc}") from exc
     return path

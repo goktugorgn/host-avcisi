@@ -73,8 +73,8 @@ def replace_database(raw, path):
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             for key, value in entries.items():
                 stream.write(f"{key}\t{value}\n")
+        reports.restore_owner(tmp)
         os.replace(tmp, path)
-        reports.restore_owner(path)
     finally:
         Path(tmp).unlink(missing_ok=True)
     return len(entries)

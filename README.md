@@ -6,18 +6,24 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](#)
-[![Tests](https://img.shields.io/badge/tests-98%20Python%20%2B%2061%20Bash-brightgreen.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.1-blue.svg)](#)
+[![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.0
+# Host Avcısı 3.9.1
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya gizli modda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
 [Özellikler](#özellikler) · [Gizli mod profili](#gizli-mod-profili) · [Port tarama modları](#port-tarama-modları) · [Kurulum](#kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
 
-### 3.9.0 öne çıkanlar
+### 3.9.1 sürümündeki düzeltmeler
+
+- **Fark** sekmesi iki derin raporda yalnızca servis sürümü değişen cihazları da gösterir. **Enter** ile önceki ve güncel sürümleri inceleyebilirsiniz.
+- Dosya sahipliği devredilemezse raporun okuma izinleri genişletilmez. Üretici listesi güncellenirken aynı hata oluşursa mevcut liste korunur.
+- Bash testleri uygulamanın kendi işlevlerini kullanır ve GitHub Actions üzerinde Python testleriyle birlikte çalışır.
+
+### 3.9 serisinde öne çıkanlar
 
 - **Gerçek düşük gürültülü gizli mod:** ARP-only keşif, düşük hızlı Naabu/RustScan/Nmap profili, HTTPX eşzamanlılık tavanları, rastgele sıra ve güncelleme/yönlendirme gibi ekstra trafiğin kapatılması.
 - **Ana menüden motor ve parametre seçimi:** `A` panelinde `auto`/`naabu`/`rustscan`/`nmap`; motora göre Naabu, RustScan, Nmap ve HTTPX ayarları.
@@ -120,7 +126,7 @@ Başlatıcı, `avci/` paketini ve `host_avcisi.sh` betiğini proje klasöründen
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.0  ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.1  ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -243,6 +249,8 @@ IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS;TECH
 
 Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi değiştiğinde eski ve yeni adresler iki ayrı kayıt olarak görünebilir.
 
+İki derin raporda aynı port ve protokol için kayıtlı servis sürümleri de karşılaştırılır. Örneğin `22/tcp` sürümü `9.5` iken `9.6` olmuşsa açık portlar aynı kalsa bile **Değişti** görünür. **Enter** ile tüm sürüm farklarını inceleyebilirsiniz. Raporlardan birinde derin kayıt yoksa karşılaştırma cihaz özetiyle sınırlı kalır.
+
 ### MAC üreticisini sorgulama
 
 Arayüzde **M** ile veya terminalde aşağıdaki komutlardan biriyle aynı yerel listeyi sorgulayabilirsiniz. İlk komut üretici ön ekini, ikincisi tam MAC adresini kullanır.
@@ -285,12 +293,14 @@ Motor ve ilgili parametreler **A** panelinde düzenlenir; seçim tarama başlat�
 
 Ayar dosyası `~/.config/host-avcisi/settings.json` konumundadır. Mutlak bir `XDG_CONFIG_HOME` tanımlıysa uygulama bu dizinin altındaki `host-avcisi/settings.json` dosyasını kullanır. `Ctrl+R` ve ardından `Esc` varsayılanları kaydeder. Dosya okunamazsa arayüz uyarı gösterir ve varsayılanlarla açılır. Yazma başarısız olursa değişiklikler yalnızca açık oturumda geçerli olur. Hedef, sudo parolası ve gizli mod bu dosyaya yazılmaz.
 
-**Rapor geçmişi** varsayılan kayıt dizininde `host-avcisi-*.csv` adına uyan dosyaları arar. Farklı adla veya başka dizine kaydettiğiniz bir dosya geçmişte görünmüyorsa **O** ile açın.
+**G** ile açılan rapor geçmişi ve **S** ile açılan son rapor, varsayılan klasördeki otomatik CSV kayıtlarını kullanır. Uygulama önce `~/Desktop` klasörüne, bu klasör yoksa ev dizinine bakar. Güncel `host-avcisi-betik-…csv` ve eski `host-avcisi-GG-AA-YYYY-SS-DD.csv` adlarını tanır. **F4** ile elle kaydettiğiniz dosyalar aynı klasörde olsalar bile geçmişe girmez. CSV ve JSON dosyalarını **O** ile, HTML raporlarını tarayıcıda açın.
 
-`sudo` ile çalıştırılan taramalarda kaydedilen CSV/JSON/HTML raporları ve güncellenen üretici dosyası, işlemi başlatan kullanıcıya (`SUDO_USER`) geri devredilir. Bu düzeltmeden önce `sudo` ile oluşturulmuş ve sahipliği `root` kalmış eski raporları açmak için bir kez şu komutu çalıştırın:
+`sudo` ile oluşturulan raporların ve güncellenen üretici dosyasının sahipliği işlemi başlatan kullanıcıya devredilir. Devir başarısız olursa uygulama hata bildirir. Tamamlanmış rapor yalnızca dosya sahibine açık kalır. Üretici listesi güncellenirken bu hata oluşursa önceki liste korunur.
+
+Sahipliği `root` olarak kalmış bir raporu açmak için aşağıdaki örnekte dosya adını ilgili raporun adıyla değiştirin.
 
 ```bash
-sudo chown "$USER" ~/Desktop/host-avcisi-*.csv
+sudo chown "$USER" ~/Desktop/host-avcisi-08-03-2026-12-00.csv
 ```
 
 ## Örnek çıktı

@@ -65,10 +65,11 @@ class ScriptBridgeTests(unittest.TestCase):
         path.write_text("known data")
         data = "".join(f"00-{i // 256:02x}-{i % 256:02x} (hex)   Firma {i}\r\n"
                        for i in range(10000)).encode()
-        with patch("avci.bridge.os.replace", side_effect=OSError):
-            with self.assertRaises(OSError):
-                bridge.replace_database(data, path)
-        self.assertEqual(list(self.folder.iterdir()), [path])
-        self.assertEqual(path.read_text(), "known data")
+        for operation in ("avci.bridge.os.replace", "avci.bridge.reports.restore_owner"):
+            with self.subTest(operation=operation), patch(operation, side_effect=OSError):
+                with self.assertRaises(OSError):
+                    bridge.replace_database(data, path)
+                self.assertEqual(list(self.folder.iterdir()), [path])
+                self.assertEqual(path.read_text(), "known data")
         self.assertEqual(bridge.replace_database(data, path), 10000)
         self.assertIn("00:00:FF\tFirma 255", path.read_text())

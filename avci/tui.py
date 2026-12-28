@@ -52,10 +52,17 @@ def _fit_widths(natural, minimum, table_width, gap=2):
     return widths
 
 
-def _display_change(device, ping_change):
-    if not device:
-        return ""
-    return device.labels.removeprefix("Ping · ") if ping_change else device.services
+def _display_change(item, ping_change):
+    def value(device):
+        if not device:
+            return "—"
+        return (device.labels.removeprefix("Ping · ") if ping_change else device.services) or "—"
+
+    if item.version_changes and item.old.ports == item.new.ports:
+        port, old, new = item.version_changes[0]
+        extra = len(item.version_changes) - 1
+        return f"{port}  {old or '—'} → {new or '—'}" + (f"  (+{extra})" if extra else "")
+    return f"{value(item.old)} → {value(item.new)}"
 
 
 def table_columns(items, table_width, diff=False, ping_report=False, ping_change=False):
@@ -68,8 +75,7 @@ def table_columns(items, table_width, diff=False, ping_report=False, ping_change
     specs = []
     if diff:
         statuses = [item.status for item in items]
-        changes = [f"{_display_change(item.old, ping_change) or '—'} → "
-                   f"{_display_change(item.new, ping_change) or '—'}" for item in items]
+        changes = [_display_change(item, ping_change) for item in items]
         status_width = natural("Durum", statuses)
         change_header = "Önce → Şimdi"
         specs = [("ip", "IP adresi", ip_natural, ip_natural),
@@ -299,7 +305,7 @@ class App:
             self.refresh()
             self.tab, self.focus, self.row = 1, 0, 0
             if save_error is not None:
-                self.notice(f"Rapor kaydedilemedi. F4 ile yeniden kaydedin · {save_error}", True)
+                self.notice(f"F4 ile yeniden kaydedin · {save_error}", True)
             else:
                 self.notice(f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  "
                             f"{self.total} açık port  ·  {clean(self.source.name)}")
@@ -613,8 +619,7 @@ class App:
                             reachability.REPLIED: GOOD, reachability.SILENT: DIM,
                             reachability.FAILED: ERROR}.get(item.labels, NORMAL)
                 elif key == "change":
-                    value = (f"{_display_change(item.old, ping_diff) or '—'} → "
-                             f"{_display_change(item.new, ping_diff) or '—'}")
+                    value = _display_change(item, ping_diff)
                     ink = SELECT if selected else NORMAL
                 elif key == "vendor":
                     value, ink = item.vendor or item.name or "—", SELECT if selected else NORMAL
@@ -644,6 +649,8 @@ class App:
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)
             lines = [(k, f"{a or '—'}  →  {b or '—'}") for k, a, b in zip(FIELDS, before, after) if a != b]
+            lines.extend((port, f"Sürüm  {a or '—'}  →  {b or '—'}")
+                         for port, a, b in item.version_changes)
             dialogs.details(self.screen, f"{item.ip}   /   {item.status}", lines)
         else:
             self.pick(self.tab == 2 and self.has_data)

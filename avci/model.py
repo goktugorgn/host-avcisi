@@ -78,7 +78,7 @@ class Device:
     tls: str = ""
     labels: str = ""
     tech: str = ""
-    # Keep the original detail with its row without changing inventory comparisons.
+    # Compare service versions separately so raw script output doesn't affect equality.
     deep_host: Optional[dict] = field(default=None, compare=False, repr=False)
 
     @property
@@ -95,6 +95,7 @@ class Change:
     status: str
     old: Optional[Device]
     new: Optional[Device]
+    version_changes: Tuple[Tuple[str, str, str], ...] = ()
 
     @property
     def ip(self):
@@ -105,12 +106,31 @@ def select(devices, network):
     return sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
 
 
+def _version_changes(old, new):
+    if not old or not new or not old.deep_host or not new.deep_host:
+        return ()
+
+    def versions(device):
+        return {(p["port"], clean(p.get("protocol")).lower() or "tcp"): clean(p.get("version"))
+                for p in device.deep_host["ports"]}
+
+    before, after = versions(old), versions(new)
+    changes = []
+    for key in sorted(before.keys() & after.keys()):
+        if before[key] != after[key]:
+            port, protocol = key
+            changes.append((f"{port}/{protocol}", before[key], after[key]))
+    return tuple(changes)
+
+
 def compare(previous, current):
     before = {d.ip: d for d in previous}
     after = {d.ip: d for d in current}
     changes = []
     for ip in sorted(before.keys() | after.keys()):
-        if before.get(ip) != after.get(ip):
+        old, new = before.get(ip), after.get(ip)
+        versions = _version_changes(old, new)
+        if old != new or versions:
             status = "Eklendi" if ip not in before else "Çıktı" if ip not in after else "Değişti"
-            changes.append(Change(status, before.get(ip), after.get(ip)))
+            changes.append(Change(status, old, new, versions))
     return changes

@@ -196,6 +196,19 @@ with patch.object(scanner, "run", fake_run), \\
         self.assertEqual(plan, ["--deep", "192.0.2.15", "--port-mode", "default", "--deep-json"])
         self.quit()
 
+    def test_compare_service_version_in_table_and_details(self):
+        for name, version in (("old", "9.5"), ("new", "9.6")):
+            host = {"ip": "192.0.2.10", "ports": [{"port": 22, "version": version}]}
+            row = {"ip": host["ip"], "ports": [22], "deep_host": host}
+            (self.folder / (name + ".json")).write_text(json.dumps([row]))
+        self.expect("Rapor aç", "o")
+        self.expect("kayıt okundu", "new.json\r")
+        self.expect("Önceki raporu seç", "b")
+        self.expect_all(["Değişti", "22/tcp", "9.5 → 9.6"], "old.json\r")
+        self.expect_all(["Sürüm", "9.5  →  9.6"], "\r")
+        os.write(self.master, b"\r")
+        self.quit()
+
     def test_open_and_compare(self):
         (self.folder / "new.csv").write_text("IP,OPEN_PORTS\n192.0.2.10,80\n")
         (self.folder / "old.csv").write_text("IP,OPEN_PORTS\n192.0.2.10,443\n")

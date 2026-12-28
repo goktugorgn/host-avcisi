@@ -134,7 +134,38 @@ class ReportTests(unittest.TestCase):
              patch.dict(os.environ, {"SUDO_USER": "goktugorgun", "SUDO_UID": "501", "SUDO_GID": "20"}), \
              patch("avci.reports.os.chown") as chown:
             path = reports.save(self.folder, "CSV", [self.a])
-        chown.assert_called_once_with(path, 501, 20)
+        chown.assert_called_once_with(path, 501, 20, follow_symlinks=False)
+
+    def test_failed_owner_transfer_keeps_completed_reports_private(self):
+        with patch("avci.reports._sudo_owner", return_value=(501, 20)), \
+             patch("avci.reports.os.chown", side_effect=PermissionError):
+            for fmt in reports.FORMATS:
+                with self.subTest(fmt=fmt):
+                    with self.assertRaisesRegex(OSError, "sahipliği devredilemedi") as error:
+                        reports.save(self.folder, fmt, [self.a])
+                    path, = self.folder.glob("*." + fmt.lower())
+                    self.assertIn(str(path), str(error.exception))
+                    self.assertEqual(path.stat().st_mode & 0o077, 0)
+                    self.assertIn(str(self.a.ip), path.read_text())
+
+    def test_deep_versions_match_by_port_and_protocol(self):
+        def device(ports):
+            host = {"ip": str(self.a.ip), "ports": ports}
+            return Device(self.a.ip, ports=(22, 443), deep_host=host)
+
+        ssh = {"port": 22, "version": "9.5"}
+        web = {"port": 443, "protocol": "tcp", "version": "1.0"}
+        old = device([ssh, web])
+        reordered = device([web, dict(ssh, protocol="TCP", scripts={"banner": "other"})])
+        self.assertEqual(compare([old], [reordered]), [])
+        self.assertEqual(compare([old], [Device(self.a.ip, ports=(22, 443))]), [])
+        new = device([dict(web, version="2.0"), dict(ssh, version="9.6")])
+        previous = reports.load(reports.save(self.folder, "CSV", [old]))
+        current = reports.load(reports.save(self.folder, "JSON", [new]))
+        change, = compare(previous, current)
+        self.assertEqual(change.status, "Değişti")
+        self.assertEqual(change.version_changes,
+                         (("22/tcp", "9.5", "9.6"), ("443/tcp", "1.0", "2.0")))
 
     @unittest.skipIf(os.geteuid() == 0, "root can read mode 000 files")
     def test_unreadable_report_explains_permission_problem(self):

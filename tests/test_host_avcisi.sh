@@ -14,14 +14,18 @@ ok()   { echo "  [PASS] $1"; PASS=$((PASS + 1)); }
 fail() { echo "  [FAIL] $1"; FAIL=$((FAIL + 1)); }
 skip() { echo "  [SKIP] $1"; SKIP=$((SKIP + 1)); }
 
-# Source only the pure functions (no side-effects at top-level)
-# We extract and eval individual functions for unit testing
+# Load named functions without running the script's top-level commands.
+# Multi-line definitions end with a closing brace in column one.
 _source_fn() {
-  # Extract a function from the script by name and eval it
-  local fn="$1"
-  local body
-  body=$(awk "/^${fn}\(\)/{found=1} found{print} found && /^}/{found=0}" "$SCRIPT")
-  eval "$body" 2>/dev/null || true
+  local fn="$1" body
+  body=$(awk -v name="$fn" '
+    index($0, name "()") == 1 { found = 1; single = /}[[:space:]]*$/ }
+    found { print }
+    found && (single || /^}[[:space:]]*$/) { done = 1; exit }
+    END { if (!done) exit 1 }
+  ' "$SCRIPT") || { echo "Cannot load $fn from $SCRIPT" >&2; exit 1; }
+  eval "$body"
+  declare -F "$fn" >/dev/null
 }
 
 # Stub colors so output is clean
@@ -85,7 +89,7 @@ _check_oui "0:1:2"             "00:01:02"
 echo
 echo "--- 4. is_ip ---"
 # ----------------------------------------------------------
-is_ip(){ [[ "${1:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+_source_fn is_ip
 
 _check_ip() {
   local val="$1" expect="$2"
@@ -107,18 +111,7 @@ _check_ip ""               "no"
 echo
 echo "--- 5. count_subnet_hosts ---"
 # ----------------------------------------------------------
-count_subnet_hosts() {
-  local subnet="$1"
-  if [[ "$subnet" == *"/"* ]]; then
-    local cidr="${subnet##*/}"
-    if [[ "$cidr" =~ ^[0-9]+$ ]] && [[ "$cidr" -ge 0 && "$cidr" -le 32 ]]; then
-      local hosts=$(( (1 << (32 - cidr)) ))
-      [[ "$hosts" -gt 2 ]] && hosts=$((hosts - 2))
-      echo "$hosts"; return
-    fi
-  fi
-  echo "1"
-}
+_source_fn count_subnet_hosts
 
 _check_hosts() {
   local subnet="$1" expected="$2"
@@ -140,27 +133,7 @@ _check_hosts "10.0.0.0/32"    "1"   # /32 = single host address → 1 usable
 echo
 echo "--- 6. label_ports ---"
 # ----------------------------------------------------------
-label_ports() {
-  local p="$1" out=""
-  has(){ [[ ",$p," == *",$1,"* ]]; }
-  if has "17988" || has "17990"; then out+="iLO,"; fi
-  if has "623"; then out+="IPMI,"; fi
-  if (has "902" || has "903") && has "443"; then out+="ESXi,"; fi
-  if has "5480" && has "443"; then out+="vCenter,"; fi
-  if has "8006"; then out+="Proxmox,"; fi
-  if has "3389"; then out+="RDP,"; fi
-  if has "5985" || has "5986"; then out+="WinRM,"; fi
-  if has "22"; then out+="SSH,"; fi
-  if has "23"; then out+="Telnet,"; fi
-  if has "161"; then out+="SNMP,"; fi
-  if has "1433" || has "1521" || has "3306" || has "5432" || has "6379" || has "27017"; then out+="DB,"; fi
-  if has "2375" || has "2376"; then out+="Docker,"; fi
-  if has "8006"; then out+="Proxmox,"; fi
-  if has "80" || has "443" || has "8080" || has "8081" || has "8443"; then out+="WEB,"; fi
-  if has "445" || has "139"; then out+="SMB,"; fi
-  if has "5000" || has "5001"; then out+="NAS,"; fi
-  out="${out%,}"; [[ -z "$out" ]] && out="-"; echo "$out"
-}
+_source_fn label_ports
 
 _check_label() {
   local ports="$1" expected_substr="$2"
@@ -187,22 +160,12 @@ _check_label "12345"             "-"
 echo
 echo "--- 7. label_vendor_context ---"
 # ----------------------------------------------------------
-label_vendor_context() {
-  local v; v="$(echo "${1:-}" | tr '[:upper:]' '[:lower:]')"
-  local out=""
-  [[ "$v" == *"dell"* || "$v" == *"hewlett"* || "$v" == *"hp "* || "$v" == *"lenovo"* || "$v" == *"supermicro"* ]] && out+="Enterprise,"
-  [[ "$v" == *"cisco"* || "$v" == *"juniper"* || "$v" == *"mikrotik"* || "$v" == *"aruba"* || "$v" == *"ubiquiti"* ]] && out+="Network,"
-  [[ "$v" == *"vmware"* ]] && out+="Virt,"
-  [[ "$v" == *"synology"* || "$v" == *"qnap"* ]] && out+="Storage,"
-  [[ "$v" == *"apple"* ]] && out+="Apple,"
-  [[ "$v" == *"hikvision"* || "$v" == *"dahua"* ]] && out+="CCTV,"
-  echo "${out%,}"
-}
+_source_fn label_vendor_context
 
 _check_vendor() {
   local input="$1" expected_substr="$2"
   local got; got="$(label_vendor_context "$input")"
-  if [[ "$got" == *"$expected_substr"* ]]; then
+  if [[ "$got" == *"$expected_substr"* && ( -n "$expected_substr" || -z "$got" ) ]]; then
     ok "label_vendor_context '$input' contains '$expected_substr'"
   else
     fail "label_vendor_context '$input': expected '$expected_substr', got '$got'"
@@ -223,29 +186,7 @@ _check_vendor "Unknown Vendor"     ""
 echo
 echo "--- 8. confidence_score ---"
 # ----------------------------------------------------------
-confidence_score() {
-  local ports="$1" vendor="$2" title="$3" tls="$4" tech="$5"
-  local score=20
-  bump(){ score=$((score+$1)); }
-  has(){ [[ "$ports" == *"$1"* ]]; }
-  if has "17988" || has "17990"; then bump 40; fi
-  if has "623"; then bump 20; fi
-  if (has "902" || has "903") && has "443"; then bump 30; fi
-  if has "5480" && has "443"; then bump 30; fi
-  if has "8006"; then bump 20; fi
-  if has "445" || has "3389" || has "5985"; then bump 10; fi
-  local tlow vlow glow
-  tlow="$(echo "${title:-}" | tr '[:upper:]' '[:lower:]')"
-  vlow="$(echo "${vendor:-}" | tr '[:upper:]' '[:lower:]')"
-  glow="$(echo "${tech:-}" | tr '[:upper:]' '[:lower:]')"
-  [[ -n "$tlow" && "$tlow" != "-" ]] && bump 10
-  [[ -n "${tls:-}" && "${tls:-}" != "-" ]] && bump 10
-  [[ -n "$glow" && "$glow" != "-" ]] && bump 10
-  [[ "$tlow" == *"vmware"* || "$tlow" == *"vcenter"* || "$tlow" == *"ilo"* || "$tlow" == *"idrac"* || "$tlow" == *"proxmox"* || "$tlow" == *"synology"* ]] && bump 25
-  [[ "$vlow" == *"cisco"* || "$vlow" == *"dell"* || "$vlow" == *"vmware"* ]] && bump 10
-  [[ $score -gt 100 ]] && score=100
-  echo "$score"
-}
+_source_fn confidence_score
 
 _check_score_gte() {
   local got; got="$(confidence_score "$1" "$2" "$3" "$4" "$5")"
@@ -270,33 +211,27 @@ fi
 
 # ----------------------------------------------------------
 echo
-echo "--- 9. grep -c pipefail regression ---"
+echo "--- 9. Report category counts ---"
 # ----------------------------------------------------------
-# Verifies the fix: grep -c returning exit 1 on 0 matches is handled inside { ... || true }
-_table_data=("IP|MAC|VENDOR|OPEN_PORTS|CF|TITLE|TLS|LABELS" "1.1.1.1|aa:bb:cc|Apple|80|-|-|-|Apple")
-_count=$(printf "%s\n" "${_table_data[@]}" | { grep -c "Enterprise" || true; } | tr -dc '0-9')
-if [[ "$_count" == "0" ]]; then
-  ok "grep -c returns 0 (not error) when no match under pipefail"
+_source_fn finish_report
+_summary=$(printf '%s\0' '192.0.2.1' '' 'Apple' '80' '' '' '' '🍎 Apple' '' | finish_report 0)
+read -r hosts ports enterprise iot virt storage network apple <<< "$_summary"
+if [[ "$enterprise" == "0" ]]; then
+  ok "summary gives zero for missing category"
 else
-  fail "grep -c pipefail regression: expected 0 got '$_count'"
+  fail "expected zero Enterprise devices, got '$_summary'"
 fi
-
-_count=$(printf "%s\n" "${_table_data[@]}" | { grep -c "Apple" || true; } | tr -dc '0-9')
-if [[ "$_count" == "1" ]]; then
-  ok "grep -c returns 1 when match found"
+if [[ "$apple" == "1" ]]; then
+  ok "summary counts Apple label"
 else
-  fail "grep -c returned wrong count: '$_count'"
+  fail "expected one Apple device, got '$_summary'"
 fi
 
 # ----------------------------------------------------------
 echo
 echo "--- 10. len_no_color (ANSI stripping) ---"
 # ----------------------------------------------------------
-len_no_color() {
-  local clean
-  clean=$(echo "$1" | sed 's/\x1B\[[0-9;]*[mK]//g')
-  echo "${#clean}"
-}
+_source_fn len_no_color
 
 _check_len() {
   local input="$1" expected="$2"
@@ -315,70 +250,44 @@ _check_len ""                       "0"
 
 # ----------------------------------------------------------
 echo
-echo "--- 11. CSV clean_for_csv (Python inline) ---"
+echo "--- 11. CSV round trip ---"
 # ----------------------------------------------------------
-_csv_out=$(python3 - <<'PY'
-import re
+_csv_out=$(python3 -I - "$SCRIPT_DIR" <<'PY'
+from ipaddress import IPv4Address
+from pathlib import Path
+import sys
+import tempfile
 
-def clean_for_csv(text):
-    if not text: return ""
-    text = re.sub(r'\x1b\[[0-9;]*[mK]', '', text)
-    text = re.sub(r'[\U00010000-\U0010ffff]', '', text)
-    text = re.sub(r'[\u2600-\u27BF]', '', text)
-    text = re.sub(r'[\u2300-\u23FF]', '', text)
-    return text.replace('\n', ' ').replace('\r', ' ').strip()
+sys.path.insert(0, sys.argv[1])
+from avci import integration, reports
+from avci.model import Device
 
-tests = [
-    ("\033[32mhello\033[0m",    "hello"),
-    ("🔐 SSH,🌐 WEB",          "SSH, WEB"),
-    ("plain text",              "plain text"),
-    ("line\nnewline",           "line newline"),
+cases = [
+    ("\033[32mhello\033[0m", "hello"),
+    ("🔐 SSH,🌐 WEB", "🔐 SSH,🌐 WEB"),
+    ("plain text", "plain text"),
+    ("line\nnewline", "line newline"),
 ]
-
-for inp, expected in tests:
-    result = clean_for_csv(inp)
-    status = "PASS" if result == expected else f"FAIL (got: {repr(result)}, expected: {repr(expected)})"
-    print(f"  [{status}] clean_for_csv {repr(inp[:20])}")
+rows = [Device(IPv4Address(f"192.0.2.{i}"), labels=text)
+        for i, (text, _) in enumerate(cases, 1)]
+with tempfile.TemporaryDirectory() as folder:
+    loaded = reports.load(integration.export_csv(Path(folder), rows))
+if len(loaded) != len(cases):
+    sys.exit("CSV row count mismatch")
+for (text, expected), row in zip(cases, loaded):
+    if row.labels != expected:
+        sys.exit(f"CSV: expected {expected!r}, got {row.labels!r}")
+    print(f"  [PASS] CSV {text!r}")
 PY
 )
 echo "$_csv_out"
-if echo "$_csv_out" | grep -q "FAIL"; then
-  ((FAIL++))
-else
-  _pass_count=$(echo "$_csv_out" | grep -c "PASS" || true)
-  PASS=$((PASS + _pass_count))
-fi
+PASS=$((PASS + $(echo "$_csv_out" | grep -c 'PASS')))
 
 # ----------------------------------------------------------
 echo
 echo "--- 12. run_with_timeout exit code ---"
 # ----------------------------------------------------------
-# Inline function extracted for test
-run_with_timeout() {
-  local secs="$1"; shift
-  python3 - "$secs" "$@" <<'PY'
-import subprocess, sys, signal, os
-secs = float(sys.argv[1])
-cmd  = sys.argv[2:]
-try:
-    p = subprocess.Popen(cmd, stdout=sys.stdout, stderr=sys.stderr, start_new_session=True)
-except FileNotFoundError:
-    sys.stderr.write(f"run_with_timeout: command not found: {cmd[0]}\n")
-    raise SystemExit(127)
-try:
-    rc = p.wait(timeout=secs)
-    raise SystemExit(rc)
-except subprocess.TimeoutExpired:
-    try: os.killpg(p.pid, signal.SIGTERM)
-    except: p.terminate()
-    try: p.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        try: os.killpg(p.pid, signal.SIGKILL)
-        except: p.kill()
-        p.wait()
-    raise SystemExit(124)
-PY
-}
+_source_fn run_with_timeout
 
 set +e
 run_with_timeout 0.5 sleep 10
@@ -464,7 +373,6 @@ fi
 echo
 echo "--- 15. hostname-aware labeling ---"
 # ----------------------------------------------------------
-_source_fn label_vendor_context
 _source_fn label_from_intel
 
 _got="$(label_from_intel "-" "" "" "" "Dell Inc." "nas-01")"
