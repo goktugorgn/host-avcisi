@@ -4,9 +4,22 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 
 from .model import clean, scope
+
+PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+
+
+def private_network_input(value):
+    """Only suggest a mask while typing a complete private address ending in .0."""
+    if not value.endswith(".0"):
+        return False
+    try:
+        ip = IPv4Address(value)
+    except ValueError:
+        return False
+    return any(ip in network for network in PRIVATE_NETWORKS)
 
 
 def mac_addresses(output):
@@ -58,10 +71,10 @@ def suggest_prefix(address):
     except ValueError:
         return None, ""
     try:
-        for _, local_ip, prefix in interfaces():
-            network = scope(local_ip, prefix)
-            if target in network:
-                return prefix, f"yerel arayüz /{prefix}"
+        networks = (scope(ip, prefix) for _, ip, prefix in interfaces())
+        best = max((net.prefixlen for net in networks if target in net), default=None)
+        if best is not None:
+            return str(best), f"yerel arayüz /{best}"
     except ValueError:
         pass
     if target.is_private:

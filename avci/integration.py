@@ -5,7 +5,7 @@ import re
 import subprocess
 
 from .model import clean
-from .reports import cells
+from .reports import cells, save
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "host_avcisi.sh"
@@ -55,6 +55,9 @@ def _call(*args, timeout=5, payload=""):
 
 
 def export_csv(folder, devices):
+    # The Bash bridge transports only the nine inventory columns.
+    if any(device.deep_host is not None for device in devices):
+        return save(folder, "CSV", devices)
     payload = "".join(value + "\0" for device in devices for value in cells(device))
     result = _call("--report-output", str(folder.absolute()), timeout=30, payload=payload)
     name = result.splitlines()[-1] if result else ""

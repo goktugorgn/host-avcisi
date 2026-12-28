@@ -1,5 +1,5 @@
 """Pure IPv4 scope, inventory and comparison logic."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Network
 from typing import Optional, Tuple
 import re
@@ -78,6 +78,8 @@ class Device:
     tls: str = ""
     labels: str = ""
     tech: str = ""
+    # Keep the original detail with its row without changing inventory comparisons.
+    deep_host: Optional[dict] = field(default=None, compare=False, repr=False)
 
     @property
     def display_ip(self):

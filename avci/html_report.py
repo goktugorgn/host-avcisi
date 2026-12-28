@@ -1,0 +1,75 @@
+"""Standalone, expandable inventory reports. All device data is rendered as text."""
+from html import escape
+from pathlib import Path
+
+from . import deep, details, reachability
+
+INVENTORY = ("IP adresi / Ad", "Üretici / MAC", "Açık portlar", "Etiketler", "Teknolojiler")
+PING = ("IP adresi", "Ping sonucu")
+
+
+def _summary(device, ping):
+    if ping:
+        return [escape(str(device.ip)), escape(device.labels.removeprefix("Ping · "))]
+
+    def pair(primary, secondary):
+        return escape(primary or "—") + (f"<small>{escape(secondary)}</small>" if secondary else "")
+
+    ports = "".join(f"<b>{port}</b>" for port in device.ports[:6])
+    if len(device.ports) > 6:
+        ports += f"<b>+{len(device.ports) - 6}</b>"
+    return [
+        pair(str(device.ip), device.name),
+        pair(device.vendor, device.mac),
+        ports or "—",
+        escape(device.labels or "—"),
+        escape(device.tech or "—"),
+    ]
+
+
+def _sections(device, ping):
+    if ping:
+        return [("PING", [("Sonuç", reachability.NOTES[device.labels])])]
+    if device.deep_host is not None:
+        return deep.deep_device_sections(device.deep_host, device, full_scripts=True)
+    return details.device_sections(device)
+
+
+def write_html(out, devices, network, services):
+    ping = reachability.is_report(devices)
+    title = "Ping sonuçları" if ping else "Ağ envanteri"
+    columns = PING if ping else INVENTORY
+    stats = reachability.summary(devices) if ping else f"{len(devices)} cihaz · {services} açık port"
+    css = Path(__file__).with_name("report.css").read_text(encoding="utf-8")
+    out.write(f"""<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Host Avcısı · {title}</title><style>{css}</style></head>
+<body><main class="{'ping' if ping else 'inventory'}">
+<header><strong><svg viewBox="0 0 32 32" aria-hidden="true">
+<circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="7"/>
+<path d="M16 16L26 6"/><circle cx="10" cy="20" r="2" fill="currentColor"/>
+</svg>Host Avcısı</strong><span>{escape(network)}</span></header>
+<div class="intro"><h1>{title}</h1><p>{stats}</p></div>""")
+    if not devices:
+        out.write("<p>Bu kapsamda cihaz kaydı yok.</p>")
+    else:
+        out.write('<p class="hint">Ayrıntıları görmek için bir satır seçin.</p>')
+        out.write('<div class="list"><div class="row headings" aria-hidden="true">')
+        for label in columns:
+            out.write(f"<span>{label}</span>")
+        out.write("</div>")
+        for device in devices:
+            out.write('<details><summary class="row">')
+            for label, value in zip(columns, _summary(device, ping)):
+                out.write(f'<span><span class="caption">{label}</span>{value}</span>')
+            out.write('</summary><div class="panel">')
+            for heading, rows in _sections(device, ping):
+                out.write(f"<section><h2>{escape(heading)}</h2><dl>")
+                for key, value in rows:
+                    out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
+                out.write("</dl></section>")
+            out.write("</div></details>")
+        out.write("</div>")
+    out.write("</main></body></html>")

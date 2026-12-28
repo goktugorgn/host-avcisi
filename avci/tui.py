@@ -2,7 +2,7 @@
 import curses
 import time
 
-from . import __version__, deep, dialogs, integration, local, reachability, reports, scanner
+from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, scanner
 from .details import device_sections
 from .model import address_range, clean, compare, scope, select
 from .options import ScanOptions, choice_label
@@ -109,10 +109,11 @@ def table_columns(items, table_width, diff=False, ping_report=False, ping_change
 
 
 class App:
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, settings_path=None):
         self.folder = integration.default_folder()
         self.notifications, self.progress = False, True
         self.stealth = False
+        self.settings_path = settings_path
         self.options = ScanOptions()
         self.source, self.reference = None, None
         self.checked = None
@@ -120,12 +121,18 @@ class App:
         self.devices, self.baseline = [], []
         self.network = None
         self.inputs = [Editor(limit=32), Editor(limit=15)]
+        self.auto_mask = False
         self.tab = self.focus = self.row = self.format = 0
         self.message, self.error = "", False
         if path:
             self.open_file(path)
         else:
             self.refresh()
+        if self.settings_path is not None:
+            try:
+                self.options = preferences.load(self.settings_path)
+            except (OSError, ValueError) as exc:
+                self.notice(f"Ayarlar okunamadı. Varsayılanlar kullanılıyor · {exc}", True)
 
     @property
     def has_data(self):
@@ -185,6 +192,12 @@ class App:
         result = dialogs.scan_settings(self.screen, self.options)
         if result is not None:
             self.options = result
+            if self.settings_path is not None:
+                try:
+                    preferences.save(self.settings_path, result)
+                except (OSError, ValueError) as exc:
+                    self.notice(f"Ayarlar kaydedilemedi. Yalnızca bu oturumda geçerli · {exc}", True)
+                    return
             self.notice(f"Tarama ayarları güncellendi  ·  Motor: {result.engine}  ·  A ile düzenleyin")
 
     def selected_ip(self):
@@ -276,20 +289,20 @@ class App:
             self.deep_report, self.deep_target = report, plan.target
             self.deep_hosts = deep.hosts_by_ip(report)
             self.network, self.devices = scope(plan.target), devices
-            saved = None
+            save_error = None
             try:
-                saved = reports.save(integration.default_folder(), "CSV", devices,
-                                     network=self.network, script=True)
-            except (OSError, ValueError):
-                saved = None
-            self.source = saved
+                self.source = reports.save(integration.default_folder(), "CSV", devices,
+                                           network=self.network, script=True)
+            except (OSError, ValueError) as exc:
+                save_error = exc
             self.reference, self.baseline = None, []
             self.refresh()
             self.tab, self.focus, self.row = 1, 0, 0
-            message = f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  {self.total} açık port"
-            if saved is not None:
-                message += f"  ·  {clean(saved.name)}"
-            self.notice(message)
+            if save_error is not None:
+                self.notice(f"Rapor kaydedilemedi. F4 ile yeniden kaydedin · {save_error}", True)
+            else:
+                self.notice(f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  "
+                            f"{self.total} açık port  ·  {clean(self.source.name)}")
             return
         path = scanner.saved_report(result.output)
         if path is None:
@@ -391,7 +404,9 @@ class App:
         else:
             self.source, self.devices = path, devices
             self.checked = None
-            self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
+            self.deep_target = None
+            self.deep_hosts = {str(d.ip): d.deep_host for d in devices if d.deep_host is not None}
+            self.deep_report = {"hosts": list(self.deep_hosts.values())} if self.deep_hosts else None
         self.refresh()
         self.switch(2 if reference else 1)
         self.notice(f"{len(devices)} kayıt okundu  ·  {clean(path.name)}")
@@ -433,6 +448,7 @@ class App:
         if index is not None:
             name, ip, mask = choices[index]
             self.inputs = [Editor(ip, 32), Editor(mask, 15)]
+            self.auto_mask = False
             self.apply()
             self.focus = 2
             self.notice(f"{name} seçildi  ·  {self.network}")
@@ -446,19 +462,21 @@ class App:
         self.switch(1)
         self.notice(f"Kapsam  ·  {self.network or 'Tüm kayıtlar'}  ·  {len(self.rows)} kayıt")
 
-    def autofill_mask(self):
+    def autofill_mask(self, *, typing=False):
         value = self.inputs[0].value.strip()
         if not value or "/" in value or self.inputs[1].value.strip():
             return False
         prefix, source = local.suggest_prefix(value)
-        if not prefix:
+        if not prefix or (typing and int(prefix) < 24):
             return False
         self.inputs[1] = Editor(prefix, 15)
+        self.auto_mask = True
         self.notice(f"Alt ağ /{prefix} otomatik dolduruldu · {source}")
         return True
 
     def clear_scope(self):
         self.inputs = [Editor(limit=32), Editor(limit=15)]
+        self.auto_mask = False
         self.apply()
         self.focus = 0
         self.notice("IP filtresi kaldırıldı.")
@@ -501,7 +519,7 @@ class App:
         c.put(7, 2, "IP ve alt ağ", ACCENT, bold=True)
         c.put(8, 2, "IPv4 adresi veya CIDR", DIM)
         c.edit(9, 2, split - 4, self.inputs[0], self.focus == 0, "192.0.2.15 veya IP/24")
-        c.put(10, 2, "Alt ağ  /  maske", DIM)
+        c.put(10, 2, "Alt ağ / maske · otomatik" if self.auto_mask else "Alt ağ  /  maske", DIM)
         c.edit(11, 2, split - 4, self.inputs[1], self.focus == 1, "otomatik")
         filter_label = "Ctrl+F Filtrele" if c.w >= 96 else "^F Filtre"
         clear_label = "Ctrl+L Temizle" if c.w >= 96 else "^L Temizle"
@@ -615,10 +633,7 @@ class App:
         if self.tab == 1 and self.rows:
             item = self.rows[self.row]
             if self.ping_report:
-                notes = {reachability.REPLIED: "ICMP yanıtı alındı.",
-                         reachability.SILENT: "Yanıt alınmadı. Cihaz kapalı veya ICMP engellenmiş olabilir.",
-                         reachability.FAILED: "Ping tamamlanamadı. Sistem izinlerini ve bağlantıyı kontrol edin."}
-                dialogs.details(self.screen, f"Ping   /   {item.ip}", [("Sonuç", notes[item.labels])])
+                dialogs.details(self.screen, f"Ping   /   {item.ip}", [("Sonuç", reachability.NOTES[item.labels])])
             else:
                 host = self.deep_hosts.get(str(item.ip))
                 sections = (deep.deep_device_sections(host, item) if host is not None
@@ -635,7 +650,7 @@ class App:
 
     def draw_export(self, c):
         title = ("Ping raporunu kaydet" if self.ping_report else
-                 "Derin tarama raporunu kaydet" if self.deep_target else "Betik raporunu kaydet")
+                 "Derin tarama raporunu kaydet" if self.deep_target or self.deep_hosts else "Betik raporunu kaydet")
         c.put(6, 0, title, ACCENT, bold=True)
         if not self.has_data:
             c.button(9, 0, "Önce bir rapor aç", True)
@@ -690,7 +705,7 @@ class App:
             self.ping()
         elif key in ENTER:
             if self.focus == 0 and "/" not in self.inputs[0].value:
-                if self.autofill_mask():
+                if self.auto_mask or self.autofill_mask():
                     self.focus = 2
                 else:
                     self.focus = 1
@@ -707,7 +722,22 @@ class App:
             self.focus = 6 if self.focus < 6 else 2
         elif self.focus < 2:
             if not isinstance(key, str) or not key.isprintable() or key in "0123456789./":
-                self.inputs[self.focus].key(key)
+                if self.focus == 1 and self.auto_mask and isinstance(key, str) and key in "0123456789./":
+                    self.inputs[1] = Editor(limit=15)
+                    self.auto_mask = False
+                editor = self.inputs[self.focus]
+                before = editor.value
+                editor.key(key)
+                if editor.value == before:
+                    return
+                if self.focus == 1:
+                    self.auto_mask = False
+                else:
+                    if self.auto_mask:
+                        self.inputs[1] = Editor(limit=15)
+                        self.auto_mask = False
+                    if local.private_network_input(editor.value):
+                        self.autofill_mask(typing=True)
 
     def handle(self, key):
         self.notice("")

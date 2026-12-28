@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from avci import local, reports
+from avci import integration, local, reports
 from avci.model import Device, address_range, compare, parse_ports, scope, select
 from avci.tui import App
 
@@ -71,6 +71,45 @@ class ScopeTests(unittest.TestCase):
             self.assertTrue(app.autofill_mask())
         self.assertEqual(app.inputs[1].value, "24")
         self.assertIn("otomatik", app.message)
+
+    @patch("avci.local.interfaces", return_value=[])
+    def test_private_dot_zero_updates_preview_before_enter(self, interfaces):
+        app = App()
+        for key in "10.252.10.0":
+            app.handle(key)
+        self.assertEqual(app.inputs[1].value, "24")
+        self.assertEqual(str(app.draft()), "10.252.10.0/24")
+        interfaces.assert_called_once()
+        app.handle("\r")
+        self.assertEqual(app.focus, 2)
+
+    @patch("avci.local.interfaces", return_value=[])
+    def test_explicit_prefix_and_manual_edit_override_suggestion(self, _):
+        app = App()
+        for key in "10.252.10.0/23":
+            app.handle(key)
+        self.assertEqual(app.inputs[1].value, "")
+        self.assertEqual(str(app.draft()), "10.252.10.0/23")
+        for key in "\x0c10.252.10.0\t255.255.255.128":
+            app.handle(key)
+        self.assertEqual(str(app.draft()), "10.252.10.0/25")
+        self.assertFalse(app.auto_mask)
+
+    @patch("avci.local.interfaces", return_value=[("vpn", "10.0.0.1", "8"),
+                                                  ("en0", "10.252.10.42", "24")])
+    def test_most_specific_local_mask_and_edit_back_to_single_ip(self, _):
+        app = App()
+        for key in "10.252.10.0":
+            app.handle(key)
+        self.assertEqual(str(app.draft()), "10.252.10.0/24")
+        for key in "\x7f15":
+            app.handle(key)
+        self.assertEqual(str(app.draft()), "10.252.10.15/32")
+        self.assertFalse(app.auto_mask)
+
+    def test_no_automatic_expansion_for_other_inputs(self):
+        for address in ("10.0", "10.1.2.15", "10.300.1.0", "172.32.1.0", "8.8.8.0"):
+            self.assertFalse(local.private_network_input(address))
 
 
 class ReportTests(unittest.TestCase):
@@ -136,6 +175,30 @@ class ReportTests(unittest.TestCase):
         html = reports.save(self.folder, "HTML", [self.a]).read_text()
         self.assertIn("&lt;Home&gt;", html)
         self.assertNotIn("<Home>", html)
+
+    def test_detail_round_trip_including_large_quoted_text(self):
+        host = {"ip": str(self.b.ip), "ports": [{"port": 80, "version": "v1",
+                "scripts": {"banner": 'örnek;"başlık"\n' + "x" * 140000}}],
+                "scripts": {"sample": "test"}}
+        row = Device(self.b.ip, ports=(80,), deep_host=host)
+        old_limit = csv.field_size_limit()
+        for path in (integration.export_csv(self.folder, [self.a, row]),
+                     reports.save(self.folder, "JSON", [self.a, row])):
+            first, second = reports.load(path)
+            self.assertIsNone(first.deep_host)
+            self.assertEqual(second.deep_host, host)
+            self.assertEqual(csv.field_size_limit(), old_limit)
+
+    def test_mismatched_detail_does_not_replace_inventory(self):
+        app = App(reports.save(self.folder, "CSV", [self.a]))
+        file = self.folder / "invalid.json"
+        for host in ({"ip": str(self.a.ip), "ports": []},
+                     {"ip": str(self.b.ip), "ports": [{"port": 10}]},
+                     {"ip": str(self.b.ip), "ports": [], "scripts": []}):
+            file.write_text(json.dumps([dict(ip=str(self.b.ip), deep_host=host)]))
+            with self.assertRaises(ValueError):
+                app.open_file(file)
+            self.assertEqual(app.rows, [self.a])
 
     def test_summary(self):
         for rows, total in (([], 0), ([Device(self.a.ip, ports=(80,))], 1), ([self.a, self.b], 5)):

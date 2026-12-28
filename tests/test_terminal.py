@@ -28,7 +28,7 @@ class TerminalTests(unittest.TestCase):
         self.addCleanup(os.close, self.slave)
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
         command = [sys.executable, str(COMMAND)]
-        if self._testMethodName == "test_ping_from_terminal":
+        if self._testMethodName in ("test_ping_from_terminal", "test_private_mask_preview"):
             # Only stub the local interface and ping executable, outside the application.
             command = [sys.executable, "-c", """
 import sys
@@ -162,6 +162,10 @@ with patch.object(scanner, "run", fake_run), \\
         self.expect("Betik işlemleri", "\r")
         self.expect("masaüstü bildirimi açık", "n")
         self.expect("gizlenecek", "i")
+        self.quit()
+
+    def test_private_mask_preview(self):
+        self.expect_all(["254 adres", "255.255.255.0", "Alt ağ /24 otomatik"], "10.252.10.0")
         self.quit()
 
     def test_ping_from_terminal(self):

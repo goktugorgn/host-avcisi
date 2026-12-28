@@ -19,14 +19,23 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 - Bulgular ve bölümlü cihaz detayı: **Enter** ile CİHAZ (IP/ad/MAC/üretici/güven), ETİKETLER, AÇIK PORTLAR / SERVİSLER (port, yaygın servis adı, web adresi) ve WEB & TLS (web adresleri, başlık, TLS sertifikası, teknolojiler) bölümleri açılır; `avci/details.py` bilinen alanları, hostname bağlamını ve emoji etiketlerini bu yapıya dönüştürür. Normal tarama etiketleri betikten emojiyle gelir; `label_from_intel` artık hostname’i de alır, `bridge.decode_rows` emojiyi silmez; derin tarama etiketleri `details.port_labels(ports, hostname)` ile aynı emoji kategorilerini kullanır.
 - Bulgular tablosu genişliğe göre sütun genişliklerini içeriğe uyarlar; uzun port/etiketler taşmaz, dar ekranda Etiketler ve MAC sütunları sırayla gizlenir. Renkler sabit xterm-256 değerleridir: üst menü/başlıklar camgöbeği, etiketler kırmızı, portlar yeşil, IP adresleri camgöbeği, seçim camgöbeği zemin üzerinde siyahtır; mavi/mor metin vurgusu yoktur.
 - İki raporu karşılaştırma
-- CSV, JSON ve HTML dışa aktarma
+- CSV, JSON ve HTML dışa aktarma. HTML raporu cihaz satırlarını açıp kapatmak için yerleşik `details` ve `summary` öğelerini kullanır.
 - MAC/OUI üretici sorgusu
 - ARP'si çözülemeyen `(incomplete)` / `<incomplete>` kayıtları MAC/üretici placeholder'ı olarak gösterilmez; yalnızca bu placeholder'lardan oluşan boş satırlar rapor yüklenirken filtrelenir. Port, başlık veya başka cihaz bilgisi olan satırlar korunur.
 - OUI veritabanını güncelleme
 - Rapor bildirimi ve işlem durumu ayarı
 - Ana menü klavye işlemleri: `P` ping, `T` ağ tara, `Z` gizli mod, `X` derin tara, `L` ağ arayüzü, `Ctrl+F` filtreyi uygula, `Ctrl+L` filtreyi temizle; sağ karttaki `S/G/D/M/U/N/I` işlemleri ve `F1-F4` sekmeleri de kısayollarla çalışır.
 
+## Dosya yönetimi
+
+- Bash, her çalıştırmada `TMPDIR` altında benzersiz bir dizin oluşturur. `TMPDIR` boşsa `/tmp` kullanılır. Çıkışta yalnızca o çalışmanın dizini silinir.
+- `avci/preferences.py`, `A` panelindeki ayarları doğrular ve kullanıcıya özel `host-avcisi/settings.json` dosyasını atomik olarak değiştirir. Varsayılan kök `~/.config` dizinidir. Mutlak `XDG_CONFIG_HOME` değeri önceliklidir.
+- Derin cihaz kayıtları `Device.deep_host` alanında taşınır. CSV dışa aktarımı ayrıntı varsa `DEEP_JSON` sütununu ekler. JSON karşılığı `deep_host` alanıdır. Dokuz alanlı Bash aktarımı değişmedi. Karşılaştırma cihaz özetini kullanmaya devam eder.
+- Otomatik kayıtta hata oluşursa cihazlar ekranda kalır. Kullanıcı `F4` ile tekrar kaydedebilir.
+
 ## Python tarafındaki uygulama
+
+- `avci/html_report.py` cihaz ayrıntılarını terminalle aynı bölüm işlevlerinden alır. Derin raporun betik çıktıları HTML’de 180 karakterle sınırlanmaz. `avci/report.css` dosyası dışa aktarım sırasında HTML içine gömülür.
 
 - `avci/scanner.py`: hedef, komut argümanları ve `--deep` sudo parolasını tutan `Plan`; çocuk süreç sonucu için `Result`. Betik `/bin/bash` ile argüman dizisi üzerinden, kabuk yorumu olmadan başlatılır.
 - `avci/options.py`: `ScanOptions` varsayılanları, alan doğrulaması, port modları (`default`/`top100`/`well_known`/`custom`) ve motora özel betik argümanlarını üretir. `A` paneli motor/port modu seçimine göre Naabu/RustScan/Nmap/HTTPX bölümlerini dinamik gösterir.
@@ -48,7 +57,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 | Betik masaüstü bildirimi | `T` taraması tamamlanınca betik kendi bildirimini gönderir. Arayüzdeki `N` ayarı rapor kaydını etkiler. |
 | Canlı satır satır `record` akışı | `T` sonuçları tarama bitişinde CSV'den yükler; her cihaz bulunduğu anda tabloya eklenmez. |
 
-Handover notundaki JSON Lines `ScanRequest`/`ScanEvent` sözleşmesi henüz uygulanmadı. Mevcut `ScanOptions`/`Plan`/`Result` yapısı motor ve parametreleri taşıyor; arayüz tarama tamamlandığında CSV'yi yükler.
+Mevcut `ScanOptions`/`Plan`/`Result` yapısı motor ve parametreleri taşır. Arayüz normal sonuçları CSV’den, derin sonuçları yapılandırılmış JSON çıktısından yükler.
 
 ## Doğrulama listesi
 

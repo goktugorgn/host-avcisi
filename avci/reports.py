@@ -1,16 +1,17 @@
 """File adapters for the original CSV schema and the new structured reports."""
 import csv
 from datetime import datetime
-from html import escape
 from ipaddress import IPv4Address
 import json
 from pathlib import Path
 import pwd
 import re
+import sys
 import tempfile
 import os
 
-from . import reachability
+from . import deep, reachability
+from .html_report import write_html
 from .model import Device, clean, parse_ports
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
@@ -110,10 +111,16 @@ def from_row(row, is_csv):
         mac = ""
     if _incomplete(vendor):
         vendor = ""
-    return Device(IPv4Address(match[1]), match[2] or field("NAME"), mac,
-                  vendor, parse_ports(data.get("OPEN_PORTS", data.get("PORTS"))),
+    ip = IPv4Address(match[1])
+    ports = parse_ports(data.get("OPEN_PORTS", data.get("PORTS")))
+    host = data.get("DEEP_JSON" if is_csv else "DEEP_HOST")
+    if is_csv and host is not None:
+        host = json.loads(host) if host else None
+    if host is not None:
+        deep.validate_saved_host(host, ip, ports)
+    return Device(ip, match[2] or field("NAME"), mac, vendor, ports,
                   field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"),
-                  field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"))
+                  field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"), deep_host=host)
 
 
 def csv_rows(stream):
@@ -149,6 +156,8 @@ def load(path):
     with stream:
         if is_csv:
             rows = csv_rows(stream)
+            # Per-device detail may exceed the csv module's 128 KiB default.
+            old_limit = csv.field_size_limit(sys.maxsize)
         else:
             rows = json.load(stream)
             if isinstance(rows, dict):
@@ -168,37 +177,19 @@ def load(path):
                     raise ValueError(f"Kayıt {index} · {exc}") from exc
         except csv.Error as exc:
             raise ValueError(f"CSV okunamadı · {exc}") from exc
+        finally:
+            if is_csv:
+                csv.field_size_limit(old_limit)
     return [devices[ip] for ip in sorted(devices)]
 
 
 def record(device):
-    return dict(ip=str(device.ip), name=device.name, mac=device.mac, vendor=device.vendor,
+    data = dict(ip=str(device.ip), name=device.name, mac=device.mac, vendor=device.vendor,
                 ports=list(device.ports), cf=device.confidence, title=device.title,
                 tls=device.tls, labels=device.labels, tech=device.tech)
-
-
-def write_html(out, devices, network, services):
-    out.write("""<!doctype html><html lang="tr"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Host Avcısı · Envanter</title><style>
-body{background:#101923;color:#ecf2f6;font:15px system-ui;margin:5%}
-h1,th{color:#64decd}table{border-collapse:collapse;width:100%}
-th,td{text-align:left;border-bottom:1px solid #314351;padding:12px 8px}
-td{overflow-wrap:anywhere}div{overflow:auto}tr:hover{background:#182936}
-</style><h1>Host Avcısı</h1>""")
-    if reachability.is_report(devices):
-        out.write(f"<p>{escape(network)} · {reachability.summary(devices)}</p>")
-        out.write("<div><table><thead><tr><th>IP</th><th>Ping sonucu</th></tr></thead><tbody>")
-        for device in devices:
-            out.write(f"<tr><td>{device.ip}</td><td>{escape(device.labels.removeprefix('Ping · '))}</td></tr>")
-        out.write("</tbody></table></div></html>")
-        return
-    out.write(f"<p>{escape(network)} · {len(devices)} cihaz · {services} açık port</p>")
-    out.write("<div><table><thead><tr>" + "".join(f"<th>{h}</th>" for h in FIELDS))
-    out.write("</tr></thead><tbody>")
-    for device in devices:
-        out.write("<tr>" + "".join(f"<td>{escape(c)}</td>" for c in cells(device)) + "</tr>")
-    out.write("</tbody></table></div></html>")
+    if device.deep_host is not None:
+        data["deep_host"] = device.deep_host
+    return data
 
 
 def save(folder, fmt, devices, network=None, *, script=False):
@@ -215,8 +206,14 @@ def save(folder, fmt, devices, network=None, *, script=False):
             if fmt == "CSV":
                 out.write("sep=;\r\n")
                 writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL)
-                writer.writerow(FIELDS)
-                writer.writerows([safe_cell(c) for c in cells(d)] for d in devices)
+                has_details = any(d.deep_host is not None for d in devices)
+                writer.writerow(FIELDS + (("DEEP_JSON",) if has_details else ()))
+                for device in devices:
+                    row = [safe_cell(c) for c in cells(device)]
+                    if has_details:
+                        row.append(json.dumps(device.deep_host, ensure_ascii=False,
+                                              separators=(",", ":")) if device.deep_host else "")
+                    writer.writerow(row)
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
                 if reachability.is_report(devices):

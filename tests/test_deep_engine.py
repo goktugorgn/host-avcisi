@@ -51,7 +51,9 @@ class DeepEngineScriptTests(unittest.TestCase):
                       '  printf \'%s\\n\' \'</ports></host></nmaprun>\' >> "$xml"\n'
                       'fi\n')
         tool("osascript", "exit 0\n")
-        env = dict(os.environ, HOME=str(folder), PYTHONUTF8="1",
+        scratch = folder / "temporary files"
+        scratch.mkdir()
+        env = dict(os.environ, HOME=str(folder), TMPDIR=str(scratch), PYTHONUTF8="1",
                    PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
                    HOST_AVCISI_SUDO_STDIN="1")
         result = subprocess.run(
@@ -59,6 +61,7 @@ class DeepEngineScriptTests(unittest.TestCase):
             cwd=str(integration.ROOT), env=env, input="pw\n", capture_output=True,
             text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(scratch.iterdir()), [])
         return logs, result
 
     def assert_nmap_only_open_ports(self, logs):

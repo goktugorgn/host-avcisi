@@ -17,10 +17,12 @@ def main():
     try:
         import curses
         from .tui import App
+        from .preferences import settings_path
     except ImportError as exc:
         parser.error(f"Python curses desteğini kontrol edin. {exc}")
     try:
-        app = App(args.rapor.expanduser().absolute() if args.rapor else None)
+        app = App(args.rapor.expanduser().absolute() if args.rapor else None,
+                  settings_path=settings_path())
         curses.wrapper(app.run)
     except KeyboardInterrupt:
         return 130

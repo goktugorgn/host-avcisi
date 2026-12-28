@@ -68,26 +68,6 @@ if [[ "${1:-}" == "--ui" ]]; then
 fi
 SC_START=$(date +%s)
 
-# ---------------- Global Cleanup Trap ----------------
-TMP_FILES=()
-cleanup() {
-  local exit_code=$?
-  trap - EXIT
-  # Use ${VAR+SET} trick to avoid unbound variable error if array is empty with set -u
-  for f in ${TMP_FILES[@]+"${TMP_FILES[@]}"}; do
-    if [[ -d "$f" ]]; then
-      rm -rf "$f" || true
-    elif [[ -f "$f" ]]; then
-      rm -f "$f" || true
-    fi
-  done
-  exit "$exit_code"
-}
-trap cleanup EXIT INT TERM
-
-# Helper to register temp files for cleanup
-track_tmp() { TMP_FILES+=("$1"); echo "$1"; }
-
 # ---------------- Progress Bar (Pure Bash) ----------------
 TOTAL_STEPS=6
 CURRENT_STEP=0
@@ -403,6 +383,14 @@ if [[ -z "$SUBNET" && -z "$DEEP_IP" ]]; then
 fi
 
 
+# A private workspace also covers files created in subshells and pipelines.
+RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/host-avcisi.XXXXXXXX")"
+readonly RUN_DIR
+trap 'rm -rf -- "$RUN_DIR"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
 # ---------------- Timeout helper (pipe-friendly) ----------------
 # Streams stdout in real-time so pipe chains work correctly.
 # Uses start_new_session=True so the child gets its own process group,
@@ -513,9 +501,9 @@ deep_fingerprint() {
   # HTTP-header, TLS-certificate, banner and SSH-hostkey discovery.
   if [[ "$DEEP_JSON" -eq 1 ]]; then
     local xml_file
-    xml_file="$(track_tmp "$(mktemp -t sh_deep.XXXXXX)")"
+    xml_file="$(mktemp "$RUN_DIR/sh_deep.XXXXXX")"
     local err_file
-    err_file="$(track_tmp "$(mktemp -t sh_deep_err.XXXXXX)")"
+    err_file="$(mktemp "$RUN_DIR/sh_deep_err.XXXXXX")"
     if ! deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
       if [[ -s "$err_file" ]]; then
         grep -v 'NSOCK ERROR' "$err_file" >&2 || true
@@ -541,7 +529,7 @@ deep_with_engine() {
     exit 1
   fi
   local work_dir raw map xml_list host ports xml rc
-  work_dir="$(track_tmp "$(mktemp -d "${TMPDIR:-/tmp}/hostavcisi-deep.XXXXXX")")"
+  work_dir="$(mktemp -d "$RUN_DIR/deep.XXXXXX")"
   raw="$work_dir/ports.txt"
   map="$work_dir/hosts.tsv"
   xml_list="$work_dir/xml.list"
@@ -849,7 +837,7 @@ elif have nmap; then
       if [[ -n "$ip" ]]; then
         HOSTS+=("$ip")
         if [[ -n "$hostname" && "$hostname" != "$ip" ]]; then
-           echo "${ip}|${hostname}" >> "/tmp/sh_names.tsv"
+           echo "${ip}|${hostname}" >> "$RUN_DIR/names.tsv"
         fi
       fi
     fi
@@ -886,14 +874,14 @@ echo
 echo "${BLU}[*] Probing ports (open only)...${RST}"
 
 RESULTS=() # "IP|p1,p2,p3"
-PORTMAP_JSON="$(track_tmp "$(mktemp -t sh_ports.XXXXXX)")"
+PORTMAP_JSON="$(mktemp "$RUN_DIR/sh_ports.XXXXXX")"
 : > "$PORTMAP_JSON"
 
 # --- Rustscan helper function (used in fallback and direct mode) ---
 run_rustscan_scan() {
   local outfile="$1"
   local rs_err
-  rs_err="$(track_tmp "$(mktemp -t sh_rustscan.err.XXXXXX)")"
+  rs_err="$(mktemp "$RUN_DIR/sh_rustscan.err.XXXXXX")"
 
   if ! have rustscan; then
     echo "${YLW}[!] rustscan not found.${RST}"
@@ -904,7 +892,7 @@ run_rustscan_scan() {
   : > "$outfile"
 
   local rs_raw
-  rs_raw="$(track_tmp "$(mktemp -t sh_rustscan_raw.XXXXXX)")"
+  rs_raw="$(mktemp "$RUN_DIR/sh_rustscan_raw.XXXXXX")"
   local -a rs_args=(-a "$SUBNET" -p "$PORTS" --ulimit "$RUSTSCAN_ULIMIT")
   if [[ "$STEALTH" -eq 1 ]]; then
     # Quiet RustScan: no Nmap/scripts after discovery, random port order,
@@ -993,7 +981,7 @@ if [[ "$ENGINE" == "naabu" ]]; then
   _target_input="$SUBNET"
   if [[ "${#HOSTS[@]}" -gt 0 ]]; then
     # Create temp file for naabu -list input
-    _tmp_list="$(track_tmp "$(mktemp -t sh_naabu_list.XXXXXX)")"
+    _tmp_list="$(mktemp "$RUN_DIR/sh_naabu_list.XXXXXX")"
     
     # Stealth: Shuffle the hosts before scanning
     if [[ "$STEALTH" -eq 1 ]]; then
@@ -1011,7 +999,7 @@ if [[ "$ENGINE" == "naabu" ]]; then
     NAABU_ARGS=( -host "$SUBNET" -p "$_ports_input" -rate "$RATE" -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent "${_naabu_extra[@]}" )
   fi
 
-  _naabu_err="$(track_tmp "$(mktemp -t sh_naabu.err.XXXXXX)")"
+  _naabu_err="$(mktemp "$RUN_DIR/sh_naabu.err.XXXXXX")"
   NAABU_RC=0
   set +e
   run_with_timeout_capture "$NAABU_HARD_TIMEOUT" "$PORTMAP_JSON" naabu "${NAABU_ARGS[@]}" 2>"$_naabu_err"
@@ -1082,7 +1070,7 @@ if [[ "$ENGINE" == "nmap" ]]; then
     _nmap_args+=(-T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE" -sT)
   fi
   RAW="$(nmap "${_nmap_args[@]}" $HOST_LIST 2>/dev/null || true)"
-  RAW_FILE="$(track_tmp "$(mktemp -t sh_nmap_raw.XXXXXX)")"
+  RAW_FILE="$(mktemp "$RUN_DIR/sh_nmap_raw.XXXXXX")"
   printf "%s\n" "$RAW" > "$RAW_FILE"
   python3 - "$RAW_FILE" <<'PY' > "$PORTMAP_JSON"
 import json, re, sys
@@ -1099,7 +1087,7 @@ PY
   rm -f "$RAW_FILE" || true
 fi
 # Group results by IP
-python3 - <<'PY' "$PORTMAP_JSON" "${HOSTS[@]}" > /tmp/sh_grouped.tsv
+python3 - <<'PY' "$PORTMAP_JSON" "${HOSTS[@]}" > "$RUN_DIR/grouped.tsv"
 import json, sys
 from collections import defaultdict
 path=sys.argv[1]
@@ -1127,8 +1115,8 @@ PY
 
 while IFS=$'\t' read -r ip ports; do
   RESULTS+=("${ip}|${ports}")
-done < /tmp/sh_grouped.tsv
-rm -f /tmp/sh_grouped.tsv "$PORTMAP_JSON" || true
+done < "$RUN_DIR/grouped.tsv"
+rm -f "$RUN_DIR/grouped.tsv" "$PORTMAP_JSON" || true
 
 FINAL_HOSTS=()
 for row in "${RESULTS[@]}"; do FINAL_HOSTS+=("${row%%|*}"); done
@@ -1155,8 +1143,8 @@ TMP_VENDOR_CACHE=""
 build_vendor_cache_for_ouis() {
   [[ -f "$VENDOR_FILE" ]] || return 0
   local tmp ouilist
-  tmp="$(track_tmp "$(mktemp -t vendor_cache.XXXXXX)")"; TMP_VENDOR_CACHE="$tmp"
-  ouilist="$(track_tmp "$(mktemp -t oui_list.XXXXXX)")"
+  tmp="$(mktemp "$RUN_DIR/vendor_cache.XXXXXX")"; TMP_VENDOR_CACHE="$tmp"
+  ouilist="$(mktemp "$RUN_DIR/oui_list.XXXXXX")"
   local seen=""
   for ip in "${FINAL_HOSTS[@]}"; do
     local mac oui
@@ -1252,9 +1240,9 @@ step_progress 4 "Gathering intel"
 echo
 INTEL_TSV=""
 if [[ "$NO_INTEL" -eq 0 ]]; then
-  INTEL_TSV="$(track_tmp "$(mktemp -t sh_httpx.XXXXXX)")"
+  INTEL_TSV="$(mktemp "$RUN_DIR/sh_httpx.XXXXXX")"
 
-  URLS_FILE="$(track_tmp "$(mktemp -t sh_urls.XXXXXX)")"
+  URLS_FILE="$(mktemp "$RUN_DIR/sh_urls.XXXXXX")"
   : > "$URLS_FILE"
 
   port_in_httpx_set() {
@@ -1278,7 +1266,7 @@ if [[ "$NO_INTEL" -eq 0 ]]; then
   if [[ -s "$URLS_FILE" ]]; then
     echo "${BLU}[*] Intel scan (httpx) on $(wc -l < "$URLS_FILE" | tr -d ' ') url(s)...${RST}"
 
-    HTTPX_JSON="$(track_tmp "$(mktemp -t sh_httpxjson.XXXXXX)")"
+    HTTPX_JSON="$(mktemp "$RUN_DIR/sh_httpxjson.XXXXXX")"
     
     # Build httpx arguments
     HTTPX_ARGS=( -silent -json -title -status-code -tech-detect -tls-grab 
@@ -1521,8 +1509,8 @@ for row in "${RESULTS[@]}"; do
   
   # Try to find hostname from our temporary file
   hname=""
-  if [[ -f "/tmp/sh_names.tsv" ]]; then
-    hname=$(grep "^${ip}|" "/tmp/sh_names.tsv" | cut -d'|' -f2 || true)
+  if [[ -f "$RUN_DIR/names.tsv" ]]; then
+    hname=$(grep "^${ip}|" "$RUN_DIR/names.tsv" | cut -d'|' -f2 || true)
   fi
   if [[ -n "$hname" ]]; then
     _ip_disp="${ip} (${hname})"
@@ -1630,7 +1618,7 @@ echo "${MAG}============================================================${RST}"
 # Cleanup
 [[ -n "${TMP_VENDOR_CACHE:-}" && -f "$TMP_VENDOR_CACHE" ]] && rm -f "$TMP_VENDOR_CACHE" || true
 [[ -n "${INTEL_TSV:-}" && -f "$INTEL_TSV" ]] && rm -f "$INTEL_TSV" || true
-[[ -f "/tmp/sh_names.tsv" ]] && rm -f "/tmp/sh_names.tsv" || true
+[[ -f "$RUN_DIR/names.tsv" ]] && rm -f "$RUN_DIR/names.tsv" || true
 
 echo
 echo "${ORG}Quick Tips & Tricks${RST}"

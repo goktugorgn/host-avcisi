@@ -12,6 +12,11 @@ LAN = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 REPLIED = "Ping · Yanıt var"
 SILENT = "Ping · Yanıt yok"
 FAILED = "Ping · Hata"
+NOTES = {
+    REPLIED: "ICMP yanıtı alındı.",
+    SILENT: "Yanıt alınmadı. Cihaz kapalı veya ICMP engellenmiş olabilir.",
+    FAILED: "Ping tamamlanamadı. Sistem izinlerini ve bağlantıyı kontrol edin.",
+}
 
 
 def plan(network):

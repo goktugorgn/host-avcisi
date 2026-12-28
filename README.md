@@ -178,6 +178,20 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 
 CSV ve JSON çıktılarını yeniden açabilirsiniz. HTML çıktısını tarayıcıda görüntüleyebilirsiniz. Varsayılan kayıt konumu `~/Desktop` dizinidir. Bu dizin yoksa uygulama ev dizinini kullanır.
 
+### Derin raporları yeniden açma
+
+Yeni derin raporlarda servis sürümleri ve betik çıktıları cihazla birlikte saklanır. CSV’de dokuz temel sütunun ardından `DEEP_JSON` gelir. JSON’da her cihazın ayrıntıları `deep_host` alanındadır. Bu dosyaları yeniden açıp **Enter** ile ayrıntılara bakabilirsiniz. Normal CSV biçimi değişmedi. Eski raporlar açılır, ancak daha önce kaydedilmemiş ayrıntılar geri getirilemez.
+
+Otomatik kayıt başarısız olursa arayüz sonuçları açık tutar. Uygulamayı kapatmadan önce **F4** ile yazılabilir bir klasöre CSV veya JSON kaydedin.
+
+### HTML raporunda cihaz ayrıntıları
+
+**F4 → HTML** ile kaydettiğiniz dosyayı tarayıcıda açın. Bir satıra tıklayın veya `Tab` ile seçip `Enter` tuşuna basın. Aynı satırı tekrar seçerek kapatabilirsiniz. Birkaç cihazı aynı anda açık tutabilirsiniz.
+
+- Özet satırında ilk altı açık port gösterilir. Kalan portların sayısı `+N` ile belirtilir. Açılan bölümde tüm portlar, servisler, cihaz bilgileri, etiketler ve web/TLS bilgileri bulunur.
+- Derin rapora kaydedilmiş sürümler ve betik çıktıları da görüntülenir. Ping raporunda her adres için sonuç açıklaması açılır.
+- Dar ekranlarda alanlar alt alta yerleşir. Rapor tek dosyada, çevrimdışı çalışır. Paylaşmadan önce betik çıktılarındaki kurum içi bilgileri kontrol edin.
+
 ## Kullanım örnekleri
 
 ### Terminalden başlatma
@@ -197,10 +211,13 @@ Proje dizininde aşağıdaki komutlardan birini kullanın. İlk ikisi aynı ekra
 
 | IPv4 adresi veya CIDR | Alt ağ / maske | Görünen kayıtlar |
 | --- | --- | --- |
+| `10.252.10.0` | Otomatik `24` (eşleşen arayüz yoksa) | `10.252.10.0/24` içindeki kayıtlar |
 | `192.0.2.15/32` | Boş | Yalnızca 192.0.2.15 |
 | `192.0.2.15/24` | Boş | 192.0.2.0/24 içindeki kayıtlar |
 | `192.0.2.15` | `255.255.255.0` | Aynı /24 içindeki kayıtlar |
 | Boş | Boş | Tüm kayıtlar |
+
+Özel bir IPv4 adresi `.0` ile bittiğinde boş maske alanı yazarken doldurulur. Birden fazla arayüz eşleşirse en uzun ön ek seçilir. Eşleşme yoksa uygulama `/24` önerir. `/24`’ten geniş bir yerel ağ varsa öneri için `Enter` gerekir. `Tab` ile maske alanına geçip önerinin üzerine yazabilir veya IP’ye doğrudan `/23` ya da `/32` ekleyebilirsiniz.
 
 ### Bir ProLiant sunucusunun kaydını inceleme
 
@@ -264,7 +281,9 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 | `--save` | Bash sonuçlarını CSV olarak kaydeder. **T** ile başlatılan ağ taraması bu seçeneği otomatik kullanır; ayrıca **F4** ile CSV, JSON veya HTML seçebilirsiniz. |
 | `--no-progress` | Betiğin ilerleme göstergesini kapatır. Arayüzün kendi işlem durumu ayarı **I** tuşundadır. |
 
-Motor ve ilgili parametreler **A** panelinde düzenlenir; seçim tarama başlatılmadan önce doğrulanır. `auto` motoru Naabu → RustScan → Nmap sırasıyla dener. Arayüzde `T` ile başlatılan tarama seçilen ayarları kullanır; ayarlar oturum boyunca korunur.
+Motor ve ilgili parametreler **A** panelinde düzenlenir; seçim tarama başlatılmadan önce doğrulanır. `auto` motoru Naabu → RustScan → Nmap sırasıyla dener. Arayüzde `T` ile başlatılan tarama seçilen ayarları kullanır; `Esc` ile kaydedilen ayarlar sonraki açılışta da yüklenir.
+
+Ayar dosyası `~/.config/host-avcisi/settings.json` konumundadır. Mutlak bir `XDG_CONFIG_HOME` tanımlıysa uygulama bu dizinin altındaki `host-avcisi/settings.json` dosyasını kullanır. `Ctrl+R` ve ardından `Esc` varsayılanları kaydeder. Dosya okunamazsa arayüz uyarı gösterir ve varsayılanlarla açılır. Yazma başarısız olursa değişiklikler yalnızca açık oturumda geçerli olur. Hedef, sudo parolası ve gizli mod bu dosyaya yazılmaz.
 
 **Rapor geçmişi** varsayılan kayıt dizininde `host-avcisi-*.csv` adına uyan dosyaları arar. Farklı adla veya başka dizine kaydettiğiniz bir dosya geçmişte görünmüyorsa **O** ile açın.
 
@@ -282,7 +301,7 @@ Klasik Bash betiğinin tablo görünümü aşağıdadır. Yeni terminal arayüz�
 
 ## Geliştirme ve test
 
-Yerel adresleri listelemek için Linux’ta `ip` (`iproute2`), macOS’ta `ifconfig` kullanılır. Erişilebilirlik kontrolü için `ping`, ağ ve derin tarama için `nmap` (tercihen `naabu`, `rustscan` ve `httpx` ile), üretici listesini güncellemek için `curl` gerekir. Test paketi gerçek ağ taraması veya sudo çağrısı yapmaz: `tests/test_scans.py` süreç/iptal/sudo aktarımını, `tests/test_stealth_script.py` gizli mod bayraklarını, `tests/test_deep.py` XML ayrıştırmayı, `tests/test_deep_engine.py` motor destekli derin taramayı, `tests/test_options.py` motor ayarları ve port modlarını, `tests/test_integration.py` emoji etiketleri ve `TECH` aktarımını, `tests/test_scan_ui.py` ve `tests/test_terminal.py` arayüz/rapor akışlarını sahte araçlar/PTY ile doğrular. Toplam **98 Python** ve **61 Bash** testi bulunur.
+Yerel adresleri listelemek için Linux’ta `ip` (`iproute2`), macOS’ta `ifconfig` kullanılır. Erişilebilirlik kontrolü için `ping`, ağ ve derin tarama için `nmap` (tercihen `naabu`, `rustscan` ve `httpx` ile), üretici listesini güncellemek için `curl` gerekir. Test paketi gerçek ağ taraması veya sudo çağrısı yapmaz: `tests/test_scans.py` süreç/iptal/sudo aktarımını, `tests/test_stealth_script.py` gizli mod bayraklarını, `tests/test_deep.py` XML ayrıştırmayı, `tests/test_deep_engine.py` motor destekli derin taramayı, `tests/test_options.py` motor ayarları ve port modlarını, `tests/test_integration.py` emoji etiketleri ve `TECH` aktarımını, `tests/test_scan_ui.py` ve `tests/test_terminal.py` arayüz/rapor akışlarını sahte araçlar/PTY ile doğrular. `tests/test_preferences.py` ayarların yeniden yüklenmesini ve başarısız kayıtları denetler. Aşağıdaki komutlar güncel test sayısını ve sonuçları gösterir.
 
 ```bash
 ./hostavcisi --version

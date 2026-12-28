@@ -175,12 +175,35 @@ def devices_from_report(report):
             certificate_cn(host),
             labels,
             technology(host),
+            deep_host=host,
         ))
     return sorted(devices, key=lambda device: device.ip)
 
 
 def hosts_by_ip(report):
     return {str(host.get("ip")): host for host in report.get("hosts", [])}
+
+
+def validate_saved_host(host, ip, ports):
+    """Validate imported detail before the UI replaces the current inventory."""
+    def valid_scripts(scripts):
+        return isinstance(scripts, dict) and all(isinstance(v, str) for v in scripts.values())
+
+    if (not isinstance(host, dict) or host.get("ip") != str(ip)
+            or not isinstance(host.get("ports"), list)
+            or not valid_scripts(host.get("scripts", {}))):
+        raise ValueError("Derin raporun cihaz bilgisi geçersiz.")
+    numbers = set()
+    for item in host["ports"]:
+        if (not isinstance(item, dict) or type(item.get("port")) is not int
+                or not valid_scripts(item.get("scripts", {}))
+                or any(not isinstance(item.get(k, ""), str)
+                       for k in ("protocol", "service", "product", "version", "extrainfo", "tunnel"))):
+            raise ValueError("Derin raporun servis bilgisi geçersiz.")
+        numbers.add(item["port"])
+    if numbers != set(ports):
+        raise ValueError("Derin rapor ile cihazın port listesi uyuşmuyor.")
+    return host
 
 
 def _service_value(port, url):
@@ -199,7 +222,7 @@ def _service_value(port, url):
     return "  ·  ".join(bits) or "Bilinmeyen servis"
 
 
-def deep_device_sections(host, device):
+def deep_device_sections(host, device, *, full_scripts=False):
     """Return structured detail sections including deep service fingerprints."""
     tags = [tag.strip() for tag in (device.labels or "").split(",") if tag.strip()]
     identity = [
@@ -213,7 +236,7 @@ def deep_device_sections(host, device):
     for port in host.get("ports", []):
         url = details.web_url(device.ip, port["port"])
         value = _service_value(port, url)
-        ports.append((f"{port['port']}/{port.get('protocol', 'tcp')}", value))
+        ports.append((f"{port['port']}/{clean(port.get('protocol', 'tcp'))}", value))
     if not ports:
         ports = [("", "Açık port bilgisi yok.")]
     urls = details.web_urls(device)
@@ -223,18 +246,23 @@ def deep_device_sections(host, device):
         ("TLS sertifikası", device.tls or "—"),
         ("Teknolojiler", device.tech or "—"),
     ]
+    def script_text(output):
+        if full_scripts:
+            return "\n".join(clean(line) for line in output.splitlines()).strip()
+        return clean(output)[:180]
+
     scripts = []
     for script_id, output in host.get("scripts", {}).items():
-        value = clean(output)
+        value = script_text(output)
         if value:
-            scripts.append((script_id, value[:180]))
+            scripts.append((clean(script_id), value))
     for port in host.get("ports", []):
         for script_id, output in port.get("scripts", {}).items():
-            if script_id in ("http-title", "ssl-cert"):
+            if not full_scripts and script_id in ("http-title", "ssl-cert"):
                 continue
-            value = clean(output)
+            value = script_text(output)
             if value:
-                scripts.append((f"{port['port']} {script_id}", value[:180]))
+                scripts.append((f"{port['port']} {clean(script_id)}", value))
     sections = [
         ("CİHAZ", identity),
         ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—")]),

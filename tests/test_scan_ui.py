@@ -197,7 +197,7 @@ class RunPlanTests(unittest.TestCase):
                 "vendor": "Ornek", "scripts": {},
                 "ports": [
                     {"port": 22, "protocol": "tcp", "service": "ssh", "product": "OpenSSH",
-                     "version": "9.6", "extrainfo": "", "tunnel": "", "scripts": {}},
+                     "version": "9.6", "extrainfo": "", "tunnel": "", "scripts": {"banner": "demo"}},
                     {"port": 443, "protocol": "tcp", "service": "https", "product": "",
                      "version": "", "extrainfo": "", "tunnel": "ssl", "scripts": {}},
                 ],
@@ -221,6 +221,26 @@ class RunPlanTests(unittest.TestCase):
         loaded = reports.load(saved[0])
         self.assertEqual(loaded[0].labels, "🔐 SSH, 🌐 WEB")
         self.assertEqual(loaded[0].tech, "OpenSSH")
+        reopened = App(saved[0])
+        self.assertEqual(reopened.deep_hosts["192.0.2.15"], report["hosts"][0])
+        reopened.screen = Mock()
+        with patch("avci.tui.dialogs.sections") as show:
+            reopened.detail()
+        self.assertIn("OpenSSH 9.6", str(show.call_args))
+        self.assertIn("demo", str(show.call_args))
+
+    def test_autosave_failure_keeps_results_and_warns(self):
+        plan = scanner.deep_plan("192.0.2.15")
+        host = dict(ip=plan.target, hostname="demo", ports=[], scripts={})
+        output = deep.DEEP_MARKER + "\n" + json.dumps({"hosts": [host]})
+        with patch("avci.tui.scanner.run", return_value=scanner.Result(0, output)), \
+             patch("avci.tui.reports.save", side_effect=OSError("disk dolu")):
+            self.app.run_plan(plan)
+        self.assertTrue(self.app.error)
+        self.assertIn("F4", self.app.message)
+        self.assertIn("disk dolu", self.app.message)
+        self.assertIsNone(self.app.source)
+        self.assertEqual(self.app.rows[0].deep_host, host)
 
 
 if __name__ == "__main__":
