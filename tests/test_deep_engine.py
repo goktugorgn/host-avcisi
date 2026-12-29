@@ -49,7 +49,9 @@ class DeepEngineScriptTests(unittest.TestCase):
                       '  printf \'%s\\n\' \'<port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="9.6"/></port>\' >> "$xml"\n'
                       '  printf \'%s\\n\' \'<port protocol="tcp" portid="443"><state state="open"/><service name="https" product="nginx" version="1.25"/></port>\' >> "$xml"\n'
                       '  printf \'%s\\n\' \'</ports></host></nmaprun>\' >> "$xml"\n'
-                      'fi\n')
+                      'fi\n'
+                      'echo "Nmap done: 1 IP address (1 host up) scanned in 0.30 seconds"\n'
+                      'echo "           Raw packets sent: 35 (1.540KB) | Rcvd: 22 (880B)"\n')
         tool("osascript", "exit 0\n")
         scratch = folder / "temporary files"
         scratch.mkdir()
@@ -62,6 +64,11 @@ class DeepEngineScriptTests(unittest.TestCase):
             text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(list(scratch.iterdir()), [])
+        metrics = deep.devices_from_report(deep.parse_payload(result.stdout)).metrics
+        self.assertGreaterEqual(metrics.duration_ms, 0)
+        self.assertIsNone(metrics.traffic_bytes)
+        self.assertEqual(metrics.nmap_raw_sent_packets, 35)
+        self.assertEqual(metrics.nmap_raw_sent_bytes, 1540)
         return logs, result
 
     def assert_nmap_only_open_ports(self, logs):
@@ -100,6 +107,10 @@ class DeepEngineScriptTests(unittest.TestCase):
             self.assertTrue(logs.joinpath("naabu.log").exists())
             self.assert_nmap_only_open_ports(logs)
             self.assertEqual(deep.parse_payload(result.stdout)["hosts"][0]["ip"], "192.0.2.5")
+
+    def test_direct_nmap_includes_metrics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.run_deep("nmap", Path(temp))
 
 
 if __name__ == "__main__":

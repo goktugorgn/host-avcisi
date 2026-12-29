@@ -13,11 +13,14 @@ import os
 from . import deep, reachability
 from .coverage import Inventory, PortScope
 from .html_report import write_html
+from .metrics import ScanMetrics
 from .model import Device, clean, parse_ports
 from .roles import classify
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
 SCOPE_FIELDS = ("PORT_MODE", "TCP_SCOPE")
+METRIC_FIELDS = ("SCAN_DURATION_MS", "SCAN_TRAFFIC_BYTES", "PING_PAYLOAD_SENT_BYTES",
+                 "NMAP_RAW_SENT_PACKETS", "NMAP_RAW_SENT_BYTES")
 FORMATS = ("CSV", "JSON", "HTML")
 CATEGORIES = {"Enterprise": "Kurumsal", "IoT": "IoT / Akıllı ev", "Virt": "Sanallaştırma",
               "Storage": "Depolama / NAS", "Network": "Ağ ekipmanı", "Apple": "Apple / AirPlay"}
@@ -148,6 +151,7 @@ def load(path):
         raise ValueError("Dosya bulunamadı.")
     devices = {}
     profile = None
+    metrics = None
     try:
         stream = path.open(encoding="utf-8-sig", newline="")
     except PermissionError:
@@ -162,21 +166,32 @@ def load(path):
             rows = json.load(stream)
             if isinstance(rows, dict):
                 profile = PortScope.read(rows.get("tcp_scope"))
+                metrics = ScanMetrics.read(rows.get("scan_metrics"))
                 rows = rows.get("devices")
             if not isinstance(rows, list):
                 raise ValueError("JSON içinde cihaz listesi gerekli.")
         try:
             for index, row in enumerate(rows, 1):
                 try:
+                    if is_csv and any(key in row for key in METRIC_FIELDS):
+                        duration, traffic, ping, packets, sent = (row.get(key) for key in METRIC_FIELDS)
+                        current = ScanMetrics(int(duration or ""),
+                                              None if traffic == "Ölçülemedi" else int(traffic or ""),
+                                              int(ping) if ping else None, int(packets) if packets else None,
+                                              int(sent) if sent else None)
+                        if metrics is not None and current != metrics:
+                            raise ValueError("Raporda farklı tarama ölçümleri var.")
+                        metrics = current
                     if is_csv and any(key in row for key in SCOPE_FIELDS):
                         mode, ports = (row.get(key) for key in SCOPE_FIELDS)
                         if profile is None:
                             profile = PortScope(mode, ports)
                         elif (mode, ports) != (profile.mode, profile.ports):
                             raise ValueError("Raporda farklı TCP kapsamları var.")
-                        # Empty inventories have a single metadata-only row.
-                        if index == 1 and not any(v for k, v in row.items() if k not in SCOPE_FIELDS):
-                            continue
+                    # Empty inventories have a single metadata-only row.
+                    if (is_csv and index == 1 and (profile or metrics)
+                            and not any(v for k, v in row.items() if k not in SCOPE_FIELDS + METRIC_FIELDS)):
+                        continue
                     device = from_row(row, is_csv)
                     if is_noise(row, device):
                         continue
@@ -190,7 +205,7 @@ def load(path):
         finally:
             if is_csv:
                 csv.field_size_limit(old_limit)
-    return Inventory((devices[ip] for ip in sorted(devices)), profile)
+    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics)
 
 
 def record(device):
@@ -210,6 +225,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
         raise ValueError("Geçerli bir klasör ve rapor biçimi seçin.")
     label = str(network) if network else "Tüm kayıtlar"
     profile = getattr(devices, "port_scope", None)
+    metrics = getattr(devices, "metrics", None)
     total = sum(len(d.ports) for d in devices)
     prefix = ("host-avcisi-betik-" if script else "host-avcisi-") + datetime.now().strftime("%Y%m%d-%H%M%S-")
     encoding = "utf-8-sig" if fmt == "CSV" else "utf-8"
@@ -224,9 +240,16 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 include_roles = bool(devices) and not reachability.is_report(devices)
                 if include_roles:
                     columns += ("POSSIBLE_ROLES",)
-                metadata = [profile.mode, profile.ports] if profile else []
-                writer.writerow(columns + (SCOPE_FIELDS if profile else ()))
-                if profile and not devices:
+                metadata = []
+                if metrics:
+                    traffic = metrics.traffic_bytes
+                    metadata.extend([metrics.duration_ms, "Ölçülemedi" if traffic is None else traffic,
+                                     metrics.ping_payload_sent_bytes, metrics.nmap_raw_sent_packets,
+                                     metrics.nmap_raw_sent_bytes])
+                if profile:
+                    metadata.extend([profile.mode, profile.ports])
+                writer.writerow(columns + (METRIC_FIELDS if metrics else ()) + (SCOPE_FIELDS if profile else ()))
+                if metadata and not devices:
                     writer.writerow([""] * len(columns) + metadata)
                 for device in devices:
                     row = [safe_cell(c) for c in cells(device)]
@@ -238,6 +261,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     writer.writerow(row + metadata)
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
+                if metrics:
+                    data["scan_metrics"] = metrics.record()
                 if profile:
                     data["tcp_scope"] = profile.record()
                 if reachability.is_report(devices):

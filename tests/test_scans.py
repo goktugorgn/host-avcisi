@@ -25,7 +25,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan.args, ("192.0.2.15/32", "--save", "--stealth",
                                      *option_args(ScanOptions(), stealth=True)))
         self.assertTrue(plan.stealth)
-        self.assertEqual(plan.label, "Gizli tarama")
+        self.assertEqual(plan.label, "Düşük Trafik Modu")
 
     def test_scan_requires_target(self):
         with self.assertRaises(ValueError):

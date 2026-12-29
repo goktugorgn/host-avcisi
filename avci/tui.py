@@ -197,9 +197,9 @@ class App:
     def toggle_stealth(self):
         self.stealth = not self.stealth
         if self.stealth:
-            self.notice("Gizli mod açık  ·  ARP-only keşif, düşük hız, SYN ve rastgele sıra  ·  T ile başlat")
+            self.notice("Düşük Trafik Modu açık  ·  Yalnızca T ile yapılan ağ taramasında")
         else:
-            self.notice("Gizli mod kapalı  ·  Ağ taraması normal ayarlarla çalışır")
+            self.notice("Düşük Trafik Modu kapalı  ·  Ağ taraması normal ayarlarla çalışır")
 
     def scan(self):
         self.run_plan(scanner.scan_plan(self.draft(), self.stealth, self.options))
@@ -245,7 +245,7 @@ class App:
             if engine == "nmap":
                 return "Motor: nmap · -sS -sV + betikler"
             return f"Motor: {engine} → nmap · -sV + betikler"
-        mode = "Gizli mod açık" if plan.stealth else "Normal"
+        mode = "Düşük Trafik Modu açık" if plan.stealth else "Normal"
         engine = plan.engine or "auto"
         return f"Motor: {engine}  ·  {mode}"
 
@@ -359,16 +359,18 @@ class App:
             self.saved_reports(latest=True)
             if not self.has_data:
                 return
+        metrics = getattr(self.rows, "metrics", None)
+        measurements = metrics.details() if metrics else []
         if self.ping_report:
             ok, silent, failed = reachability.counts(self.rows)
             dialogs.details(self.screen, "Ping   /   Erişilebilirlik", [
                 ("Kaynak", self.source_name), ("Adres", str(len(self.rows))),
-                ("Yanıt var", str(ok)), ("Yanıt yok", str(silent)), ("Hata", str(failed)),
+                ("Yanıt var", str(ok)), ("Yanıt yok", str(silent)), ("Hata", str(failed)), *measurements,
                 ("Not", "Yanıt alamamak cihazın kapalı olduğunu göstermez. ICMP engellenmiş olabilir.")])
             return
         count, ports, *categories = reports.summary(self.rows)
         values = [("Dosya", self.source_name), ("IP filtresi", str(self.network or "Tüm kayıtlar")),
-                  ("Cihaz", str(count)), ("Açık port", str(ports))]
+                  ("Cihaz", str(count)), ("Açık port", str(ports)), *measurements]
         values.extend((name, str(n)) for name, n in zip(reports.CATEGORIES.values(), categories))
         if self.rows:
             values.append(("🏷️ Olası roller", "Bir cihaz birden fazla rol üstlenebilir."))
@@ -408,7 +410,7 @@ class App:
             ("n", "Kayıt bildirimi   " + ("Açık" if self.notifications else "Kapalı"), self.toggle_notifications),
             ("i", "İşlem durumu      " + ("Açık" if self.progress else "Kapalı"), self.toggle_progress),
             ("t", "Ağ tara", self.scan),
-            ("z", "Gizli mod   " + ("Açık" if self.stealth else "Kapalı"), self.toggle_stealth),
+            ("z", "Düşük Trafik Modu " + ("Açık" if self.stealth else "Kapalı"), self.toggle_stealth),
             ("x", "Derin tarama", self.deep_scan),
         ]
 
@@ -528,7 +530,7 @@ class App:
             hint = "↑↓ Seç  Enter Detay  D Özet  M MAC  B Önceki  R Çıktı  Esc Geri"
         elif self.tab == 0:
             c.put(c.height - 3, 0,
-                  "P Ping  T Tara  Z Gizli  X Derin  A Ayarlar  L Ağ arayüzü  Q Çık", DIM)
+                  "P Ping  T Tara  Z Düşük trafik  X Derin  A Ayarlar  L Ağ  Q Çık", DIM)
             hint = "^F Filtre  ^L Temizle  Tab/Oklar  Enter Onayla  F1-F4 Sekme"
             # Only effective privileges count. A cached sudo login does not elevate the UI.
             if os.geteuid() == 0:
@@ -568,7 +570,7 @@ class App:
                       action_width, active)
             else:
                 color = ACTIVE if active else ACCENT if key == "z" and self.stealth else PANEL
-                c.put(4 + i, x + 2, f" {key.upper()}  {label}", color, max(12, c.w - x - 4), active)
+                c.put(4 + i, x + 2, f" {key.upper()} {label}", color, max(12, c.w - x - 4), active)
         try:
             net = self.draft()
         except ValueError as exc:
@@ -576,7 +578,7 @@ class App:
             return
         if net:
             low, high, count = address_range(net)
-            mode = " · Gizli" if self.stealth else ""
+            mode = " · Düşük trafik" if self.stealth else ""
             c.put(15, 0, f"  {net}   ·   {count} adres   ·   Motor: {self.options.engine}{mode}",
                   ACCENT, c.w)
             if c.height >= 23:
@@ -589,7 +591,7 @@ class App:
         else:
             c.put(15, 0, "  IP girin veya L ile ağ arayüzü seçin. A: Ayarlar", DIM, c.w)
             if c.height >= 23:
-                mode = "gizli" if self.stealth else "normal"
+                mode = "Düşük Trafik Modu" if self.stealth else "normal"
                 c.put(16, 0, f"  Motor: {self.options.engine}   ·   {mode}   ·   "
                            f"A ile tarama ayarlarını düzenleyin", DIM, c.w)
 
@@ -713,6 +715,11 @@ class App:
             return
         stats = reachability.summary(self.rows) if self.ping_report else f"{len(self.rows)} cihaz    ·    {self.total} açık port"
         c.put(7, 0, f"{self.network or 'Tüm kayıtlar'}    ·    {stats}")
+        metrics = getattr(self.rows, "metrics", None)
+        if metrics:
+            (_, duration), *measurements = metrics.details()
+            c.put(8, 0, f"Tüm tarama · {duration}", DIM)
+            c.put(10, 0, " · ".join(f"{k} {v}" for k, v in measurements), DIM)
         for i, fmt in enumerate(reports.FORMATS):
             c.button(9, 12*i, ("● " if self.format == i else "○ ") + fmt, self.focus == 0 and self.format == i)
         c.put(11, 0, "Hedef klasör", DIM)

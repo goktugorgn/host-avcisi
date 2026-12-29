@@ -107,7 +107,7 @@ class Change:
 
 def select(devices, network):
     rows = sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
-    return Inventory(rows, getattr(devices, "port_scope", None))
+    return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None))
 
 
 def _port_notes(old, new, previous, current):

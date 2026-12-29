@@ -42,14 +42,15 @@ class ReachabilityTests(unittest.TestCase):
             with patch.object(ping.sys, "platform", platform), patch.object(subprocess, "run") as run:
                 for code, status in ((0, ping.REPLIED), (unanswered, ping.SILENT), (64, ping.FAILED)):
                     run.return_value.returncode = code
-                    self.assertEqual(ping._ping("/bin/ping", "test0", host).labels, status)
+                    run.return_value.stdout = b""
+                    self.assertEqual(ping._ping("/bin/ping", "test0", host)[0].labels, status)
                     self.assertIn("test0", run.call_args.args[0])
                 run.side_effect = subprocess.TimeoutExpired("ping", 2)
-                self.assertEqual(ping._ping("/bin/ping", "test0", host).labels, ping.FAILED)
+                self.assertEqual(ping._ping("/bin/ping", "test0", host)[0].labels, ping.FAILED)
 
     def test_progress_and_cancel(self):
         with patch.object(Path, "is_file", return_value=True), patch.object(ping, "_ping") as call:
-            call.side_effect = lambda binary, interface, ip: Device(ip, labels=ping.REPLIED)
+            call.side_effect = lambda binary, interface, ip: (Device(ip, labels=ping.REPLIED), None)
             result = ping.check(scope("10.0.1.0/24"), lambda dev, count, rows: not rows)
             self.assertIsNone(result)
             self.assertLessEqual(call.call_count, 4)
@@ -68,8 +69,8 @@ class ReachabilityTests(unittest.TestCase):
 
     def test_results_and_exports(self):
         with patch.object(Path, "is_file", return_value=True), patch.object(ping, "_ping") as call:
-            call.side_effect = lambda binary, interface, ip: Device(
-                ip, labels=ping.REPLIED if str(ip).endswith(".1") else ping.SILENT)
+            call.side_effect = lambda binary, interface, ip: (Device(
+                ip, labels=ping.REPLIED if str(ip).endswith(".1") else ping.SILENT), 56)
             rows = ping.check(scope("10.0.1.0/30"), lambda *args: True)
         self.assertEqual(call.call_count, 2)
         self.assertEqual(ping.counts(rows), (1, 1, 0))

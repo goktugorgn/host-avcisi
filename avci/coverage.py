@@ -54,6 +54,7 @@ class PortScope:
 class Inventory(list):
     """Keep the report scope even for an empty list or a filtered export."""
 
-    def __init__(self, devices=(), port_scope=None):
+    def __init__(self, devices=(), port_scope=None, metrics=None):
         super().__init__(devices)
         self.port_scope = port_scope
+        self.metrics = metrics

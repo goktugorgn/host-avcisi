@@ -17,7 +17,7 @@
 #    - Progress Bar  : Real-time pipeline progress with elapsed time
 #    - Notification  : Cross-platform desktop notification on scan completion
 #    - Privacy Info  : Automatic Randomized MAC (LAA) detection
-#    - Stealth       : ARP-only discovery + low-and-slow SYN/randomized probes
+#    - Düşük Trafik Modu : ARP-only discovery + low-and-slow SYN/randomized probes
 #
 #  Usage:
 #    sudo ./host_avcisi.sh 192.168.1.0/24 --warm-arp
@@ -32,7 +32,7 @@
 #  Options:
 #    --engine <type>            auto|naabu|rustscan|nmap
 #    --warm-arp                 Wake up ARP cache for better MAC/Vendor intel
-#    --stealth                  Low-rate SYN, fragmentation, source port 53, jitter
+#    --stealth                  Düşük Trafik Modu
 #    --port-mode <mode>         default|top100|well_known|custom
 #    --ports <list>             Custom ports (e.g. 22,80,443 or 8000-8100)
 #    --rate <num>               Naabu packet rate (default 3000)
@@ -44,7 +44,7 @@
 #  Advanced Tuning:
 #    --httpx-timeout <sec>      httpx timeout (default 3)
 #    --httpx-threads <num>      httpx threads (default 50)
-#    --httpx-rate-limit <num>   httpx requests per second (default 150; stealth 5)
+#    --httpx-rate-limit <num>   httpx requests per second (default 150; Düşük Trafik Modu 5)
 #    --httpx-follow-redirects   Let httpx follow redirects
 #    --naabu-timeout <ms>       naabu probe timeout (default 300)
 #    --naabu-retries <num>      naabu retries (default 1)
@@ -475,6 +475,32 @@ PY
 }
 
 
+# Use the same monotonic clock as the report writer, independent of wall-clock changes.
+scan_clock() {
+  python3 -I "$SCRIPT_DIR/avci/metrics.py"
+}
+
+# Nmap writes its own packet counters to stdout, even with an XML report.
+# Keep just the final counter line from successful invocations in this run.
+NMAP_STATS="$RUN_DIR/nmap.stats"
+measured_nmap() {
+  local runner="$1" footer="$RUN_DIR/nmap.footer"
+  shift
+  : > "$footer"
+  "$runner" -v "$@" | LC_ALL=C FOOTER="$footer" awk '
+    { print }
+    NF { previous = last; last = $0 }
+    END {
+      if (previous ~ /^Nmap done: .* scanned in [0-9.]+ seconds$/ &&
+          last ~ /^[[:space:]]*Raw packets sent:/ && length(last) < 160)
+        print last > ENVIRON["FOOTER"]
+    }
+  ' || return $?
+  if [[ -s "$footer" ]]; then
+    cat "$footer" >> "$NMAP_STATS"
+  fi
+}
+
 # ---------------- Deep confirm ----------------
 DEEP_SUDO_PW=""
 DEEP_NMAP_ARGS=(-sS -sV -Pn
@@ -504,7 +530,7 @@ deep_fingerprint() {
     xml_file="$(mktemp "$RUN_DIR/sh_deep.XXXXXX")"
     local err_file
     err_file="$(mktemp "$RUN_DIR/sh_deep_err.XXXXXX")"
-    if ! deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
+    if ! measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
       if [[ -s "$err_file" ]]; then
         grep -v 'NSOCK ERROR' "$err_file" >&2 || true
       fi
@@ -512,14 +538,14 @@ deep_fingerprint() {
       rm -f "$xml_file" "$err_file" || true
       exit 1
     fi
-    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS"
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
     rm -f "$xml_file" "$err_file" || true
     return 0
   fi
   echo "${CYN}▶ deep scan${RST} ${YLW}${ip}${RST}"
   echo "${DIM}  nmap -sV + scripts (http-title, http-headers, ssl-cert, banner, ssh-hostkey)${RST}"
   echo
-  deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" "$ip"
+  measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" "$ip"
 }
 
 deep_with_engine() {
@@ -610,16 +636,16 @@ PY
     [[ -z "$host" || -z "$ports" ]] && continue
     if [[ "$DEEP_JSON" -eq 1 ]]; then
       xml="$work_dir/${host}.xml"
-      if deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" -oX "$xml" "$host" >/dev/null 2>/dev/null; then
+      if measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" -oX "$xml" "$host" >/dev/null 2>/dev/null; then
         [[ -s "$xml" ]] && printf '%s\n' "$xml" >> "$xml_list"
       fi
     else
       echo "${CYN}▶ deep scan${RST} ${YLW}${host}${RST} ${DIM}(${engine} → nmap, port: ${ports})${RST}"
-      deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" "$host"
+      measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" "$host"
     fi
   done < "$map"
   if [[ "$DEEP_JSON" -eq 1 ]]; then
-    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS"
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
   fi
 }
 
@@ -633,11 +659,15 @@ if [[ -n "$DEEP_IP" ]]; then
     else ENGINE="nmap"
     fi
   fi
+  SCAN_START_NS="$(scan_clock)"
   case "$ENGINE" in
     nmap) deep_fingerprint "$DEEP_IP" ;;
     rustscan|naabu) deep_with_engine "$DEEP_IP" "$ENGINE" ;;
     *) echo "❌ Unknown engine: $ENGINE (use auto|naabu|rustscan|nmap)" >&2; exit 1 ;;
   esac
+  if [[ "$DEEP_JSON" -ne 1 ]]; then
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" metrics "$SCAN_START_NS" "$NMAP_STATS"
+  fi
   exit 0
 fi
 
@@ -724,7 +754,7 @@ echo "${ORG}${BANNER_ART}${RST}"
 echo " "
 echo "${RED}github@goktugorgn${RST}"
 if [[ "$STEALTH" -eq 1 ]]; then
-  echo "${ORG}▶ host-avcisi${RST}  subnet=${YLW}${SUBNET}${RST}  ${RED}[STEALTH MODE]${RST}"
+  echo "${ORG}▶ host-avcisi${RST}  subnet=${YLW}${SUBNET}${RST}  ${RED}[Düşük Trafik Modu]${RST}"
 else
   echo "${ORG}▶ host-avcisi${RST}  subnet=${YLW}${SUBNET}${RST}"
 fi
@@ -781,18 +811,19 @@ fi
 echo
 
 # ---------------- Host discovery (fast ping sweep via nmap if available) ----------------
+SCAN_START_NS="$(scan_clock)"
 step_progress 1 "Discovering alive hosts"
 echo
 HOSTS=()
 if [[ "$STEALTH" -eq 1 ]]; then
-  echo "${YLW}[!] Stealth mode: using ARP cache discovery...${RST}"
+  echo "${YLW}[!] Düşük Trafik Modu · ARP önbelleği kullanılıyor...${RST}"
   
   if [[ "$WARM_ARP" -eq 1 ]]; then
-    echo "${BLU}[*] Warming ARP cache for entire subnet (Stealthy/Randomized)...${RST}"
+    echo "${BLU}[*] Warming ARP cache for entire subnet (Randomized)...${RST}"
     if have nmap; then
       # ARP-only discovery: no ICMP decoys or fragmentation, so it stays local
       # and quiet. Randomize host order to avoid a predictable sweep.
-      nmap -sn -PR -T2 --max-retries 1 --randomize-hosts "$SUBNET" >/dev/null 2>&1
+      measured_nmap nmap -sn -PR -T2 --max-retries 1 --randomize-hosts "$SUBNET" >/dev/null 2>&1
     else
       # Portable randomized ping sweep
       _prefix="${SUBNET%.*}."
@@ -824,7 +855,8 @@ elif have nmap; then
   # Remove -n to allow hostname resolution
   DISCOVERY_ARGS=(-sn)
   while IFS= read -r line; do
-    if [[ "$line" == "Nmap scan report for "* ]]; then
+    # Verbose output also lists unavailable hosts. Keep the original inventory.
+    if [[ "$line" == "Nmap scan report for "* && "$line" != *" [host down"* ]]; then
       # Extract Hostname and IP
       name=$(echo "$line" | sed 's/Nmap scan report for //')
       if [[ "$name" == *"("* ]]; then
@@ -841,7 +873,7 @@ elif have nmap; then
         fi
       fi
     fi
-  done < <(nmap "${DISCOVERY_ARGS[@]}" "$SUBNET" 2>/dev/null)
+  done < <(measured_nmap nmap "${DISCOVERY_ARGS[@]}" "$SUBNET" 2>/dev/null)
   echo "${GRN}[+] Alive hosts:${RST} ${#HOSTS[@]}"
 else
   echo "${YLW}[!] nmap not found → skipping ping discovery (MAC/Vendor may be limited).${RST}"
@@ -1069,7 +1101,7 @@ if [[ "$ENGINE" == "nmap" ]]; then
   else
     _nmap_args+=(-T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE" -sT)
   fi
-  RAW="$(nmap "${_nmap_args[@]}" $HOST_LIST 2>/dev/null || true)"
+  RAW="$(measured_nmap nmap "${_nmap_args[@]}" $HOST_LIST 2>/dev/null || true)"
   RAW_FILE="$(mktemp "$RUN_DIR/sh_nmap_raw.XXXXXX")"
   printf "%s\n" "$RAW" > "$RAW_FILE"
   python3 - "$RAW_FILE" <<'PY' > "$PORTMAP_JSON"
@@ -1594,12 +1626,10 @@ for (( i=1; i<${#TABLE_DATA[@]}; i++ )); do
 done
 
 # --- Final Infrastructure Summary (Clean Alignment) ---
-SC_END=$(date +%s); SC_DIFF=$((SC_END - SC_START))
-
 # Transfer completed fields without interpreting pipes or exposing them in argv.
 report_output="$(
   if (( ${#REPORT_FIELDS[@]} )); then printf '%s\0' "${REPORT_FIELDS[@]}"; fi |
-    finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS"
+    finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
 )"
 read -r H_COUNT P_COUNT ENT_COUNT IOT_COUNT VIRT_COUNT STOR_COUNT NET_COUNT APPLE_COUNT <<< "$report_output"
 
@@ -1607,7 +1637,9 @@ echo
 echo "${MAG}============================================================${RST}"
 echo "${GRN}         Ultimate Infrastructure Discovery Report${RST}"
 echo "${MAG}============================================================${RST}"
-printf "  %-20s: %-10s | %-15s: %-10s\n" "Target Subnet" "$SUBNET" "Duration" "${SC_DIFF}s"
+printf "  %-20s: %s\n" "Target Subnet" "$SUBNET"
+report_details="${report_output#*$'\n'}"
+printf '  %s\n' "${report_details%%$'\n'*}"
 printf "  %-20s: %-10s | %-15s: %-10s\n" "Total Alive" "$H_COUNT" "Live Services" "$P_COUNT"
 echo "${MAG}------------------------------------------------------------${RST}"
 printf "  %-20s: %-10s | %-15s: %-10s\n" "Enterprise Assets" "$ENT_COUNT" "Virtualization" "$VIRT_COUNT"
@@ -1626,13 +1658,13 @@ echo "  ${ORG}• Management:${RST} iLO / iDRAC / CIMC / XCC / IPMI: ${YLW}443/2
 echo "  ${ORG}• Storage   :${RST} Synology (${YLW}5000${RST}) | QNAP (${YLW}8080${RST}) | TrueNAS | Veeam (${YLW}6161${RST}) | MSSQL (${YLW}1433${RST})"
 echo "  ${ORG}• Networking:${RST} Cisco / Juniper / H3C / Aruba / Keenetic: genelde ${YLW}22/443${RST} (SNMP ${YLW}161${RST} is key)"
 echo "  ${ORG}• DevOps    :${RST} Docker (${YLW}2375${RST}) | Prometheus (${YLW}9100${RST}) | Grafana (${YLW}3000${RST}) | Proxmox (${YLW}8006${RST})"
-echo "  ${ORG}• Discovery :${RST} Apple Port 5000 is AirPlay. No Vendor? Use ${YLW}--warm-arp${RST} | Stealth? Use ${YLW}--stealth${RST}"
+echo "  ${ORG}• Discovery :${RST} Apple Port 5000 is AirPlay. No Vendor? Use ${YLW}--warm-arp${RST} | Düşük Trafik Modu ${YLW}--stealth${RST}"
 echo "  ${ORG}• Excel Fix :${RST} If CSV looks messy, ensure delimiter is ${YLW}semicolon (;)${RST} and quotes are handled."
 echo "  ${ORG}• Deep Scan :${RST} Confirm with ${YLW}./host_avcisi.sh $SUBNET --deep <ip>${RST}"
 
 # ---------------- CSV Output ----------------
 if [[ "$SAVE_CSV" -eq 1 ]]; then
-  CSV_PATH="${report_output#*$'\n'}"
+  CSV_PATH="${report_details#*$'\n'}"
   echo
   echo "${GRN}[+] CSV saved (Excel-ready):${RST} ${YLW}${CSV_PATH}${RST}"
 fi

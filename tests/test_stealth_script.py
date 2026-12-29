@@ -4,14 +4,14 @@ import subprocess
 import tempfile
 import unittest
 
-from avci import integration
+from avci import integration, reports, scanner
 
 
 SCRIPT = integration.SCRIPT
 
 
 class StealthScriptTests(unittest.TestCase):
-    def run_stealth(self, engine, folder):
+    def run_scan(self, engine, folder, *, low_traffic=True):
         binary = folder / "bin"
         binary.mkdir(exist_ok=True)
         logs = folder / "logs"
@@ -25,10 +25,13 @@ class StealthScriptTests(unittest.TestCase):
         tool("nmap", 'printf "%s\\n" "$*" >> "@LOG@"\n'
                       'if [[ " $* " == *" -sn "* ]]; then\n'
                       '  echo "Nmap scan report for 127.0.0.1"\n'
+                      '  echo "Nmap scan report for 127.0.0.2 [host down]"\n'
                       'else\n'
                       '  echo "Nmap scan report for 127.0.0.1"\n'
                       '  echo "8080/tcp open http"\n'
-                      'fi\n')
+                      'fi\n'
+                      'echo "Nmap done: 1 IP address (1 host up) scanned in 0.15 seconds"\n'
+                      'echo "           Raw packets sent: 2 (88B) | Rcvd: 3 (120B)"\n')
         tool("naabu", 'printf "%s\\n" "$*" >> "@LOG@"\n'
                        'echo \'{"ip":"127.0.0.1","port":8080,"protocol":"tcp"}\'\n')
         tool("rustscan", 'printf "%s\\n" "$*" >> "@LOG@"\n'
@@ -38,21 +41,38 @@ class StealthScriptTests(unittest.TestCase):
         tool("arp", 'echo "? (127.0.0.1) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"\n')
         tool("osascript", "exit 0\n")
         env = dict(os.environ, HOME=str(folder), PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""))
-        command = [str(SCRIPT), "127.0.0.1/32", "--stealth", "--warm-arp", "--engine", engine,
+        mode = ["--stealth", "--warm-arp"] if low_traffic else []
+        command = [str(SCRIPT), "127.0.0.1/32", *mode, "--engine", engine,
                    "--ports", "8080", "--rate", "3000", "--naabu-retries", "3",
                    "--nmap-timing", "5", "--nmap-min-rate", "5000",
                    "--rustscan-batch-size", "4500", "--rustscan-scan-order", "serial",
                    "--httpx-threads", "50", "--httpx-timeout", "2", "--httpx-rate-limit", "100",
-                   "--httpx-follow-redirects", "--no-progress"]
+                   "--httpx-follow-redirects", "--no-progress", "--save"]
         result = subprocess.run(command, cwd=str(integration.ROOT), env=env,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Total Alive", result.stdout)
+        self.assertEqual("[Düşük Trafik Modu]" in result.stdout, low_traffic)
+        self.assertNotIn("STEALTH MODE", result.stdout)
+        saved = reports.load(scanner.saved_report(result.stdout))
+        self.assertIn(saved.metrics.summary(), result.stdout)
+        self.assertIsNone(saved.metrics.traffic_bytes)
+        calls = 2 if engine == "nmap" else 1
+        self.assertEqual(saved.metrics.nmap_raw_sent_packets, calls * 2)
+        self.assertEqual(saved.metrics.nmap_raw_sent_bytes, calls * 88)
         return logs
+
+    def test_normal_counters_and_verbose_down_hosts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logs = self.run_scan("nmap", Path(temp), low_traffic=False)
+            lines = (logs / "nmap.log").read_text().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertTrue(all("-v" in line.split() for line in lines))
+            self.assertNotIn("127.0.0.2", lines[-1])
 
     def test_naabu_stealth_caps_rate_retries_and_workers(self):
         with tempfile.TemporaryDirectory() as temp:
-            logs = self.run_stealth("naabu", Path(temp))
+            logs = self.run_scan("naabu", Path(temp))
             args = logs.joinpath("naabu.log").read_text().splitlines()[-1]
             self.assertIn("-rate 150", args)
             self.assertIn("-retries 1", args)
@@ -70,7 +90,7 @@ class StealthScriptTests(unittest.TestCase):
 
     def test_rustscan_stealth_uses_host_port_random_order_and_batch_cap(self):
         with tempfile.TemporaryDirectory() as temp:
-            logs = self.run_stealth("rustscan", Path(temp))
+            logs = self.run_scan("rustscan", Path(temp))
             args = logs.joinpath("rustscan.log").read_text().splitlines()[-1]
             self.assertIn("--host-port", args)
             self.assertIn("--scan-order random", args)
@@ -81,7 +101,7 @@ class StealthScriptTests(unittest.TestCase):
 
     def test_nmap_stealth_drops_min_rate_and_ping_uses_delay_and_random_order(self):
         with tempfile.TemporaryDirectory() as temp:
-            logs = self.run_stealth("nmap", Path(temp))
+            logs = self.run_scan("nmap", Path(temp))
             lines = logs.joinpath("nmap.log").read_text().splitlines()
             port_scan = next(line for line in lines if "--open" in line)
             self.assertIn("-T2", port_scan)

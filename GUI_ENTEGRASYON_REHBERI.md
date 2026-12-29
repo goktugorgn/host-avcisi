@@ -11,7 +11,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 - Standart ping kontrolü; ping sonucunu durdurma ve önceki sonucu koruma
 - `T` ile ağ taraması: betiğin keşif, port, HTTP/TLS ve raporlama akışını çalıştırır. `A` panelinde seçilen motor ve parametreler kullanılır; sonuç `--save` ile CSV'ye yazılır, yazılan yol stdout'tan doğrulanır ve rapor **Bulgular** sekmesinde açılır.
 - `A` ile tarama ayarları: motor (`auto`/`naabu`/`rustscan`/`nmap`), **port modu** (`default` 38 / `top100` 100 / `well_known` 1089 / `custom`), ARP ısıtma, HTTPX istihbaratı ve motora göre Naabu hız/timeout/retry, RustScan süre/ulimit/batch/sıra, Nmap zamanlama/min-hız, HTTPX timeout/thread/hız limiti/yönlendirme alanları düzenlenir. Port girişi yalnızca `custom` modda görünür. Değerler `avci/options.py` içinde doğrulanır; motor/port modu değişince bölümler dinamik güncellenir.
-- `Z` ile Gizli mod açma/kapatma. Açıkken `T` ağ taraması `--stealth --warm-arp` ile çalışır. Gizli mod yalnızca betik taramasını etkiler; ping ve derin taramayı değiştirmez. Profil: ARP-only keşif (decoy/parçalama yok, ek ping yok), Naabu hız ≤150 / retry ≤1 / thread 1 / root SYN, RustScan `--host-port --scan-order random --tries 1` ve batch ≤256 (Nmap/script yok), Nmap T2 + `--scan-delay 1s --max-retries 1 --randomize-hosts -Pn` ve root iken `-sS -f --data-length 24 --source-port 53`, HTTPX thread ≤2 / timeout ≥5 / rate ≤5 / retry 0 / random-agent / yönlendirme kapalı. `A` panelindeki agresif değerler gizli modda tavanlanır.
+- `Z` ile Düşük Trafik Modu açma/kapatma. Açıkken `T` ağ taraması `--stealth --warm-arp` ile çalışır. Düşük Trafik Modu yalnızca betik taramasını etkiler; ping ve derin taramayı değiştirmez. Profil: ARP-only keşif (decoy/parçalama yok, ek ping yok), Naabu hız ≤150 / retry ≤1 / thread 1 / root SYN, RustScan `--host-port --scan-order random --tries 1` ve batch ≤256 (Nmap/script yok), Nmap T2 + `--scan-delay 1s --max-retries 1 --randomize-hosts -Pn` ve root iken `-sS -f --data-length 24 --source-port 53`, HTTPX thread ≤2 / timeout ≥5 / rate ≤5 / retry 0 / random-agent / yönlendirme kapalı. `A` panelindeki agresif değerler düşük trafik modunda tavanlanır.
 - `X` ile derin tarama: **Betik** sekmesindeki IP/CIDR hedefi (`--deep <ip|cidr> --deep-json`) veya **Bulgular/Fark** sekmesindeki seçili kayıt için çalıştırılır. CIDR verildiğinde alt ağdaki tüm adresler taranır. Derin tarama `A` panelindeki motoru izler: `rustscan`/`naabu` önce açık portları bulur, Nmap yalnızca bu portlarda servis/sürüm ve betik çalıştırır; `nmap` seçiliyse doğrudan Nmap; `auto` Naabu → RustScan → Nmap zinciri. Seçilen port modu/listesi (`--port-mode`/`--ports`, `-p "$PORTS"`) ve `http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey` betikleri kullanılır. Betik Nmap XML'ini `avci/deep.py` ile yapılandırılmış JSON'a çevirir (motor destekli taramada XML'ler `deep-merge` ile birleştirilir); arayüz bunu normal tarama gibi **Bulgular** tablosuna yükler ve merkezi rapor klasörüne `reports.save(..., script=True)` ile CSV yazar (geçmişte görünür). Detay ekranında servis/sürüm, web başlığı, TLS CN, teknolojiler ve betik çıktıları görünür; `F4` ile ayrıca dışa aktarılabilir. `NSOCK ERROR` uyarıları filtrelenir; servisi olmayan cihazlara sahte etiket yazılmaz.
 - `T` ve `X` sırasında ilerleme/geçen süre, `Esc` ile iptal ve hata bildirimi; iptal veya hata önceki sonuçları korur
 - `G` ve `S` varsayılan klasördeki otomatik CSV raporlarını kullanır. `F4` ile dışa aktarılan CSV ve JSON dosyaları `O` ile açılır.
@@ -24,7 +24,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 - ARP'si çözülemeyen `(incomplete)` / `<incomplete>` kayıtları MAC/üretici placeholder'ı olarak gösterilmez; yalnızca bu placeholder'lardan oluşan boş satırlar rapor yüklenirken filtrelenir. Port, başlık veya başka cihaz bilgisi olan satırlar korunur.
 - OUI veritabanını güncelleme
 - Rapor bildirimi ve işlem durumu ayarı
-- Ana menü klavye işlemleri: `P` ping, `T` ağ tara, `Z` gizli mod, `X` derin tara, `L` ağ arayüzü, `Ctrl+F` filtreyi uygula, `Ctrl+L` filtreyi temizle; sağ karttaki `S/G/D/M/U/N/I` işlemleri ve `F1-F4` sekmeleri de kısayollarla çalışır.
+- Ana menü klavye işlemleri: `P` ping, `T` ağ tara, `Z` düşük trafik modu, `X` derin tara, `L` ağ arayüzü, `Ctrl+F` filtreyi uygula, `Ctrl+L` filtreyi temizle; sağ karttaki `S/G/D/M/U/N/I` işlemleri ve `F1-F4` sekmeleri de kısayollarla çalışır.
 
 ## Dosya yönetimi
 
@@ -48,7 +48,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 - stdout ve stderr birleştirilir; `\r` ilerleme satırlarındaki `[n/6]` yüzdesi arayüz çubuğuna dönüştürülür. Renk kontrolleri temizlenir.
 - `--deep` için `HOST_AVCISI_SUDO_STDIN=1` ortam değişkeni kullanılır. Betik `sudo -S -p ""` çalıştırır ve parola argv'ye veya ekrana yazılmadan yalnızca stdin'den verilir. Arayüz önce `sudo -n true` ile parola gerekip gerekmediğini yoklar; gerekiyorsa maskeli bir parola penceresi açar.
 - `--deep-json` betiğin insan çıktısı yerine `__HOST_AVCISI_DEEP_JSON__` işaretçisi ve JSON üretmesini sağlar; Nmap XML geçici dosyada tutulup `bridge.py deep` ile ayrıştırılır. Nmap stderr'i başarılı taramada sessiz tutulur (NSOCK bind uyarıları dahil), hata durumunda gösterilir; hata/uyarı satırları işaretçiden önce kalabilir, arayüz JSON'u işaretçiden okur.
-- Gizli modda Nmap'in raw-socket gerektiren `-sS -f --data-length 24 --source-port 53` seçenekleri yalnızca root iken eklenir; root olmayan gizli taramada `-sT -T2 --scan-delay 1s --max-retries 1 --randomize-hosts -Pn` kullanılır. Decoy (`-D`) kaldırıldı; `--min-rate` gizli modda kapalıdır. RustScan'ın varsayılan Nmap/script aşaması `--host-port` ile atlanır, böylece gizli tarama ikinci bir gürültü kaynağı üretmez.
+- Düşük Trafik Modunda Nmap'in raw-socket gerektiren `-sS -f --data-length 24 --source-port 53` seçenekleri yalnızca root iken eklenir; root olmayan düşük trafikli taramada `-sT -T2 --scan-delay 1s --max-retries 1 --randomize-hosts -Pn` kullanılır. Decoy (`-D`) kaldırıldı; `--min-rate` düşük trafik modunda kapalıdır. RustScan'ın varsayılan Nmap/script aşaması `--host-port` ile atlanır, böylece düşük trafikli tarama ikinci bir gürültü kaynağı üretmez.
 - `sudo` ile çalıştırıldığında `reports.save()` ve üretici veritabanı güncellemesi, `SUDO_USER`/`SUDO_UID`/`SUDO_GID` bilgisiyle dosya sahipliğini çağıran kullanıcıya devreder. Devir hatasında raporun özel izinleri korunur ve hata bildirilir. Üretici listesi ancak geçici dosyanın sahiplik işlemi başarıyla tamamlanınca değiştirilir.
 
 ## GUI'de henüz alanı olmayan betik seçenekleri
@@ -66,7 +66,7 @@ Mevcut `ScanOptions`/`Plan`/`Result` yapısı motor ve parametreleri taşır. Ar
 
 Aşağıdaki durumlar entegrasyon değişikliklerinde gözden geçirilmelidir:
 
-- Tek IP normal ve gizli taraması
+- Tek IP normal ve düşük trafikli taraması
 - Küçük CIDR taraması
 - Motorun bulunmadığı ortamda anlaşılır hata
 - Derin taramada sudo parolasının istenmesi, iptali ve yanlış parola hatası
@@ -75,7 +75,7 @@ Aşağıdaki durumlar entegrasyon değişikliklerinde gözden geçirilmelidir:
 - Boş host sonucu ve hatalı/eksik CSV'nin açık raporu bozmaması
 - Birden çok eş zamanlı GUI oturumu
 - CSV'de başlık, TLS ve etiket alanlarının sütun kaybetmeden yazılması
-- Root olmayan gizli taramanın Nmap hatasıyla kesilmemesi
+- Root olmayan düşük trafikli taramanın Nmap hatasıyla kesilmemesi
 
 ## Güvenlik sınırı kaydı
 

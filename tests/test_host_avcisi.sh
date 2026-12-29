@@ -389,6 +389,41 @@ else
   fail "label_from_intel CCTV: expected CCTV, got '$_got'"
 fi
 
+echo
+echo "--- 16. Run-local packet counters ---"
+_source_fn measured_nmap
+RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/avci-counters.XXXXXXXX")"
+trap 'rm -f -- "$RUN_DIR/nmap.footer" "$RUN_DIR/nmap.stats"; rmdir "$RUN_DIR"' EXIT
+NMAP_STATS="$RUN_DIR/nmap.stats"
+counter_fixture() {
+  echo "Nmap done: 1 IP address (1 host up) scanned in 0.11 seconds"
+  echo "           Raw packets sent: 1 (40B) | Rcvd: 0 (0B)"
+  case "$2" in
+    failed) return 17 ;;
+    embedded) echo "Other output" ;;
+  esac
+}
+rc=0
+measured_nmap counter_fixture failed >/dev/null || rc=$?
+if [[ "$rc" -eq 17 && ! -s "$NMAP_STATS" ]]; then
+  ok "failed command preserves its status and contributes no counters"
+else
+  fail "counter collection masked a failure"
+fi
+measured_nmap counter_fixture embedded >/dev/null
+if [[ ! -s "$NMAP_STATS" ]]; then
+  ok "counter-like text in content is ignored"
+else
+  fail "non-final packet counters accepted"
+fi
+measured_nmap counter_fixture success >/dev/null
+measured_nmap counter_fixture success >/dev/null
+if [[ "$(wc -l < "$NMAP_STATS")" -eq 2 ]]; then
+  ok "two successful invocations contribute two summaries"
+else
+  fail "counter summaries were lost or duplicated"
+fi
+
 # ----------------------------------------------------------
 echo
 echo "=================================================="

@@ -35,7 +35,7 @@ class Plan:
 
     @property
     def label(self):
-        return "Derin tarama" if self.deep else "Gizli tarama" if self.stealth else "Ağ taraması"
+        return "Derin tarama" if self.deep else "Düşük Trafik Modu" if self.stealth else "Ağ taraması"
 
 
 @dataclass(frozen=True)

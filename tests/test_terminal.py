@@ -37,7 +37,7 @@ sys.path.insert(0, sys.argv[1])
 from avci import cli, reachability
 from avci.model import Device
 reachability.local.interfaces = lambda: [('test0', '10.0.1.1', '24')]
-reachability._ping = lambda _, link, ip: Device(ip, labels=reachability.REPLIED)
+reachability._ping = lambda _, link, ip: (Device(ip, labels=reachability.REPLIED), 56)
 with patch.object(reachability.Path, 'is_file', return_value=True):
     sys.argv = ['hostavcisi']
     raise SystemExit(cli.main())
@@ -183,8 +183,8 @@ with patch.object(scanner, "run", fake_run), \\
         self.assertEqual([d["ip"] for d in data["devices"]], ["10.0.1.1", "10.0.1.2"])
 
     def test_stealth_scan_and_deep_scan_from_terminal(self):
-        self.expect("Gizli mod açık", "192.0.2.15\t24z")
-        self.expect("Gizli tarama tamamlandı", "t")
+        self.expect("Düşük Trafik Modu açık", "192.0.2.15\t24z")
+        self.expect("Düşük Trafik Modu tamamlandı", "t")
         plan = (self.folder / "plan.txt").read_text().splitlines()
         self.assertEqual(plan[:3], ["192.0.2.0/24", "--save", "--stealth"])
         self.assertIn("--warm-arp", plan)

@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 from . import details
 from .coverage import Inventory, PortScope
+from .metrics import ScanMetrics
 from .model import Device, clean
 from .roles import detail_rows
 from .services import hint
@@ -180,7 +181,8 @@ def devices_from_report(report):
             technology(host),
             deep_host=host,
         ))
-    return Inventory(sorted(devices, key=lambda device: device.ip), PortScope.read(report.get("tcp_scope")))
+    return Inventory(sorted(devices, key=lambda device: device.ip), PortScope.read(report.get("tcp_scope")),
+                     ScanMetrics.read(report.get("scan_metrics")))
 
 
 def hosts_by_ip(report):

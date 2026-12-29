@@ -78,6 +78,9 @@ def write_html(out, devices, network, services):
 <path d="M16 16L26 6"/><circle cx="10" cy="20" r="2" fill="currentColor"/>
 </svg>Host Avcısı</strong><span>{escape(network)}</span></header>
 <div class="intro"><h1>{title}</h1><p>{stats}</p></div>""")
+    metrics = getattr(devices, "metrics", None)
+    if metrics:
+        out.write(f'<p class="hint">Tüm tarama · {escape(metrics.summary())}</p>')
     profile = getattr(devices, "port_scope", None)
     if profile:
         out.write(f'<p class="hint">Port profili · {escape(profile.label)}</p>'

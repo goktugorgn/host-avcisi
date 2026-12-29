@@ -34,11 +34,11 @@ class ScanControlTests(unittest.TestCase):
     def test_actions_expose_scan_stealth_and_deep(self):
         actions = {key: label for key, label, _ in self.app.actions()}
         self.assertEqual(set("tzx"), set(actions) & set("tzx"))
-        self.assertIn("Gizli mod", actions["z"])
+        self.assertIn("Düşük Trafik Modu", actions["z"])
         self.assertIn("Kapalı", actions["z"])
         self.app.handle("z")
         self.assertTrue(self.app.stealth)
-        self.assertIn("Gizli mod açık", self.app.message)
+        self.assertIn("Düşük Trafik Modu açık", self.app.message)
         actions = {key: label for key, label, _ in self.app.actions()}
         self.assertIn("Açık", actions["z"])
         self.app.handle("z")
@@ -158,7 +158,7 @@ class RunPlanTests(unittest.TestCase):
             self.app.run_plan(plan)
         open_file.assert_called_once_with(path)
         self.assertFalse(self.app.error)
-        self.assertIn("Gizli tarama tamamlandı", self.app.message)
+        self.assertIn("Düşük Trafik Modu tamamlandı", self.app.message)
 
     def test_cancel_does_not_replace_results(self):
         plan = scanner.scan_plan(scope("192.0.2.0/24"))
