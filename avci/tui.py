@@ -133,6 +133,8 @@ class App:
         self.notifications, self.progress = False, True
         self.stealth = False
         self.settings_path = settings_path
+        self.pending_update = None
+        self.restart_required = False
         self.route_preview = None
         self.options = ScanOptions()
         self.source, self.reference = None, None
@@ -466,8 +468,15 @@ class App:
             self.notice(integration.update_database())
 
     def upgrade_app(self, *, first=False):
+        if self.restart_required:
+            self.notice("Güncelleme tamamlandı. Uygulamayı yeniden açın.")
+            return
+        if self.pending_update:
+            if self.confirm_upgrade(allow_recheck=True):
+                self.check_upgrade()
+            return
         choice = dialogs.choose(self.screen, "GitHub’da güncelleme kontrol edilsin mi?",
-                                ["Hayır", "Evet, yalnızca kontrol et"])
+                                ["Hayır", "Evet, yalnızca commit ve sürüm bilgisini kontrol et"])
         if first and choice is not None:
             marker = self.settings_path.with_name("update-asked")
             try:
@@ -477,18 +486,30 @@ class App:
                 pass
             except OSError:
                 self.notice("İlk açılış tercihi kaydedilemedi.", True)
-        if choice != 1:
-            return
+        if choice == 1:
+            self.check_upgrade()
+
+    def check_upgrade(self):
         self.busy("GitHub · main dalı kontrol ediliyor…")
-        update = upgrade.check()
-        if not update:
+        self.pending_update = upgrade.check()
+        if not self.pending_update:
             self.notice("Host Avcısı güncel.")
             return
-        choice = dialogs.choose(self.screen, "Host Avcısı   /   GitHub güncellemesi", [
-            "Geri dön", f"Güncelle · {update.current[:8]} → {update.target[:8]} · Yeniden açmak gerekir"])
+        self.confirm_upgrade()
+
+    def confirm_upgrade(self, *, allow_recheck=False):
+        """Return True only when the user requests a fresh GitHub check."""
+        update = self.pending_update
+        options = ["Şimdi değil", f"Güncelle · {update.summary}"]
+        if allow_recheck:
+            options.append("GitHub’da yeniden kontrol et")
+        choice = dialogs.choose(self.screen, "Uygulama güncelle · Sonrasında yeniden açın", options)
         if choice == 1:
             self.busy("Host Avcısı güncelleniyor…")
             self.notice(update.apply())
+            self.pending_update = None
+            self.restart_required = True
+        return choice == 2
 
     def toggle_notifications(self):
         self.notifications = not self.notifications
@@ -654,6 +675,17 @@ class App:
             c.put(c.height - 3, 0,
                   "P Ping  T Tara  Z Düşük trafik  X Derin  A Ayarlar  L Ağ  Q Çık", DIM)
             hint = "^F Filtre  ^L Temizle  Tab/Oklar  Enter Onayla  F1-F4 Sekme"
+            if self.pending_update or self.restart_required:
+                if self.restart_required:
+                    label = "Güncellendi · Yeniden açın"
+                elif self.pending_update.version:
+                    label = f"Y Güncelle · Yeni sürüm v{self.pending_update.version}"
+                else:
+                    label = f"Y Güncelle · Commit {self.pending_update.target[:8]}"
+                x = c.w - width(label)
+                if width(hint) + 2 > x:
+                    hint = "Tab Seç  Enter Onayla"
+                c.put(c.height - 2, x, label, GOOD if self.restart_required else WARN, bold=True)
             # Only effective privileges count. A cached sudo login does not elevate the UI.
             if os.geteuid() == 0:
                 source = "sudo" if os.environ.get("SUDO_USER") else "root"
@@ -916,7 +948,13 @@ class App:
             else:
                 actions[self.focus - 6][2]()
         elif key in (curses.KEY_LEFT, curses.KEY_RIGHT) and self.focus >= 2:
-            self.focus = 6 if self.focus < 6 else 2
+            shortcut = actions[self.focus - 6][0] if self.focus >= 6 else None
+            if shortcut == "x" and key == curses.KEY_RIGHT:
+                self.focus += 1
+            elif shortcut == "y" and key == curses.KEY_LEFT:
+                self.focus -= 1
+            else:
+                self.focus = 6 if self.focus < 6 else 2
         elif self.focus < 2:
             if not isinstance(key, str) or not key.isprintable() or key in "0123456789./":
                 if self.focus == 1 and self.auto_mask and isinstance(key, str) and key in "0123456789./":

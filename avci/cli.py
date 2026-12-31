@@ -18,12 +18,12 @@ def main():
             parser.error("--upgrade ile rapor yolu birlikte kullanılamaz.")
         from . import upgrade
         try:
-            if input("GitHub’da güncelleme kontrol edilsin mi? [e/H] ").strip().lower() not in ("e", "evet"):
+            if input("GitHub’da commit ve sürüm kontrol edilsin mi? [e/H] ").strip().lower() not in ("e", "evet"):
                 return 0
             update = upgrade.check()
             if not update:
                 print("Host Avcısı güncel.")
-            elif input(f"{update.current[:8]} → {update.target[:8]} yüklensin mi? [e/H] ").strip().lower() in ("e", "evet"):
+            elif input(f"{update.summary} yüklensin mi? [e/H] ").strip().lower() in ("e", "evet"):
                 print(update.apply())
         except (KeyboardInterrupt, EOFError):
             print("Güncelleme iptal edildi.")

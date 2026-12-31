@@ -1,10 +1,13 @@
 """Update the checkout in place without resetting local files or switching branches."""
 from dataclasses import dataclass
+from http.client import HTTPException
 import os
 import re
 from pathlib import Path
 import subprocess
+from urllib.request import urlopen
 
+from . import __version__
 from .integration import ROOT
 
 ORIGINS = {
@@ -51,10 +54,35 @@ def _current():
     return _git("rev-parse", "HEAD")
 
 
+def _newer_version(target):
+    """Read only the version declaration at the checked commit, never execute it."""
+    url = f"https://raw.githubusercontent.com/goktugorgn/host-avcisi/{target}/avci/__init__.py"
+    try:
+        with urlopen(url, timeout=3) as response:
+            data = response.read(4097)
+    except (OSError, HTTPException, ValueError):
+        return ""
+    if len(data) > 4096:
+        return ""
+    match = re.search(rb'''^__version__ = ["']([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})["']\r?$''', data, re.M)
+    if not match:
+        return ""
+    version = match[1].decode("ascii")
+    if tuple(map(int, version.split("."))) > tuple(map(int, __version__.split("."))):
+        return version
+    return ""
+
+
 @dataclass(frozen=True)
 class Update:
     current: str
     target: str
+    version: str = ""
+
+    @property
+    def summary(self):
+        commits = f"{self.current[:8]} → {self.target[:8]}"
+        return f"v{self.version} · {commits}" if self.version else commits
 
     def apply(self):
         if _current() != self.current:
@@ -76,4 +104,4 @@ def check():
     if not match:
         raise ValueError("GitHub main dalı doğrulanamadı.")
     target = match[1]
-    return None if current == target else Update(current, target)
+    return None if current == target else Update(current, target, _newer_version(target))

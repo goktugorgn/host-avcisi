@@ -2,12 +2,34 @@ from ipaddress import IPv4Address as IP
 import unittest
 from unittest.mock import Mock, patch
 
-from avci import __version__, reachability, widgets
+from avci import __version__, reachability, upgrade, widgets
 from avci.model import Change, Device
 from avci.tui import ASCII_LOGO, App, table_columns
 
 
 class LayoutTests(unittest.TestCase):
+    @patch("avci.widgets.curses.has_colors", return_value=False)
+    def test_update_above_privileges_on_main_menu(self, _colors):
+        app = App()
+        screen = Mock()
+        for cols in (68, 110):
+            for version, label in (("3.10.0", "Yeni sürüm v3.10.0"), ("", "Commit abcdef12")):
+                with self.subTest(cols=cols, version=version):
+                    app.pending_update = upgrade.Update("12345678", "abcdef1234", version)
+                    screen.getmaxyx.return_value = (21, cols)
+                    grid = [[" "] * cols for _ in range(21)]
+
+                    def paint(y, x, text, attr):
+                        grid[y][x:x + len(text)] = text
+
+                    screen.addstr.side_effect = paint
+                    canvas = widgets.Canvas(screen)
+                    app.header(canvas)
+                    app.draw_scope(canvas)
+                    self.assertIn("Enter Onayla", "".join(grid[-2]))
+                    self.assertTrue("".join(grid[-2]).endswith(f"Y Güncelle · {label}  "))
+                    self.assertIn("Yönetici yetkisi", "".join(grid[-1]))
+
     def test_privilege_badge_is_right_aligned_and_only_on_main_menu(self):
         app = App()
         cases = (
