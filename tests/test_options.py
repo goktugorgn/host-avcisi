@@ -97,11 +97,11 @@ class OptionTests(unittest.TestCase):
 
     def test_engine_settings_are_visible_by_selection(self):
         self.assertEqual([heading for heading, _keys in sections_for("naabu")],
-                         ["MOTOR", "NAABU", "HTTPX / WEB İSTİHBARATI"])
+                         ["MOTOR", "NAABU", "HTTPX / WEB İSTİHBARATI", "AĞ VE RAPORLAMA"])
         self.assertEqual([heading for heading, _keys in sections_for("rustscan")],
-                         ["MOTOR", "RUSTSCAN", "HTTPX / WEB İSTİHBARATI"])
+                         ["MOTOR", "RUSTSCAN", "HTTPX / WEB İSTİHBARATI", "AĞ VE RAPORLAMA"])
         self.assertEqual([heading for heading, _keys in sections_for("nmap", intel=False)],
-                         ["MOTOR", "NMAP", "HTTPX / WEB İSTİHBARATI"])
+                         ["MOTOR", "NMAP", "HTTPX / WEB İSTİHBARATI", "AĞ VE RAPORLAMA"])
         self.assertEqual(dict(sections_for("auto", intel=False))["HTTPX / WEB İSTİHBARATI"], ("intel",))
         self.assertEqual(dict(sections_for("nmap"))["NMAP"], ("nmap_timing", "nmap_min_rate"))
         self.assertEqual(dict(sections_for("naabu"))["MOTOR"],
@@ -154,6 +154,8 @@ class SettingsDialogTests(unittest.TestCase):
                     continue
                 label = value.strip()
                 expected = "T+X" if label in ("Motor", "Port modu", "Portlar") else "T"
+                if label == "Ağ ve rota bilgisi":
+                    expected = "PTX"
                 self.assertEqual(painted[y, 4].strip(), expected, label)
                 seen.add(label)
 

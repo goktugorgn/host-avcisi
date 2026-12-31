@@ -5,7 +5,9 @@ from typing import Dict, List, Tuple
 
 ENGINES = ("auto", "naabu", "rustscan", "nmap")
 PORT_MODES = ("default", "top100", "well_known", "custom")
+ROUTE_MODES = ("off", "screen", "report")
 CHOICE_LABELS = {
+    "route_mode": {"off": "Kapalı", "screen": "Yalnız ekran", "report": "Ekran + rapor"},
     "port_mode": {
         "default": "Varsayılan 38",
         "top100": "Yaygın 100",
@@ -36,10 +38,12 @@ class ScanOptions:
     rustscan_scan_order: str = "serial"
     nmap_timing: str = "4"
     nmap_min_rate: str = "500"
+    route_mode: str = "off"
 
 
 # key -> (label, kind, choices, placeholder)
 FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
+    "route_mode": ("Ağ ve rota bilgisi", "choice", ROUTE_MODES, ""),
     "engine": ("Motor", "choice", ENGINES, ""),
     "port_mode": ("Port modu", "choice", PORT_MODES, ""),
     "ports": ("Portlar", "text", (), "varsayılan 38 port"),
@@ -101,6 +105,7 @@ def sections_for(engine, port_mode="default", intel=True):
     if engine in ("auto", "nmap"):
         groups.append(("NMAP" + (" (auto)" if engine == "auto" else ""), NMAP_FIELDS))
     groups.append(("HTTPX / WEB İSTİHBARATI", ("intel",) + (HTTPX_FIELDS if intel else ())))
+    groups.append(("AĞ VE RAPORLAMA", ("route_mode",)))
     return groups
 
 
@@ -144,6 +149,8 @@ def validate_options(options):
     """Return normalized ScanOptions or raise a Turkish validation error."""
     if not isinstance(options, ScanOptions):
         raise OptionsError("Geçersiz tarama ayarları.")
+    if options.route_mode not in ROUTE_MODES:
+        raise OptionsError("Geçersiz rota bilgisi ayarı.")
     engine = str(options.engine)
     if engine not in ENGINES:
         raise OptionsError("Motor: auto, naabu, rustscan veya nmap olmalı.")
@@ -167,6 +174,7 @@ def validate_options(options):
             raise OptionsError("Özel port modu için port listesi girin.")
         values = dict(
             engine=engine,
+            route_mode=options.route_mode,
             port_mode=port_mode,
             ports=ports,
             warm_arp=bool(options.warm_arp),

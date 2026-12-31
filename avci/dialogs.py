@@ -210,7 +210,7 @@ def scan_settings(screen, options):
                   "↑↓ Alan   ←→/Enter Değiştir   ^R Sıfırla   Esc Kaydet")
         if not c:
             return None
-        c.put(1, 2, "T  Ağ taraması     X  Derin tarama     T+X  Her ikisi", DIM, c.w - 4)
+        c.put(1, 2, "T Ağ   X Derin   T+X  Her ikisi   PTX Ping dahil", DIM, c.w - 4)
         rows = []
         for heading, keys in sections_for(values["engine"], values["port_mode"], bool(values["intel"])):
             rows.append(("heading", heading))
@@ -236,7 +236,8 @@ def scan_settings(screen, options):
             label, field_kind, choices, hint = FIELD_SPECS[key]
             focused = key == focus
             shared = key in SHARED_FLAGS
-            c.put(y, 2, "T+X" if shared else "T", ACCENT if shared else DIM, 3, focused)
+            applies = "PTX" if key == "route_mode" else "T+X" if shared else "T"
+            c.put(y, 2, applies, ACCENT if applies != "T" else DIM, 3, focused)
             c.put(y, 7, label, ACCENT if focused else DIM, value_x - 8)
             if field_kind == "text":
                 editor = editors[key]
@@ -253,6 +254,8 @@ def scan_settings(screen, options):
                 c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
         if message:
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
+        elif focus == "route_mode":
+            c.put(c.height - 4, 2, "P/T/X · Ekran + rapor yerel IP ve arayüzü kaydeder.", ACCENT, c.w - 4)
         elif values["port_mode"] == "well_known":
             c.put(c.height - 4, 2, "1–1023 + 66 yüksek port  ·  Toplam 1.089 TCP portu", ACCENT, c.w - 4)
         c.show()

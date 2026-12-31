@@ -28,6 +28,7 @@ class Plan:
     deep: bool = False
     password: Optional[str] = None
     engine: str = ""
+    report_route: str = ""
 
     @property
     def argv(self):
@@ -176,6 +177,9 @@ def run(plan, tick=None, interval=0.05):
     """
     env = os.environ.copy()
     env.setdefault("PYTHONUTF8", "1")
+    env.pop("HOST_AVCISI_REPORT_ROUTE", None)
+    if plan.report_route and not plan.deep:
+        env["HOST_AVCISI_REPORT_ROUTE"] = plan.report_route
     if plan.deep:
         env["HOST_AVCISI_SUDO_STDIN"] = "1"
     stdin = subprocess.PIPE if plan.password is not None else subprocess.DEVNULL

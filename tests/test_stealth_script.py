@@ -1,10 +1,11 @@
+import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-from avci import integration, reports, scanner
+from avci import integration, reports, routes, scanner
 
 
 SCRIPT = integration.SCRIPT
@@ -23,6 +24,7 @@ class StealthScriptTests(unittest.TestCase):
             path.chmod(0o755)
 
         tool("nmap", 'printf "%s\\n" "$*" >> "@LOG@"\n'
+                      '[[ -z "${HOST_AVCISI_REPORT_ROUTE:-}" ]] || exit 85\n'
                       'if [[ " $* " == *" -sn "* ]]; then\n'
                       '  echo "Nmap scan report for 127.0.0.1"\n'
                       '  echo "Nmap scan report for 127.0.0.2 [host down]"\n'
@@ -41,6 +43,11 @@ class StealthScriptTests(unittest.TestCase):
         tool("arp", 'echo "? (127.0.0.1) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"\n')
         tool("osascript", "exit 0\n")
         env = dict(os.environ, HOME=str(folder), PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""))
+        env.pop("HOST_AVCISI_REPORT_ROUTE", None)
+        expected_route = None
+        if not low_traffic:
+            expected_route = routes.Route("127.0.0.1/32", "127.0.0.1", "local", "lo0")
+            env["HOST_AVCISI_REPORT_ROUTE"] = json.dumps(expected_route.record())
         mode = ["--stealth", "--warm-arp"] if low_traffic else []
         command = [str(SCRIPT), "127.0.0.1/32", *mode, "--engine", engine,
                    "--ports", "8080", "--rate", "3000", "--naabu-retries", "3",
@@ -55,6 +62,7 @@ class StealthScriptTests(unittest.TestCase):
         self.assertEqual("[Düşük Trafik Modu]" in result.stdout, low_traffic)
         self.assertNotIn("STEALTH MODE", result.stdout)
         saved = reports.load(scanner.saved_report(result.stdout))
+        self.assertEqual(saved.route, expected_route)
         self.assertIn(saved.metrics.summary(), result.stdout)
         self.assertIsNone(saved.metrics.traffic_bytes)
         calls = 2 if engine == "nmap" else 1

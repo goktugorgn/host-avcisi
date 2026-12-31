@@ -1,4 +1,5 @@
 """Consume local, completed report fields from Bash. Never start a scan."""
+import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ from avci import deep, integration, reports
 from avci.coverage import Inventory, PortScope
 from avci.metrics import ScanMetrics
 from avci.model import clean
+from avci.routes import Route
 
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
 
@@ -36,7 +38,9 @@ def decode_rows(payload):
 
 
 def finish(payload, save, folder=None, port_scope=None, metrics=None):
-    devices = Inventory(decode_rows(payload), port_scope, metrics)
+    raw_route = os.environ.get("HOST_AVCISI_REPORT_ROUTE") if save and metrics else None
+    route = Route.read(json.loads(raw_route)) if raw_route else None
+    devices = Inventory(decode_rows(payload), port_scope, metrics, route)
     counts = reports.summary(devices)
     print(" ".join(map(str, counts)))
     if metrics:

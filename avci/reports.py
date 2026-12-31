@@ -16,8 +16,10 @@ from .html_report import write_html
 from .metrics import ScanMetrics
 from .model import Device, clean, parse_ports
 from .roles import classify
+from .routes import Route
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
+ROUTE_FIELDS = ("ROUTE_JSON",)
 SCOPE_FIELDS = ("PORT_MODE", "TCP_SCOPE")
 METRIC_FIELDS = ("SCAN_DURATION_MS", "SCAN_TRAFFIC_BYTES", "PING_PAYLOAD_SENT_BYTES",
                  "NMAP_RAW_SENT_PACKETS", "NMAP_RAW_SENT_BYTES")
@@ -152,6 +154,7 @@ def load(path):
     devices = {}
     profile = None
     metrics = None
+    route = None
     try:
         stream = path.open(encoding="utf-8-sig", newline="")
     except PermissionError:
@@ -167,12 +170,18 @@ def load(path):
             if isinstance(rows, dict):
                 profile = PortScope.read(rows.get("tcp_scope"))
                 metrics = ScanMetrics.read(rows.get("scan_metrics"))
+                route = Route.read(rows.get("route"))
                 rows = rows.get("devices")
             if not isinstance(rows, list):
                 raise ValueError("JSON içinde cihaz listesi gerekli.")
         try:
             for index, row in enumerate(rows, 1):
                 try:
+                    if is_csv and "ROUTE_JSON" in row:
+                        current = Route.read(json.loads(row["ROUTE_JSON"]))
+                        if current is None or (route is not None and current != route):
+                            raise ValueError("Raporda eksik veya farklı rota bilgisi var.")
+                        route = current
                     if is_csv and any(key in row for key in METRIC_FIELDS):
                         duration, traffic, ping, packets, sent = (row.get(key) for key in METRIC_FIELDS)
                         current = ScanMetrics(int(duration or ""),
@@ -189,8 +198,8 @@ def load(path):
                         elif (mode, ports) != (profile.mode, profile.ports):
                             raise ValueError("Raporda farklı TCP kapsamları var.")
                     # Empty inventories have a single metadata-only row.
-                    if (is_csv and index == 1 and (profile or metrics)
-                            and not any(v for k, v in row.items() if k not in SCOPE_FIELDS + METRIC_FIELDS)):
+                    if (is_csv and index == 1 and (profile or metrics or route)
+                            and not any(v for k, v in row.items() if k not in SCOPE_FIELDS + METRIC_FIELDS + ROUTE_FIELDS)):
                         continue
                     device = from_row(row, is_csv)
                     if is_noise(row, device):
@@ -205,7 +214,7 @@ def load(path):
         finally:
             if is_csv:
                 csv.field_size_limit(old_limit)
-    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics)
+    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route)
 
 
 def record(device):
@@ -226,6 +235,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
     label = str(network) if network else "Tüm kayıtlar"
     profile = getattr(devices, "port_scope", None)
     metrics = getattr(devices, "metrics", None)
+    route = getattr(devices, "route", None)
     total = sum(len(d.ports) for d in devices)
     prefix = ("host-avcisi-betik-" if script else "host-avcisi-") + datetime.now().strftime("%Y%m%d-%H%M%S-")
     encoding = "utf-8-sig" if fmt == "CSV" else "utf-8"
@@ -241,6 +251,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 if include_roles:
                     columns += ("POSSIBLE_ROLES",)
                 metadata = []
+                if route:
+                    metadata.append(json.dumps(route.record(), separators=(",", ":")))
                 if metrics:
                     traffic = metrics.traffic_bytes
                     metadata.extend([metrics.duration_ms, "Ölçülemedi" if traffic is None else traffic,
@@ -248,7 +260,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                                      metrics.nmap_raw_sent_bytes])
                 if profile:
                     metadata.extend([profile.mode, profile.ports])
-                writer.writerow(columns + (METRIC_FIELDS if metrics else ()) + (SCOPE_FIELDS if profile else ()))
+                writer.writerow(columns + (ROUTE_FIELDS if route else ()) + (METRIC_FIELDS if metrics else ())
+                                + (SCOPE_FIELDS if profile else ()))
                 if metadata and not devices:
                     writer.writerow([""] * len(columns) + metadata)
                 for device in devices:
@@ -261,6 +274,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     writer.writerow(row + metadata)
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
+                if route:
+                    data["route"] = route.record()
                 if metrics:
                     data["scan_metrics"] = metrics.record()
                 if profile:

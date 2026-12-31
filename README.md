@@ -119,6 +119,23 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 
 Arayüz ve betik aynı üretici listesini ve CSV biçimini kullanır. `T` ile başlatılan ağ taraması, `A` panelinde seçilen motoru ve parametreleri kullanır (varsayılan `auto`). `T` ve `X` işlemleri `Esc` ile iptal edilebilir; iptal veya hata açık sonuçları değiştirmez.
 
+### Ağ ve rota bilgisi
+
+Terminal arayüzünde `A` ile ayarları açıp `↑` ile son satırdaki **Ağ ve rota bilgisi** seçeneğine geçin. `←` ve `→` ile seçin, `Esc` ile kaydedin. Seçim sonraki oturumlarda da geçerlidir.
+
+| Seçim | Ekranda | Otomatik CSV ve F4 çıktıları |
+| --- | --- | --- |
+| Kapalı (varsayılan) | Rota sorgulanmaz ve gösterilmez | Rota alanı eklenmez |
+| Yalnız ekran | Güncel veya raporda bulunan rota bilgisi | Rota alanı eklenmez |
+| Ekran + rapor | Aynı bilgiler | Varsa tarama başlangıcındaki rota kaydedilir |
+
+**Betik** sekmesinde `V` ile önizlemeyi yenileyip ayrıntıları açın. Bilgiler tarama başlarken tekrar sorgulanır. **Bulgular** ve **Çıktı** sekmelerinde `V` tarama başlangıcındaki kaydı gösterir. **Fark** sekmesinde iki raporun rotalarını karşılaştırabilirsiniz. Eski dosyalara güncel rota eklenmez.
+
+- Sistem yalnızca hedef IP veya CIDR içindeki ilk kullanılabilir örnek adres için yerel rota tablosunu okur. Alt ağdaki diğer adreslerin rotaları farklı olabilir. Kontrol hedefe paket göndermez. Bir rotanın bulunması erişim veya tüm trafiğin VPN'den geçtiği anlamına gelmez.
+- Linux'ta sistemin bildirdiği tercih edilen kaynak IP, macOS'ta arayüzün tek bir IPv4 adresi varsa o adres gösterilir. **Olası VPN / tünel** etiketi arayüz adından tahmin edilir. `L` adres ve maske seçer. Trafiği arayüze sabitlemez.
+- Rota bilgisi açıkken yalnızca doğrulanmış yerel arayüz eşleşmelerinde maske önerilir. Uzak bir IP kendiliğinden `/24` kapsamına genişlemez. `P` yalnızca doğrudan bağlı özel yerel ağlar içindir. Yönlendirilmiş veya tünel olarak algılanan rotalarda ARP tabanlı Düşük Trafik Modu başlatılmaz. İşletim sistemi örnek adres için rotanın olmadığını veya engellendiğini bildirirse tarama başlatılmaz. Sorgu çalıştırılamazsa **Rota okunamadı** görünür.
+- Rota kaydı hedefi, örnek adresi, bağlantı türünü ve bilinen arayüz, IP ve ağ geçidi bilgilerini içerir. CSV'de `ROUTE_JSON`, JSON'da `route` ve HTML'de ayrı bir bölüm kullanılır. Paylaşmadan önce kayıt ayarını kontrol edin. Ayarı kapatmak önceden yazılmış dosyaları değiştirmez.
+
 ### Tarama süresi ve trafik
 
 `D` özetinde, `F4` ekranında ve HTML raporunda süre saat, dakika, saniye ve milisaniye olarak görünür. Süre taramanın tamamına aittir. Trafik alanında ölçülen bölüm ayrıca belirtilir. Bir IP filtresi uygulamak veya raporu yeniden kaydetmek süreyi ve bayt değerlerini değiştirmez. Eski dosyalara sonradan ölçüm eklenmez.
@@ -214,7 +231,7 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 
 ## İlk kullanım
 
-1. **Betik** sekmesinde `L` ile bir **ağ arayüzü** adresi seçin veya IPv4 adresi girin. `Enter` ile alt ağ önerisini kontrol edin. Arayüz önce eşleşen yerel arabirimin maskesini kullanır. Eşleşme bulamazsa özel adresler için `/24`, diğer adresler için `/32` önerir.
+1. **Betik** sekmesinde `L` ile bir **ağ arayüzü** adresi seçin veya IPv4 adresi girin. `Enter` ile alt ağ önerisini kontrol edin. Arayüz önce eşleşen yerel arabirimin maskesini kullanır. Rota bilgisi kapalıyken eşleşme bulamazsa özel adresler için `/24`, diğer adresler için `/32` önerir.
 2. Tek cihaz için `/32` kullanın. Alt ağı CIDR biçiminde veya `255.255.255.0` gibi bir maskeyle belirtebilirsiniz. **Ctrl+F** veya **Filtrele** düğmesi açık rapordaki satırları süzer; **Ctrl+L** veya **Temizle** düğmesi alanları temizler. İki alanı da boş bırakırsanız tüm satırları görürsünüz.
 3. `P` ile yalnızca yetkili olduğunuz, doğrudan bağlı özel IPv4 ağlarında ping kontrolü başlatın. Desteklenen aralık `/24` ile `/32` arasındadır. `Esc` işlemi iptal eder ve önceki sonuçları korur.
 4. `T` ile aynı hedefte betiğin ağ taramasını başlatın. `Z` düşük trafik modunu açar veya kapatır; düşük trafik modundayken ARP-only keşif, düşük hızlı SYN/rastgele sıralı tarama, düşük eşzamanlı HTTPX ve agresif ayar tavanları devreye girer. Tarama bitince CSV raporu **Bulgular** sekmesinde açılır; `Esc` işlemi iptal eder.
@@ -287,7 +304,7 @@ Proje dizininde aşağıdaki komutlardan birini kullanın. İlk ikisi aynı ekra
 | `192.0.2.15` | `255.255.255.0` | Aynı /24 içindeki kayıtlar |
 | Boş | Boş | Tüm kayıtlar |
 
-Özel bir IPv4 adresi `.0` ile bittiğinde boş maske alanı yazarken doldurulur. Birden fazla arayüz eşleşirse en uzun ön ek seçilir. Eşleşme yoksa uygulama `/24` önerir. `/24`’ten geniş bir yerel ağ varsa öneri için `Enter` gerekir. `Tab` ile maske alanına geçip önerinin üzerine yazabilir veya IP’ye doğrudan `/23` ya da `/32` ekleyebilirsiniz.
+Özel bir IPv4 adresi `.0` ile bittiğinde boş maske alanı yazarken doldurulur. Birden fazla arayüz eşleşirse en uzun ön ek seçilir. Eşleşme yoksa yalnızca rota bilgisi kapalıyken `/24` önerilir. `/24`’ten geniş bir yerel ağ varsa öneri için `Enter` gerekir. `Tab` ile maske alanına geçip önerinin üzerine yazabilir veya IP’ye doğrudan `/23` ya da `/32` ekleyebilirsiniz.
 
 ### Bir ProLiant sunucusunun kaydını inceleme
 
@@ -359,6 +376,7 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 
 | İşaret | Geçerli olduğu tarama | Ayarlar |
 | --- | --- | --- |
+| **PTX** | Ping, ağ taraması ve derin tarama | [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) |
 | **T+X** | Ağ taraması ve derin tarama | Motor, port modu ve özel port listesi |
 | **T** | Yalnızca ağ taraması | ARP önbelleği, Naabu, RustScan ve Nmap'in ayrıntılı ayarları, HTTPX seçenekleri |
 

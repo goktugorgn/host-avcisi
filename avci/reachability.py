@@ -35,7 +35,7 @@ def plan(network):
         if link.prefixlen and network.subnet_of(link):
             matches.append((link.prefixlen, name, link))
     if not matches:
-        raise ValueError("Bu aralık bağlı ağlarda bulunamadı. L ile adres seçin.")
+        raise ValueError("Ping yalnızca doğrudan bağlı yerel ağları destekler. VPN rotası tek başına yeterli değil.")
     _, interface, link = max(matches)
     excluded = {link.network_address, link.broadcast_address} if link.prefixlen < 31 else set()
     addresses = [ip for ip in network.hosts() if ip not in excluded]

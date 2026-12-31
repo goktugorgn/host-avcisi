@@ -42,15 +42,19 @@ def linux_addresses(output):
                 yield link["ifname"], addr["local"], str(addr["prefixlen"])
 
 
+def ip_binary():
+    binary = next((d + "/ip" for d in ("/usr/sbin", "/sbin", "/usr/bin", "/bin")
+                   if Path(d + "/ip").is_file()), None)
+    if not binary:
+        raise ValueError("Ağ arayüzü adresleri için iproute2 gerekli. IP elle girilebilir.")
+    return binary
+
+
 def interfaces():
     if sys.platform == "darwin":
         command, parse = ["/sbin/ifconfig", "-a"], mac_addresses
     else:
-        binary = next((d + "/ip" for d in ("/usr/sbin", "/sbin", "/usr/bin", "/bin")
-                       if Path(d + "/ip").is_file()), None)
-        if not binary:
-            raise ValueError("Ağ arayüzü adresleri için iproute2 gerekli. IP elle girilebilir.")
-        command, parse = [binary, "-j", "-4", "addr", "show"], linux_addresses
+        command, parse = [ip_binary(), "-j", "-4", "addr", "show"], linux_addresses
     try:
         output = subprocess.check_output(command, timeout=3, stderr=subprocess.DEVNULL, text=True)
         return [(clean(name), ip, str(scope(ip, mask).prefixlen))
@@ -59,7 +63,7 @@ def interfaces():
         raise ValueError("Ağ arayüzü adresleri okunamadı. IP elle girilebilir.") from exc
 
 
-def suggest_prefix(address):
+def suggest_prefix(address, interface=None):
     """Infer a mask from a configured local route when possible.
 
     A bare IP has no mathematically recoverable subnet mask. We use the
@@ -71,12 +75,15 @@ def suggest_prefix(address):
     except ValueError:
         return None, ""
     try:
-        networks = (scope(ip, prefix) for _, ip, prefix in interfaces())
+        networks = (scope(ip, prefix) for name, ip, prefix in interfaces()
+                    if interface is None or name == interface)
         best = max((net.prefixlen for net in networks if target in net), default=None)
         if best is not None:
             return str(best), f"yerel arayüz /{best}"
     except ValueError:
         pass
+    if interface is not None:
+        return None, ""
     if target.is_private:
         return "24", "özel adres için /24 varsayımı"
     return "32", "tek adres için /32 varsayımı"

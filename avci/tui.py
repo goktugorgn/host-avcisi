@@ -1,9 +1,12 @@
 """Terminal interface for the Host Avcısı script and its saved reports."""
+from dataclasses import replace
 import curses
+import json
 import os
 import time
 
-from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, scanner
+from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner
+from .coverage import Inventory
 from .details import device_sections
 from .model import address_range, clean, compare, scope, select
 from .options import ScanOptions, choice_label
@@ -130,6 +133,7 @@ class App:
         self.notifications, self.progress = False, True
         self.stealth = False
         self.settings_path = settings_path
+        self.route_preview = None
         self.options = ScanOptions()
         self.source, self.reference = None, None
         self.checked = None
@@ -162,10 +166,51 @@ class App:
             return f"Derin tarama · {self.deep_target}"
         return clean(self.source.name) if self.source else "Betik raporu seçilmedi"
 
+    def preview(self, network, *, refresh=False):
+        if self.options.route_mode == "off" or network is None:
+            return None
+        if refresh or not self.route_preview or self.route_preview.target != str(network):
+            self.route_preview = routes.snapshot(network)
+        return self.route_preview
+
+    def route_details(self):
+        if self.options.route_mode == "off":
+            self.notice("A · Ağ ve rota bilgisi kapalı.")
+            return
+        if self.tab == 0:
+            route = self.preview(self.draft(), refresh=True)
+            title = "Ağ ve rota   /   Güncel sistem rotası"
+        elif self.tab == 2 and self.reference:
+            lines = []
+            for name, report in (("Önceki", self.baseline), ("Güncel", self.devices)):
+                stored = getattr(report, "route", None)
+                lines.append((name, stored.brief if stored else "Kayıt yok"))
+                if stored:
+                    lines.extend(stored.details())
+            dialogs.details(self.screen, "Ağ ve rota   /   Rapor karşılaştırması", lines)
+            return
+        else:
+            route = getattr(self.devices, "route", None)
+            title = "Ağ ve rota   /   Tarama başlangıcı"
+        if not route:
+            self.notice("Önce hedef girin." if self.tab == 0 else "Bu raporda rota kaydı yok.")
+            return
+        dialogs.details(self.screen, title, route.details())
+
+    def export_inventory(self, devices):
+        if self.options.route_mode == "report" or not getattr(devices, "route", None):
+            return devices
+        return Inventory(devices, devices.port_scope, devices.metrics)
+
     def ping(self):
         network = self.draft()
+        route = self.preview(network, refresh=True)
+        if route and route.kind in ("routed", "tunnel", "blocked", "missing"):
+            raise ValueError("P yalnızca doğrudan bağlı yerel ağlarda çalışır. V · Rota")
 
         def progress(interface, total, results):
+            if route and route.interface and route.interface != interface:
+                raise ValueError("Ping arayüzü ve sistem rotası farklı. V · Rota")
             c = Canvas(self.screen)
             c.put(1, 0, "HOST AVCISI    /    Ping", ACCENT, bold=True)
             c.rule(2)
@@ -174,6 +219,8 @@ class App:
                 filled = max(0, c.w - 2) * len(results) // total
                 c.put(6, 0, "█" * filled + "░" * (c.w - 2 - filled), ACCENT)
                 c.put(8, 0, f"{len(results)} / {total}    ·    {reachability.summary(results)}")
+            if route:
+                c.put(9, 0, route.brief, DIM)
             c.put(10, 0, "Esc  İptal et ve önceki sonuçlara dön", DIM)
             c.show()
             return self.screen.getch() not in (27, ord("q"), ord("Q"))
@@ -186,6 +233,8 @@ class App:
         if devices is None:
             self.notice("Ping iptal edildi. Önceki sonuçlar korundu.")
             return
+        if route:
+            devices.route = route
         self.source, self.checked = None, network
         self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
         self.reference, self.baseline = None, []
@@ -207,6 +256,10 @@ class App:
     def settings(self):
         result = dialogs.scan_settings(self.screen, self.options)
         if result is not None:
+            if self.options.route_mode == "off" and result.route_mode != "off" and self.auto_mask:
+                self.inputs[1] = Editor(limit=15)
+                self.auto_mask = False
+            self.route_preview = None
             self.options = result
             if self.settings_path is not None:
                 try:
@@ -214,7 +267,8 @@ class App:
                 except (OSError, ValueError) as exc:
                     self.notice(f"Ayarlar kaydedilemedi. Yalnızca bu oturumda geçerli · {exc}", True)
                     return
-            self.notice(f"Tarama ayarları güncellendi  ·  Motor: {result.engine}  ·  A ile düzenleyin")
+            status = choice_label("route_mode", result.route_mode)
+            self.notice(f"Motor: {result.engine}  ·  V Rota: {status}  ·  A Ayarlar")
 
     def selected_ip(self):
         if self.tab == 1 and self.rows:
@@ -255,6 +309,8 @@ class App:
         c.rule(2)
         elapsed = int(time.monotonic() - started)
         c.put(4, 0, f"{plan.target}    ·    {self.mode_name(plan)}    ·    {elapsed} sn")
+        if self.options.route_mode != "off" and self.route_preview:
+            c.put(5, 0, "Rota örneği · " + self.route_preview.brief, DIM)
         y = 6
         if self.progress:
             step = scanner.percent(output)
@@ -275,6 +331,17 @@ class App:
         return self.screen.getch() not in (27, ord("q"), ord("Q"), 3)
 
     def run_plan(self, plan):
+        route = self.preview(scope(plan.target), refresh=True)
+        if route:
+            if route.kind in ("missing", "blocked"):
+                raise ValueError("Hedef için kullanılabilir sistem rotası yok. V · Rota")
+            if (self.tab == 0 and self.auto_mask and route.kind != "direct"
+                    and scope(plan.target).prefixlen < 32):
+                raise ValueError("Rota değişti. Otomatik maske yerine kapsamı doğrulayın.")
+            if plan.stealth and route.kind in ("tunnel", "routed"):
+                raise ValueError("Düşük Trafik Modu uzak rotada ARP ile doğrulanamaz. V · Rota")
+            if self.options.route_mode == "report" and not plan.deep:
+                plan = replace(plan, report_route=json.dumps(route.record()))
         started = time.monotonic()
         self.screen.timeout(0)
         try:
@@ -295,6 +362,7 @@ class App:
             try:
                 report = deep.parse_payload(result.output)
                 devices = deep.devices_from_report(report)
+                devices.route = route
             except ValueError as exc:
                 self.notice(f"Derin tarama çıktısı okunamadı: {exc}", True)
                 dialogs.details(self.screen, f"Derin tarama   /   {plan.target}", [
@@ -307,7 +375,7 @@ class App:
             self.network, self.devices = scope(plan.target), devices
             save_error = None
             try:
-                self.source = reports.save(integration.default_folder(), "CSV", devices,
+                self.source = reports.save(integration.default_folder(), "CSV", self.export_inventory(devices),
                                            network=self.network, script=True)
             except (OSError, ValueError) as exc:
                 save_error = exc
@@ -328,6 +396,9 @@ class App:
             return
         try:
             self.open_file(path)
+            if route:
+                self.devices.route = route
+                self.refresh()
         except (OSError, ValueError, RuntimeError) as exc:
             self.notice(f"Tarama raporu okunamadı: {exc}", True)
             return
@@ -361,6 +432,8 @@ class App:
                 return
         metrics = getattr(self.rows, "metrics", None)
         measurements = metrics.details() if metrics else []
+        if self.options.route_mode != "off" and getattr(self.rows, "route", None):
+            measurements.extend(self.rows.route.details())
         if self.ping_report:
             ok, silent, failed = reachability.counts(self.rows)
             dialogs.details(self.screen, "Ping   /   Erişilebilirlik", [
@@ -476,7 +549,11 @@ class App:
             self.auto_mask = False
             self.apply()
             self.focus = 2
-            self.notice(f"{name} seçildi  ·  {self.network}")
+            route = self.preview(self.network, refresh=True)
+            if route and route.interface and route.interface != name:
+                self.notice(f"L seçimi {name} · Örnek IP rotası {route.interface} · V Ayrıntı", True)
+            else:
+                self.notice(f"{name} · {self.network} · L yalnızca adres ve maske seçer.")
 
     def apply_scope(self):
         self.apply()
@@ -491,7 +568,16 @@ class App:
         value = self.inputs[0].value.strip()
         if not value or "/" in value or self.inputs[1].value.strip():
             return False
-        prefix, source = local.suggest_prefix(value)
+        route = None
+        if self.options.route_mode != "off":
+            try:
+                route = self.preview(scope(value), refresh=True)
+            except ValueError:
+                return False
+            if route.kind != "direct":
+                self.notice("Tek IP korundu · Alt ağ için maskeyi açıkça girin.")
+                return False
+        prefix, source = local.suggest_prefix(value, route.interface if route else None)
         if not prefix or (typing and int(prefix) < 24):
             return False
         self.inputs[1] = Editor(prefix, 15)
@@ -514,7 +600,17 @@ class App:
             version = f"v{__version__}"
         c.put(0, c.w - width(version), version, HEAD)
         c.put(3, 0, "HOST AVCISI", ACCENT, bold=True)
-        c.put(3, 16, "local network console", DIM)
+        if self.options.route_mode == "off":
+            c.put(3, 16, "local network console", DIM)
+        else:
+            route = getattr(self.devices, "route", None)
+            if self.tab == 0:
+                try:
+                    route = self.preview(self.draft())
+                except ValueError:
+                    route = None
+            info = route.brief if route else ("Hedef girin" if self.tab == 0 else "Kayıt yok")
+            c.put(3, 14, "V Rota · " + info, ACCENT, c.w - 14)
         x = 0
         for i, title in enumerate(TABS):
             shortcut = f"F{i+1}/{('K', 'E', 'F', 'R')[i]}" if c.w >= 70 else f"F{i+1}"
@@ -725,7 +821,11 @@ class App:
         c.put(11, 0, "Hedef klasör", DIM)
         c.put(12, 0, " " + clean(self.folder), ACTIVE if self.focus == 1 else PANEL, c.w)
         c.button(14, 0, "Kaydet", self.focus == 2)
-        c.put(15, 0, "Her kayıt için yeni dosya oluşturulur.", DIM)
+        if getattr(self.rows, "route", None) and self.options.route_mode != "off":
+            note = "Rota bilgisi kaydedilecek." if self.options.route_mode == "report" else "Rota yalnızca ekranda."
+            c.put(15, 0, note, DIM)
+        else:
+            c.put(15, 0, "Her kayıt için yeni dosya oluşturulur.", DIM)
 
     def export_key(self, key):
         if not self.has_data:
@@ -747,10 +847,11 @@ class App:
             else:
                 self.busy("Rapor kaydediliyor…")
                 fmt = reports.FORMATS[self.format]
+                export = self.export_inventory(self.rows)
                 if fmt == "CSV":
-                    path = integration.export_csv(self.folder, self.rows)
+                    path = integration.export_csv(self.folder, export)
                 else:
-                    path = reports.save(self.folder, fmt, self.rows, self.network)
+                    path = reports.save(self.folder, fmt, export, self.network)
                 lines = [("Dosya", clean(path)), ("Adres" if self.ping_report else "Cihaz", str(len(self.rows)))]
                 if self.notifications:
                     try:
@@ -827,6 +928,8 @@ class App:
             self.apply_scope()
         elif key == "\x0c" and self.tab == 0:
             self.clear_scope()
+        elif key == "v":
+            self.route_details()
         elif key == "a":
             self.settings()
         elif key == "l":
