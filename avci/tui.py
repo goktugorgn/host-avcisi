@@ -133,6 +133,7 @@ class App:
         self.notifications, self.progress = False, True
         self.stealth = False
         self.settings_path = settings_path
+        self.update_checked = False
         self.pending_update = None
         self.restart_required = False
         self.route_preview = None
@@ -151,6 +152,7 @@ class App:
         else:
             self.refresh()
         if self.settings_path is not None:
+            self.update_checked, self.pending_update = upgrade.last_check(self.settings_path)
             try:
                 self.options = preferences.load(self.settings_path)
             except (OSError, ValueError) as exc:
@@ -491,7 +493,8 @@ class App:
 
     def check_upgrade(self):
         self.busy("GitHub · main dalı kontrol ediliyor…")
-        self.pending_update = upgrade.check()
+        self.pending_update = upgrade.check(settings_path=self.settings_path)
+        self.update_checked = True
         if not self.pending_update:
             self.notice("Host Avcısı güncel.")
             return
@@ -639,6 +642,24 @@ class App:
         self.focus = 0
         self.notice("IP filtresi kaldırıldı.")
 
+    def draw_update_status(self, c):
+        if self.restart_required:
+            label, color = "Yeniden açın", GOOD
+        elif self.pending_update:
+            color = WARN
+            if self.pending_update.version:
+                number = f"v{self.pending_update.version}"
+                available = c.w - width(ASCII_LOGO[1]) - 1
+                label = next(text for text in (f"Güncel sürüm {number}", f"Yeni {number}", number)
+                             if width(text) <= available)
+            else:
+                label = f"Commit {self.pending_update.target[:8]}"
+        elif self.update_checked:
+            label, color = "Güncel", GOOD
+        else:
+            return
+        c.put(1, c.w - width(label), label, color, bold=True)
+
     def header(self, c):
         for row, logo in enumerate(ASCII_LOGO):
             c.put(row, 0, logo, HEAD, min(width(logo), c.w), True)
@@ -646,6 +667,7 @@ class App:
         if width(ASCII_LOGO[0]) + 1 + width(version) > c.w:
             version = f"v{__version__}"
         c.put(0, c.w - width(version), version, HEAD)
+        self.draw_update_status(c)
         c.put(3, 0, "HOST AVCISI", ACCENT, bold=True)
         if self.options.route_mode == "off":
             c.put(3, 16, "local network console", DIM)
@@ -675,17 +697,12 @@ class App:
             c.put(c.height - 3, 0,
                   "P Ping  T Tara  Z Düşük trafik  X Derin  A Ayarlar  L Ağ  Q Çık", DIM)
             hint = "^F Filtre  ^L Temizle  Tab/Oklar  Enter Onayla  F1-F4 Sekme"
-            if self.pending_update or self.restart_required:
-                if self.restart_required:
-                    label = "Güncellendi · Yeniden açın"
-                elif self.pending_update.version:
-                    label = f"Y Güncelle · Yeni sürüm v{self.pending_update.version}"
-                else:
-                    label = f"Y Güncelle · Commit {self.pending_update.target[:8]}"
+            if self.pending_update:
+                label = "Y Güncelle"
                 x = c.w - width(label)
                 if width(hint) + 2 > x:
                     hint = "Tab Seç  Enter Onayla"
-                c.put(c.height - 2, x, label, GOOD if self.restart_required else WARN, bold=True)
+                c.put(c.height - 2, x, label, WARN, bold=True)
             # Only effective privileges count. A cached sudo login does not elevate the UI.
             if os.geteuid() == 0:
                 source = "sudo" if os.environ.get("SUDO_USER") else "root"
@@ -1024,7 +1041,8 @@ class App:
         if hasattr(curses, "set_escdelay"):
             curses.set_escdelay(60)
         try:
-            first = self.settings_path is not None and not self.settings_path.with_name("update-asked").exists()
+            first = (self.settings_path is not None and not self.update_checked
+                     and not self.settings_path.with_name("update-asked").exists())
         except OSError:
             first = False
         while True:

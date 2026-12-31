@@ -9,11 +9,13 @@ from avci.tui import ASCII_LOGO, App, table_columns
 
 class LayoutTests(unittest.TestCase):
     @patch("avci.widgets.curses.has_colors", return_value=False)
-    def test_update_above_privileges_on_main_menu(self, _colors):
+    def test_update_below_version_and_shortcut_above_privileges(self, _colors):
         app = App()
         screen = Mock()
         for cols in (68, 110):
-            for version, label in (("3.10.0", "Yeni sürüm v3.10.0"), ("", "Commit abcdef12")):
+            for version, label in (("3.9.7", "Güncel sürüm v3.9.7"),
+                                   ("3.10.0", "Yeni v3.10.0" if cols == 68 else "Güncel sürüm v3.10.0"),
+                                   ("", "Commit abcdef12")):
                 with self.subTest(cols=cols, version=version):
                     app.pending_update = upgrade.Update("12345678", "abcdef1234", version)
                     screen.getmaxyx.return_value = (21, cols)
@@ -27,8 +29,25 @@ class LayoutTests(unittest.TestCase):
                     app.header(canvas)
                     app.draw_scope(canvas)
                     self.assertIn("Enter Onayla", "".join(grid[-2]))
-                    self.assertTrue("".join(grid[-2]).endswith(f"Y Güncelle · {label}  "))
+                    self.assertTrue("".join(grid[1]).startswith("  " + ASCII_LOGO[1] + " "))
+                    self.assertTrue("".join(grid[1]).endswith(f"{label}  "))
+                    self.assertTrue("".join(grid[-2]).endswith("Y Güncelle  "))
                     self.assertIn("Yönetici yetkisi", "".join(grid[-1]))
+
+    def test_current_only_after_successful_check_on_all_tabs(self):
+        app = App()
+        canvas = Mock(height=21, w=64)
+        app.header(canvas)
+        self.assertFalse(any(call.args[0] == 1 and call.args[1] > 0 for call in canvas.put.call_args_list))
+        app.update_checked = True
+        for app.tab in range(4):
+            canvas.reset_mock()
+            app.header(canvas)
+            canvas.put.assert_any_call(1, 58, "Güncel", widgets.GOOD, bold=True)
+        app.restart_required = True
+        canvas.reset_mock()
+        app.header(canvas)
+        canvas.put.assert_any_call(1, 52, "Yeniden açın", widgets.GOOD, bold=True)
 
     def test_privilege_badge_is_right_aligned_and_only_on_main_menu(self):
         app = App()

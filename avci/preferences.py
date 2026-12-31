@@ -30,7 +30,10 @@ def load(path):
 
 
 def save(path, options):
-    values = asdict(validate_options(options))
+    save_json(path, asdict(validate_options(options)))
+
+
+def save_json(path, values):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-")
     try:

@@ -17,10 +17,11 @@ def main():
         if args.rapor:
             parser.error("--upgrade ile rapor yolu birlikte kullanılamaz.")
         from . import upgrade
+        from .preferences import settings_path
         try:
             if input("GitHub’da commit ve sürüm kontrol edilsin mi? [e/H] ").strip().lower() not in ("e", "evet"):
                 return 0
-            update = upgrade.check()
+            update = upgrade.check(settings_path=settings_path())
             if not update:
                 print("Host Avcısı güncel.")
             elif input(f"{update.summary} yüklensin mi? [e/H] ").strip().lower() in ("e", "evet"):

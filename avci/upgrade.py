@@ -1,13 +1,14 @@
 """Update the checkout in place without resetting local files or switching branches."""
 from dataclasses import dataclass
 from http.client import HTTPException
+import json
 import os
 import re
 from pathlib import Path
 import subprocess
 from urllib.request import urlopen
 
-from . import __version__
+from . import __version__, preferences
 from .integration import ROOT
 
 ORIGINS = {
@@ -97,11 +98,40 @@ class Update:
         return f"Güncellendi · {self.target[:8]} · Uygulamayı yeniden açın."
 
 
-def check():
+def last_check(settings_path):
+    """Restore a successful check only for the original or updated checkout."""
+    path = settings_path.with_name("update-check.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return False, None
+        current, target, version = data["current"], data["target"], data["version"]
+        if not all(isinstance(sha, str) and re.fullmatch("[0-9a-f]{40}", sha) for sha in (current, target)):
+            return False, None
+        if not isinstance(version, str) or (version and not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){2}", version)):
+            return False, None
+        head = _git("rev-parse", "HEAD")
+    except (OSError, ValueError, KeyError):
+        return False, None
+    if head == target:
+        return True, None
+    if head == current:
+        return True, Update(current, target, version)
+    return False, None
+
+
+def check(*, settings_path=None):
     current = _current()
     ref = _git("ls-remote", "--exit-code", "origin", "refs/heads/main", network=True)
     match = re.fullmatch(r"([0-9a-f]{40})\trefs/heads/main", ref)
     if not match:
         raise ValueError("GitHub main dalı doğrulanamadı.")
     target = match[1]
-    return None if current == target else Update(current, target, _newer_version(target))
+    version = _newer_version(target) if current != target else ""
+    if settings_path is not None:
+        try:
+            preferences.save_json(settings_path.with_name("update-check.json"),
+                                  {"current": current, "target": target, "version": version})
+        except OSError:
+            pass  # A read-only settings directory must not block updates.
+    return None if current == target else Update(current, target, version)

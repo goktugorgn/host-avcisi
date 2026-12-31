@@ -17,6 +17,7 @@ class UpdateTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.remote = Path(folder.name) / "local upstream"
         self.checkout = Path(folder.name) / "local checkout"
+        self.settings_path = Path(folder.name) / "config" / "settings.json"
         self.remote.mkdir()
         self.git(self.remote, "init", "-q")
         self.git(self.remote, "symbolic-ref", "HEAD", "refs/heads/main")
@@ -41,6 +42,59 @@ class UpdateTests(unittest.TestCase):
         (self.remote / "app.txt").write_text(value)
         self.git(self.remote, "add", ".")
         self.git(self.remote, "commit", "-qm", value)
+
+    def test_current_survives_reopen_and_failed_check(self):
+        app = App(settings_path=self.settings_path)
+        self.assertFalse(app.update_checked)
+        app.screen = Mock()
+        app.progress = False
+        with patch("avci.tui.dialogs.choose", return_value=1):
+            app.handle("y")
+        self.assertTrue(app.update_checked)
+        self.assertIsNone(app.pending_update)
+        with patch.object(upgrade, "check", side_effect=ValueError("offline")) as check:
+            reopened = App(settings_path=self.settings_path)
+            check.assert_not_called()
+            self.assertTrue(reopened.update_checked)
+            reopened.screen = Mock()
+            reopened.progress = False
+            with self.assertRaisesRegex(ValueError, "offline"):
+                reopened.check_upgrade()
+        self.assertTrue(App(settings_path=self.settings_path).update_checked)
+
+    @patch("avci.upgrade.__version__", "3.9.6")
+    def test_deferred_update_restored_offline_then_applied(self):
+        self.commit("two")
+        app = App(settings_path=self.settings_path)
+        app.screen = Mock()
+        app.progress = False
+        with patch("avci.tui.dialogs.choose", side_effect=[1, None]):
+            app.handle("y")
+        self.request.reset_mock()
+        with patch.object(upgrade, "_git", wraps=upgrade._git) as git:
+            reopened = App(settings_path=self.settings_path)
+            git.assert_called_once_with("rev-parse", "HEAD")
+        self.request.assert_not_called()
+        self.assertEqual(reopened.pending_update.version, "4.0.0")
+        self.assertFalse((self.checkout / ".git/FETCH_HEAD").exists())
+        reopened.screen = Mock()
+        reopened.progress = False
+        with patch("avci.tui.dialogs.choose", return_value=1):
+            reopened.handle("Y")
+        self.assertTrue(reopened.restart_required)
+        updated = App(settings_path=self.settings_path)
+        self.assertTrue(updated.update_checked)
+        self.assertIsNone(updated.pending_update)
+
+    def test_invalid_or_unrelated_check_is_ignored(self):
+        self.settings_path.parent.mkdir()
+        cache = self.settings_path.with_name("update-check.json")
+        for content in ("bad", "[]", "{}", '{"current": null, "target": "", "version": ""}'):
+            cache.write_text(content)
+            self.assertFalse(App(settings_path=self.settings_path).update_checked)
+        upgrade.check(settings_path=self.settings_path)
+        self.git(self.checkout, "commit", "--allow-empty", "-qm", "unrelated")
+        self.assertFalse(App(settings_path=self.settings_path).update_checked)
 
     @patch("avci.upgrade.__version__", "3.9.5")
     def test_check_then_apply_with_local_database(self):
