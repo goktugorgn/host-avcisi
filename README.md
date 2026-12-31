@@ -6,16 +6,22 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.4-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.5-blue.svg)](#)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.4
+# Host Avcısı 3.9.5
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
 [Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+
+### 3.9.5 sürümündeki değişiklikler
+
+- [Tek satırda kurulum](#tek-satırda-kurulum) macOS ve Linux’ta eksik bağımlılıkları listeler ve onayınızla paket yöneticisinden kurmayı dener.
+- İlk açılışta GitHub’da güncelleme kontrolü için izin istenir. Sonraki kontrolleri `Y` veya `hostavcisi --upgrade` ile başlatabilirsiniz. Yükleme için ayrıca onay gerekir.
+- [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) varsayılan olarak kapalıdır. Ayarlardan yalnızca ekranda göstermeyi veya raporlara da kaydetmeyi seçebilirsiniz. `V` ile ayrıntıları açabilirsiniz.
 
 ### 3.9.4 sürümündeki değişiklikler
 
@@ -237,7 +243,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.4  ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.5  ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
