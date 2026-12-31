@@ -76,7 +76,8 @@ with patch.object(scanner, "run", fake_run), \\
                      XDG_CONFIG_HOME=str(self.home / ".config"), PYTHONUTF8="1"),
             stdin=self.slave, stdout=self.slave, stderr=self.slave)
         self.addCleanup(self.stop)
-        self.expect("Betik işlemleri")
+        self.expect("güncelleme kontrol edilsin mi?")
+        self.expect("Betik işlemleri", "\r")
 
     def stop(self):
         if self.proc.poll() is None:
@@ -157,6 +158,17 @@ with patch.object(scanner, "run", fake_run), \\
         self.expect("Kaydedildi", "\r")
         self.quit()
         self.assertEqual(len(list(self.folder.glob("*.csv"))), 2)
+
+    def test_reopen_skips_prompt_and_manual_check_can_be_declined(self):
+        self.quit()
+        self.proc = subprocess.Popen([sys.executable, str(COMMAND)], cwd=self.home,
+            env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home),
+                     XDG_CONFIG_HOME=str(self.home / ".config"), PYTHONUTF8="1"),
+            stdin=self.slave, stdout=self.slave, stderr=self.slave)
+        self.expect("Betik işlemleri")
+        self.expect("güncelleme kontrol edilsin mi?", "y")
+        self.expect("Betik işlemleri", "\r")
+        self.quit()
 
     def test_cancel_update_and_settings(self):
         self.expect("IEEE üretici listesi", "u")

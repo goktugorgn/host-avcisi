@@ -174,7 +174,7 @@ Port modu seçimi motorun hız/timeout ayarlarından bağımsızdır; `well_know
 
 ### Tek satırda kurulum
 
-macOS ve Linux için Git, Bash ve `curses` destekli Python 3.9 veya üzeri gerekir. Aşağıdaki komutu kendi kullanıcınızla çalıştırın.
+İlk indirme için Git ve Bash gerekir. Komutu kendi kullanıcınızla çalıştırın. Kurulum eksik bağımlılıkları listeler ve paket kurmadan önce izin ister. Varsayılan yanıt **Hayır**.
 
 ```bash
 git clone --depth 1 --branch main https://github.com/goktugorgn/host-avcisi.git "$HOME/.local/share/host-avcisi" && bash "$HOME/.local/share/host-avcisi/install.sh"
@@ -186,7 +186,7 @@ git clone --depth 1 --branch main https://github.com/goktugorgn/host-avcisi.git 
 "$HOME/.local/bin/hostavcisi"
 ```
 
-Kurulum, Git kopyasını `~/.local/share/host-avcisi` altında tutar ve `~/.local/bin/hostavcisi` bağlantısını oluşturur. Bu nedenle proje klasörünü yerinde bırakın. Aynı adlı başka bir dosya veya bağlantı varsa kurulum onu koruyarak durur. Kurulum `sudo` istemez, kabuk ayarlarını değiştirmez ve tarama başlatmaz.
+Kurulum, Git kopyasını `~/.local/share/host-avcisi` altında tutar ve `~/.local/bin/hostavcisi` bağlantısını oluşturur. Bu nedenle proje klasörünü yerinde bırakın. Aynı adlı başka bir dosya veya bağlantı varsa kurulum onu koruyarak durur. Başlatıcı kullanıcı dizinine kurulur. Kabuk ayarları değiştirilmez ve tarama başlatılmaz. Linux sistem paketleri için paket yöneticisi `sudo` isteyebilir.
 
 `~/.local/bin` zaten `PATH` içindeyse **`hostavcisi`** yazmanız yeterlidir. Aksi halde aşağıdaki satırı mevcut terminalde çalıştırın. Kalıcı olması için aynı satırı Zsh kullanıyorsanız `~/.zshrc`, Bash kullanıyorsanız `~/.bashrc` dosyanıza ekleyebilirsiniz.
 
@@ -194,19 +194,41 @@ Kurulum, Git kopyasını `~/.local/share/host-avcisi` altında tutar ve `~/.loca
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Güncelleme ve mevcut Git kopyası
+### Bağımlılık kontrolü
 
-Tek satırlık kurulumla oluşturduğunuz kopyayı güncellemek için aşağıdaki komutu kullanın. Git yalnızca doğrudan ileri alınabilen güncellemeleri uygular.
+Proje dizininde aşağıdaki komutları kullanabilirsiniz.
+
+| Komut | İşlem |
+| --- | --- |
+| `bash install.sh` | Eksikleri gösterir. Onay verirseniz paket yöneticisiyle kurmayı dener, tekrar denetler ve başlatıcıyı hazırlar. |
+| `bash install.sh --check` | Yalnızca kontrol eder. Eksik varsa çıkış kodu 1 olur. |
+| `bash install.sh --no-deps` | Sistem paketlerine dokunmadan mevcut Python ortamıyla başlatıcıyı kurar. |
+
+Kurulum Python 3.9+ ve `curses` desteğini, Git, curl, Nmap, Naabu, RustScan ve ProjectDiscovery HTTPX komutlarını denetler. Linux’ta ayrıca `ip`, `ping` ve `arp` kontrol edilir. Python HTTPX istemcisi ProjectDiscovery aracı olarak kabul edilmez. Bazı Linux dağıtımlarında bu araç [`httpx-toolkit`](https://www.kali.org/tools/httpx-toolkit/) adıyla sunulur.
+
+- **macOS** üzerinde mevcut Homebrew kullanılır. Homebrew otomatik kurulmaz. Paket listesinde [Nmap](https://formulae.brew.sh/formula/nmap), [Naabu](https://formulae.brew.sh/formula/naabu), [RustScan](https://formulae.brew.sh/formula/rustscan) ve [HTTPX](https://formulae.brew.sh/formula/httpx) bulunur.
+- **Linux** üzerinde APT, DNF ve pacman desteklenir. Homebrew zaten varsa ortak paketler için tercih edilir. Linux sistem araçları dağıtımın paket yöneticisiyle kurulur.
+- Paket bulunabilirliği dağıtıma ve etkin depolara bağlıdır. Betik yeni paket deposu eklemez. Bulunamayan veya kurulamayan araçlar son kontrolde listelenir. Python ortamı uygunsa yerel rapor arayüzü yine kurulabilir.
+
+### GitHub güncellemesi
+
+**İlk açılışta** uygulama GitHub’da güncelleme kontrolü için izin ister. **Hayır** varsayılandır. Bir yanıt seçildiğinde yalnızca sorunun gösterildiği bilgisi, ayar klasöründeki `update-asked` dosyasına kaydedilir. Sonraki açılışlarda arka planda kontrol yapılmaz.
+
+Ana ekranda **Y · Güncelle** ile veya terminalden aşağıdaki komutla tekrar kontrol edebilirsiniz.
 
 ```bash
-git -C "$HOME/.local/share/host-avcisi" pull --ff-only && bash "$HOME/.local/share/host-avcisi/install.sh"
+"$HOME/.local/bin/hostavcisi" --upgrade
 ```
 
-**Daha önce klonladıysanız** kendi proje klasörünüzde `bash install.sh` çalıştırabilirsiniz. Eksik bir gereksinimi tamamladıktan sonra da aynı komutu tekrarlayabilirsiniz. Bağlantı bu kopyayı gösteriyorsa yeniden oluşturulmaz.
+Kontrol izni yalnızca GitHub’daki `main` dalının son commit kimliğini sorgular. Değişiklik varsa önce mevcut ve yeni kimlik gösterilir. İndirme ve yükleme için **ayrıca onay** gerekir. Güncelleme tamamlandığında uygulamayı kendiniz yeniden açın. Bu işlem bağımlılıkları güncellemez. **U** yalnızca IEEE üretici listesini günceller.
+
+Güncelleyici resmi GitHub deposunun `main` dalında çalışır ve yalnızca ileri yönde güncelleme yapar. Yerel değişiklikler, başka bir dal veya farklı bir uzak depo varsa işlem durur. Yerel `mac-vendor.txt` güncellemesi, gelen değişikliklerle çakışmadığı sürece korunur. Ayarlar ve raporlar silinmez.
+
+**Önceki kurulumlarda** `--upgrade` henüz yoksa kendi proje klasörünüzde `git pull --ff-only` ile yeni kodu bir kez alın ve `bash install.sh` çalıştırın.
 
 ### Çalıştırma gereksinimleri
 
-Arayüz için en az **68 sütun × 21 satır** boyutunda UTF-8 destekli terminal gerekir. Kurulum betiği Python ortamını ve proje dosyalarını denetler. Sistem paketlerini veya harici ağ araçlarını kurmaz. Yerel raporları incelemek için `pip` ya da `sudo` gerekmez. Ağ ve derin tarama için `nmap` gerekir. Diğer araçlar ilgili özelliklere göre isteğe bağlıdır.
+Arayüz için en az **68 sütun × 21 satır** boyutunda UTF-8 destekli terminal gerekir. Arayüz için Python 3.9 veya üzeri ve `curses` desteği gerekir. Yerel raporları incelemek için `pip` ya da `sudo` gerekmez. Ağ ve derin tarama için `nmap` gerekir. Diğer araçlar ilgili özelliklere göre isteğe bağlıdır.
 
 Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü açar. Kayıtlı bir envanteri açmak için `./hostavcisi rapor.csv` kullanabilirsiniz.
 
@@ -228,7 +250,7 @@ Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, s
   │ Alt ağ  /  maske                               │   │  D  Altyapı özeti       I  İşlem durumu      …    │
   │  otomatik                                      │   │  M  MAC üreticisi       T  Ağ tara                │
   │  P Ping başlat  Ctrl+F Filtrele                │   │  Z  Düşük Trafik Modu Kapalı                      │
-  │  L Ağ arayüzü   Ctrl+L Temizle                 │   │  X  Derin tarama                                  │
+  │  L Ağ arayüzü   Ctrl+L Temizle                 │   │  X  Derin tarama         Y  Uygulama güncelle     │
   └────────────────────────────────────────────────┘   └───────────────────────────────────────────────────┘
     IP girin veya L ile ağ arayüzü seçin. A: Ayarlar
     Motor: auto   ·   normal   ·   A ile tarama ayarlarını düzenleyin
@@ -271,6 +293,7 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 - `A` tarama ayarlarını açar: motor seçimi, portlar, hız, zaman aşımı, retry, ulimit, batch, Nmap zamanlaması ve HTTPX seçenekleri.
 - `L` yerel **ağ arayüzü** adreslerini listeler; `Ctrl+F` kapsamı uygular, `Ctrl+L` IP filtresini temizler.
 - `M` yerel `mac-vendor.txt` dosyasından üretici arar. `U` onayınızla IEEE üretici listesini indirip doğruladıktan sonra bu dosyayı değiştirir.
+- `Y` GitHub güncelleme kontrolünü açar. Kontrol ve yükleme ayrı ayrı onay ister.
 - `N` kayıt bildirimini, `I` işlem durumu gösterimini açıp kapatır.
 - `Tab` odağı değiştirir, `Ctrl+U` etkin alanı temizler, `Esc` geri döner, `Q` uygulamayı kapatır.
 

@@ -13,6 +13,23 @@ bin="$HOME/.local/bin"
 link="$bin/hostavcisi"
 entry="$root/hostavcisi"
 
+mode="${1:-install}"
+[[ $# -le 1 ]] || fail "Kullanım · bash install.sh [--check|--no-deps]"
+case "$mode" in
+  install|--no-deps|--check) ;;
+  *) fail "Kullanım · bash install.sh [--check|--no-deps]" ;;
+esac
+if [[ "$mode" != --check && ( -e "$link" || -L "$link" ) && ! ( -L "$link" && "$link" -ef "$entry" ) ]]; then
+  fail "$link başka bir dosya veya bağlantı. Mevcut öğe korundu."
+fi
+source "$root/tools/dependencies.sh"
+if [[ "$mode" == --check ]]; then
+  dependencies --check
+  exit 0
+fi
+if [[ "$mode" == install ]] && ! dependencies install; then
+  printf 'Bazı bağımlılıklar eksik. Yalnızca kullanılabilir özellikler çalışacak.\n' >&2
+fi
 command -v python3 >/dev/null || fail "Python 3.9 veya üzeri gerekli."
 python3 -I -B -c '
 import sys

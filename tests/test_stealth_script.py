@@ -40,6 +40,7 @@ class StealthScriptTests(unittest.TestCase):
                           'echo "127.0.0.1:8080"\n')
         tool("httpx", 'printf "%s\\n" "$*" >> "@LOG@"\n'
                       'echo \'{"url":"http://127.0.0.1:8080","ip":"127.0.0.1","title":"Stealth Test","tech":["nginx"]}\'\n')
+        (binary / "httpx-toolkit").symlink_to("httpx")
         tool("arp", 'echo "? (127.0.0.1) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"\n')
         tool("osascript", "exit 0\n")
         env = dict(os.environ, HOME=str(folder), PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""))

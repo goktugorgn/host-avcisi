@@ -20,8 +20,8 @@ class InstallTests(unittest.TestCase):
         self.link = self.home / ".local" / "bin" / "hostavcisi"
         self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.link.parent) + os.pathsep + os.environ["PATH"])
 
-    def install(self):
-        return subprocess.run(["/bin/bash", str(ROOT / "install.sh")], env=self.env,
+    def install(self, *args, answer=""):
+        return subprocess.run(["/bin/bash", str(ROOT / "install.sh"), *(args or ["--no-deps"])], env=self.env, input=answer,
                               cwd=self.home, text=True, capture_output=True, timeout=20)
 
     def test_install_twice_and_launch_outside_checkout(self):
@@ -54,3 +54,72 @@ class InstallTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Python", result.stderr)
         self.assertFalse(self.link.is_symlink())
+
+    def fixture(self, platform, manager):
+        # Only these commands are available, including a mock package manager.
+        import shutil
+        self.tools = self.home / "tools"
+        self.tools.mkdir()
+        self.env.update(PATH=str(self.tools), FAKE_TOOLS=str(self.tools))
+        for name in ("bash", "python3", "dirname", "mkdir", "ln", "chmod"):
+            (self.tools / name).symlink_to(shutil.which(name))
+        self.tool("uname", "echo " + platform)
+        self.tool("sudo", 'exec "$@"')
+        self.tool("git")
+        self.tool("curl")
+        self.tool("nmap")
+        self.tool(manager, """
+echo "$*" >> "$HOME/log"
+for item in "$@"; do
+    case "$item" in
+        iproute2|iproute) item=ip ;;
+        iputils|iputils-ping) item=ping ;;
+        net-tools) item=arp ;;
+        naabu|rustscan|httpx|httpx-toolkit) ;;
+        *) continue ;;
+    esac
+    printf '#!/bin/sh\\necho "-tech-detect -status-code"\\n' > "$FAKE_TOOLS/$item"
+    chmod +x "$FAKE_TOOLS/$item"
+done
+""")
+
+    def tool(self, name, body="exit 0"):
+        path = self.tools / name
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+
+    def test_brew_only_installs_missing_and_rechecks(self):
+        self.fixture("Darwin", "brew")
+        self.tool("httpx", "echo 'Python httpx'")
+        result = self.install("install", answer="e\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("doğrulanamadı", result.stdout)
+        self.assertIn("Bağımlılıklar hazır", result.stdout)
+        self.assertEqual(self.install("--check").returncode, 0)
+        self.assertEqual((self.home / "log").read_text(), "install naabu rustscan httpx\n")
+
+    def test_no_confirmation_and_check_never_install_packages(self):
+        self.fixture("Darwin", "brew")
+        self.assertNotEqual(self.install("--check").returncode, 0)
+        self.assertFalse(self.link.is_symlink())
+        self.assertEqual(self.install("install", answer="\n").returncode, 0)
+        self.assertFalse((self.home / "log").exists())
+
+    def test_linux_native(self):
+        self.fixture("Linux", "apt-get")
+        result = self.install("install", answer="evet\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Bağımlılıklar hazır", result.stdout)
+        packages = (self.home / "log").read_text()
+        for name in ["naabu", "rustscan", "httpx-toolkit", "iproute2", "iputils-ping", "net-tools"]:
+            self.assertIn("install --no-remove -y " + name, packages)
+        self.assertNotIn("nmap", packages)
+
+    def test_unavailable_package_reported(self):
+        self.fixture("Linux", "apt-get")
+        self.tool("apt-cache", '[ "$2" != "rustscan" ]')
+        result = self.install("install", answer="e\n")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Hâlâ eksik veya uyumsuz · rustscan", result.stderr)
+        self.assertNotIn("rustscan", (self.home / "log").read_text())
+        self.assertNotEqual(self.install("--check").returncode, 0)

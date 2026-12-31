@@ -11,7 +11,26 @@ def main():
     parser = argparse.ArgumentParser(prog="hostavcisi", description="Host Avcısı · Ağ taraması ve raporlar")
     parser.add_argument("rapor", type=Path, nargs="?", help="Açılacak CSV veya JSON dosyası")
     parser.add_argument("-V", "--version", action="version", version="%(prog)s " + __version__)
+    parser.add_argument("--upgrade", action="store_true", help="GitHub main dalından güncelle")
     args = parser.parse_args()
+    if args.upgrade:
+        if args.rapor:
+            parser.error("--upgrade ile rapor yolu birlikte kullanılamaz.")
+        from . import upgrade
+        try:
+            if input("GitHub’da güncelleme kontrol edilsin mi? [e/H] ").strip().lower() not in ("e", "evet"):
+                return 0
+            update = upgrade.check()
+            if not update:
+                print("Host Avcısı güncel.")
+            elif input(f"{update.current[:8]} → {update.target[:8]} yüklensin mi? [e/H] ").strip().lower() in ("e", "evet"):
+                print(update.apply())
+        except (KeyboardInterrupt, EOFError):
+            print("Güncelleme iptal edildi.")
+            return 1
+        except (OSError, ValueError) as exc:
+            parser.exit(1, clean(exc) + "\n")
+        return 0
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         parser.error("Etkileşimli bir terminal gerekli.")
     try:

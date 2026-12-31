@@ -58,6 +58,9 @@ class LayoutTests(unittest.TestCase):
                 self.assertIn("Ağ arayüzü", "".join(grid[13]))
                 self.assertIn("Filtre", "".join(grid[12]))
                 self.assertIn("Düşük Trafik Modu Kapalı", "".join(grid[12]))
+                self.assertIn("X Derin tarama", "".join(grid[13]))
+                self.assertIn("Y ", "".join(grid[13]))
+                self.assertIn("güncelle", "".join(grid[13]).lower())
 
     @patch("avci.widgets.curses")
     def test_header_and_canvas_use_terminal_background(self, terminal):

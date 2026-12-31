@@ -229,15 +229,19 @@ case "${1:-}" in
     exit 0 ;;
 esac
 
+# Some distributions reserve "httpx" for the Python library's CLI.
+HTTPX_BIN=httpx
+if have httpx-toolkit; then HTTPX_BIN=httpx-toolkit; fi
+
 check_deps() {
   local missing=()
-  for cmd in nmap naabu rustscan httpx; do
+  for cmd in nmap naabu rustscan "$HTTPX_BIN"; do
     if ! have "$cmd"; then missing+=("$cmd"); fi
   done
   if [[ ${#missing[@]} -gt 0 ]]; then
     # Only show if not updating OUI which is a specialized task
     echo "${YLW}[!] Warning: Missing recommended tools:${RST} ${RED}${missing[*]}${RST}"
-    echo "${DIM}  You can install them via Homebrew: brew install nmap naabu rustscan httpx/tap/httpx${RST}"
+    echo "${DIM}  Bağımlılık kontrolü: bash install.sh --check${RST}"
     echo
     if ! have nmap; then
       echo "${RED}❌ Critical: 'nmap' is required as the final fallback engine.${RST}"
@@ -798,7 +802,7 @@ _httpx_rl_display="${HTTPX_RATE_LIMIT:-150}"
 if [[ -z "$HTTPX_RATE_LIMIT" && "$STEALTH" -eq 1 ]]; then _httpx_rl_display=5; fi
 
 if [[ "$NO_INTEL" -eq 0 ]]; then
-  if have httpx; then
+  if have "$HTTPX_BIN"; then
     if [[ "$STEALTH" -eq 1 ]]; then
       echo "  ${ORG}intel=${RST}${YLW}httpx${RST} (timeout=${YLW}${HTTPX_TIMEOUT}s${RST} threads=${YLW}${HTTPX_THREADS}${RST} rate_limit=${YLW}${_httpx_rl_display}${RST} retries=${YLW}0${RST} random_agent=${YLW}on${RST})"
     else
@@ -1329,7 +1333,7 @@ if [[ "$NO_INTEL" -eq 0 ]]; then
       sleep $((RANDOM % 10 + 2))
     fi
 
-    httpx "${HTTPX_ARGS[@]}" -l "$URLS_FILE" > "$HTTPX_JSON" 2>/dev/null || true
+    "$HTTPX_BIN" "${HTTPX_ARGS[@]}" -l "$URLS_FILE" > "$HTTPX_JSON" 2>/dev/null || true
 
     python3 - <<'PY' "$HTTPX_JSON" > "$INTEL_TSV"
 import json, re, sys

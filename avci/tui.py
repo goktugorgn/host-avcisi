@@ -5,7 +5,7 @@ import json
 import os
 import time
 
-from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner
+from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner, upgrade
 from .coverage import Inventory
 from .details import device_sections
 from .model import address_range, clean, compare, scope, select
@@ -465,6 +465,31 @@ class App:
             self.busy("IEEE listesi indiriliyor ve denetleniyor…")
             self.notice(integration.update_database())
 
+    def upgrade_app(self, *, first=False):
+        choice = dialogs.choose(self.screen, "GitHub’da güncelleme kontrol edilsin mi?",
+                                ["Hayır", "Evet, yalnızca kontrol et"])
+        if first and choice is not None:
+            marker = self.settings_path.with_name("update-asked")
+            try:
+                marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                marker.touch(mode=0o600, exist_ok=False)
+            except FileExistsError:
+                pass
+            except OSError:
+                self.notice("İlk açılış tercihi kaydedilemedi.", True)
+        if choice != 1:
+            return
+        self.busy("GitHub · main dalı kontrol ediliyor…")
+        update = upgrade.check()
+        if not update:
+            self.notice("Host Avcısı güncel.")
+            return
+        choice = dialogs.choose(self.screen, "Host Avcısı   /   GitHub güncellemesi", [
+            "Geri dön", f"Güncelle · {update.current[:8]} → {update.target[:8]} · Yeniden açmak gerekir"])
+        if choice == 1:
+            self.busy("Host Avcısı güncelleniyor…")
+            self.notice(update.apply())
+
     def toggle_notifications(self):
         self.notifications = not self.notifications
         self.notice("Rapor kaydında masaüstü bildirimi " + ("açık" if self.notifications else "kapalı"))
@@ -485,6 +510,7 @@ class App:
             ("t", "Ağ tara", self.scan),
             ("z", "Düşük Trafik Modu " + ("Açık" if self.stealth else "Kapalı"), self.toggle_stealth),
             ("x", "Derin tarama", self.deep_scan),
+            ("y", "Güncelle", self.upgrade_app),
         ]
 
     def refresh(self):
@@ -664,9 +690,16 @@ class App:
                 c.put(8 + row, x + 2 + column * action_width,
                       f" {key.upper()}  {label}", ACTIVE if active else PANEL,
                       action_width, active)
+            elif key == "z":
+                color = ACTIVE if active else ACCENT if self.stealth else PANEL
+                c.put(12, x + 2, f" Z {label}", color, c.w - x - 4, active)
             else:
-                color = ACTIVE if active else ACCENT if key == "z" and self.stealth else PANEL
-                c.put(4 + i, x + 2, f" {key.upper()} {label}", color, max(12, c.w - x - 4), active)
+                available = c.w - x - 4
+                left = max(16, available // 2)
+                offset, size = (0, left) if key == "x" else (left, available - left)
+                if key == "y" and size >= 20:
+                    label = "Uygulama güncelle"
+                c.put(13, x + 2 + offset, f" {key.upper()} {label}", ACTIVE if active else PANEL, size, active)
         try:
             net = self.draft()
         except ValueError as exc:
@@ -952,6 +985,10 @@ class App:
         palette()
         if hasattr(curses, "set_escdelay"):
             curses.set_escdelay(60)
+        try:
+            first = self.settings_path is not None and not self.settings_path.with_name("update-asked").exists()
+        except OSError:
+            first = False
         while True:
             c = Canvas(screen)
             if c.w < dialogs.MIN_W or c.height < dialogs.MIN_H:
@@ -959,6 +996,13 @@ class App:
                 c.show()
                 if screen.get_wch() in ("q", "Q", "\x1b"):
                     return
+                continue
+            if first:
+                first = False
+                try:
+                    self.upgrade_app(first=True)
+                except (ValueError, OSError) as exc:
+                    self.notice(exc, True)
                 continue
             self.page = c.height - 15
             self.header(c)
