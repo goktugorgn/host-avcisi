@@ -15,7 +15,7 @@
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
-[Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Kurulum](#kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+[Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
 
 ### 3.9.4 sürümündeki değişiklikler
 
@@ -172,26 +172,43 @@ Port modu seçimi motorun hız/timeout ayarlarından bağımsızdır; `well_know
 
 ## Kurulum
 
-### Gereksinimler
+### Tek satırda kurulum
 
-Python 3.9 veya üzeri, `curses`, Bash ve en az **68 sütun × 21 satır** boyutunda UTF-8 destekli bir terminal gerekir. Arayüzü açmak için `sudo` veya `pip` kurulumu gerekmez. Ağ taraması için `nmap` (tercihen `naabu`, `rustscan` ve `httpx` ile birlikte), derin tarama için `nmap` gerekir. Derin tarama gerektiğinde sudo parolasını arayüzde maskeli olarak sorar.
-
-```bash
-git clone https://github.com/goktugorgn/host-avcisi.git
-cd host-avcisi
-./hostavcisi
-```
-
-`./host_avcisi.sh --ui` aynı arayüzü açar. Mevcut bir CSV veya JSON raporunu doğrudan açmak için `./hostavcisi rapor.csv` komutunu kullanabilirsiniz.
-
-Her dizinden `hostavcisi` komutuyla başlatmak için proje klasöründe aşağıdaki komutları çalıştırın. `~/.local/bin` dizininin `PATH` içinde olduğundan emin olun.
+macOS ve Linux için Git, Bash ve `curses` destekli Python 3.9 veya üzeri gerekir. Aşağıdaki komutu kendi kullanıcınızla çalıştırın.
 
 ```bash
-mkdir -p "$HOME/.local/bin"
-ln -s "$PWD/hostavcisi" "$HOME/.local/bin/hostavcisi"
+git clone --depth 1 --branch main https://github.com/goktugorgn/host-avcisi.git "$HOME/.local/share/host-avcisi" && bash "$HOME/.local/share/host-avcisi/install.sh"
 ```
 
-Başlatıcı, `avci/` paketini ve `host_avcisi.sh` betiğini proje klasöründen kullanır. Klasörü taşırsanız bağlantıyı güncelleyin.
+**Başlatmak için** herhangi bir dizinden şu komutu kullanın.
+
+```bash
+"$HOME/.local/bin/hostavcisi"
+```
+
+Kurulum, Git kopyasını `~/.local/share/host-avcisi` altında tutar ve `~/.local/bin/hostavcisi` bağlantısını oluşturur. Bu nedenle proje klasörünü yerinde bırakın. Aynı adlı başka bir dosya veya bağlantı varsa kurulum onu koruyarak durur. Kurulum `sudo` istemez, kabuk ayarlarını değiştirmez ve tarama başlatmaz.
+
+`~/.local/bin` zaten `PATH` içindeyse **`hostavcisi`** yazmanız yeterlidir. Aksi halde aşağıdaki satırı mevcut terminalde çalıştırın. Kalıcı olması için aynı satırı Zsh kullanıyorsanız `~/.zshrc`, Bash kullanıyorsanız `~/.bashrc` dosyanıza ekleyebilirsiniz.
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+### Güncelleme ve mevcut Git kopyası
+
+Tek satırlık kurulumla oluşturduğunuz kopyayı güncellemek için aşağıdaki komutu kullanın. Git yalnızca doğrudan ileri alınabilen güncellemeleri uygular.
+
+```bash
+git -C "$HOME/.local/share/host-avcisi" pull --ff-only && bash "$HOME/.local/share/host-avcisi/install.sh"
+```
+
+**Daha önce klonladıysanız** kendi proje klasörünüzde `bash install.sh` çalıştırabilirsiniz. Eksik bir gereksinimi tamamladıktan sonra da aynı komutu tekrarlayabilirsiniz. Bağlantı bu kopyayı gösteriyorsa yeniden oluşturulmaz.
+
+### Çalıştırma gereksinimleri
+
+Arayüz için en az **68 sütun × 21 satır** boyutunda UTF-8 destekli terminal gerekir. Kurulum betiği Python ortamını ve proje dosyalarını denetler. Sistem paketlerini veya harici ağ araçlarını kurmaz. Yerel raporları incelemek için `pip` ya da `sudo` gerekmez. Ağ ve derin tarama için `nmap` gerekir. Diğer araçlar ilgili özelliklere göre isteğe bağlıdır.
+
+Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü açar. Kayıtlı bir envanteri açmak için `./hostavcisi rapor.csv` kullanabilirsiniz.
 
 ## Terminal görünümü
 
