@@ -125,7 +125,10 @@ def parse_xml(xml_text, target):
             entry["os"] = os_matches
         hosts.append(entry)
     hosts.sort(key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
-    return {"target": str(target), "hosts": hosts}
+    report = {"target": str(target), "hosts": hosts}
+    if root.find("./runstats/finished[@exit='error']") is not None:
+        report["incomplete"] = True
+    return report
 
 
 def report_json(xml_text, target):
@@ -139,15 +142,21 @@ def dump_report(report):
 def merge_reports(xml_paths, target):
     """Merge per-host deep XML reports into one findings payload."""
     by_ip = {}
+    incomplete = False
     for path in xml_paths:
         raw = Path(path).read_text(encoding="utf-8", errors="replace")
-        for host in parse_xml(raw, target)["hosts"]:
+        part = parse_xml(raw, target)
+        incomplete |= part.get("incomplete", False)
+        for host in part["hosts"]:
             previous = by_ip.get(host["ip"])
             if previous is None or (not host.get("timed_out"), len(host["ports"])) > (
                     not previous.get("timed_out"), len(previous["ports"])):
                 by_ip[host["ip"]] = host
     hosts = sorted(by_ip.values(), key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
-    return {"target": str(target), "hosts": hosts}
+    report = {"target": str(target), "hosts": hosts}
+    if incomplete:
+        report["incomplete"] = True
+    return report
 
 
 def parse_payload(output):

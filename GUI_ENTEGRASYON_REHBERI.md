@@ -28,6 +28,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 
 ## Dosya yönetimi
 
+- `avci/integrity.py` başlangıç ağını, rapor filtresini ve işlem durumunu tutar. CSV’de ilk veri satırındaki `SCAN_INTEGRITY_JSON` ile JSON’daki `scan_integrity` aynı yapıyı taşır. Sayılar görüntülenen kayıtlardan yeniden hesaplanır. Önceki raporda olup güncel raporda hiç kaydı olmayan adresler yalnızca karşılaştırma sırasında sayılır.
 - `avci/coverage.py` içindeki `Inventory.port_scope` raporun özgün TCP profilini ve port listesini tutar. Bash, çözümlenmiş listeyi rapor köprüsüne ayrı argümanlarla iletir. CSV'de `PORT_MODE` ve `TCP_SCOPE` sütunları kullanılır. JSON'da `tcp_scope` rapor düzeyindedir. Profil bilgisi eksikse arayüz güncel ayarlardan kapsam tahmin etmez.
 - Bash, her çalıştırmada `TMPDIR` altında benzersiz bir dizin oluşturur. `TMPDIR` boşsa `/tmp` kullanılır. Çıkışta yalnızca o çalışmanın dizini silinir.
 - `avci/preferences.py`, `A` panelindeki ayarları doğrular ve kullanıcıya özel `host-avcisi/settings.json` dosyasını atomik olarak değiştirir. Varsayılan kök `~/.config` dizinidir. Mutlak `XDG_CONFIG_HOME` değeri önceliklidir.

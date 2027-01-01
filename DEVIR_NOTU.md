@@ -8,6 +8,11 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.15 · Tarama bütünlüğü
+
+- `Inventory.integrity` başlangıç kapsamını, rapor filtresini ve taramanın durumunu taşır. Eski raporlarda durum bilinmiyorsa arayüz **Bilinmiyor** gösterir.
+- **Fark** ekranında güncel kaydı eksik olan IP’ler **Doğrulanamadı** veya **Kapsam dışı** olarak görünür. **D** özetinde karşılaştırmayla belirlenen eksikler, raporda kayıtlı zaman aşımlarından ayrı sayılır.
+
 ## 3.9.14 · Kısmi sonuçlar ve rapor ayarları
 
 - Nmap’in açıkça zaman aşımı bildirdiği adresler `Inventory.unconfirmed` içinde `timed_out` işaretiyle saklanır. Fark ekranı hangi raporda sonuç eksik olduğunu belirtir. Hiç kaydı olmayan adresler için zaman aşımı varsayılmaz.

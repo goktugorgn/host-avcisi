@@ -3,6 +3,7 @@ from html import escape
 from pathlib import Path
 
 from . import deep, details, reachability
+from .integrity import Integrity
 from .services import hint, popular_ports
 from .roles import classify, totals as role_totals
 
@@ -95,6 +96,11 @@ def write_html(out, devices, network, services):
                   f'<p style="overflow-wrap:anywhere">Seçilen TCP portları · {escape(profile.ports)}</p>')
     elif not ping:
         out.write('<p class="hint">TCP kapsamı bilinmiyor.</p>')
+    if not ping:
+        out.write("<section><h2>Tarama bütünlüğü</h2><dl>")
+        for key, value in Integrity.of(devices).details(devices):
+            out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
+        out.write("</dl></section>")
     if devices and not ping:
         _role_summary(out, devices)
         _port_summary(out, devices)

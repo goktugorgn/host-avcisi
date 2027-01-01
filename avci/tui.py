@@ -7,6 +7,7 @@ import time
 
 from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner, upgrade
 from .coverage import Inventory
+from .integrity import Integrity
 from .details import device_sections
 from .model import address_range, clean, compare, scope, select
 from .options import ScanOptions, choice_label
@@ -60,7 +61,10 @@ def _fit_widths(natural, minimum, table_width, gap=2):
 
 def _display_change(item, ping_change):
     if item.unavailable:
-        return f"{item.unavailable} · Sonuç eksik"
+        if item.missing_record:
+            return "Güncel raporda kayıt yok"
+        reason = "IP kapsam dışında" if item.status == "Kapsam dışı" else "Sonuç eksik"
+        return f"{item.unavailable} · {reason}"
 
     def value(device):
         if not device:
@@ -215,7 +219,7 @@ class App:
         if self.options.route_mode == "report" or not getattr(devices, "route", None):
             return devices
         return Inventory(devices, devices.port_scope, devices.metrics, unconfirmed=devices.unconfirmed,
-                         deep_settings=devices.deep_settings)
+                         deep_settings=devices.deep_settings, integrity=devices.integrity)
 
     def ping(self):
         network = self.draft()
@@ -380,6 +384,7 @@ class App:
                 report = deep.parse_payload(result.output)
                 devices = deep.devices_from_report(report)
                 devices.deep_settings = plan.deep_settings
+                devices.integrity = Integrity.finished(plan.target, bool(devices.unconfirmed) or report.get("incomplete"))
                 devices.route = route
             except ValueError as exc:
                 self.notice(f"Derin tarama çıktısı okunamadı: {exc}", True)
@@ -404,7 +409,9 @@ class App:
                 self.notice(f"F4 ile yeniden kaydedin · {save_error}", True)
             else:
                 timeouts = sum(1 for host in devices.unconfirmed if host.get("timed_out"))
-                outcome = f"Kısmi sonuç · {timeouts} zaman aşımı" if timeouts else "Derin tarama tamamlandı"
+                outcome = "Kısmi sonuç" if devices.integrity.state == "partial" else "Derin tarama tamamlandı"
+                if timeouts:
+                    outcome += f" · {timeouts} zaman aşımı"
                 self.notice(f"{outcome}  ·  {len(self.rows)} cihaz  ·  "
                             f"{self.total} açık port  ·  {clean(self.source.name)}")
             return
@@ -466,6 +473,10 @@ class App:
         count, ports, *categories = reports.summary(self.rows)
         values = [("Dosya", self.source_name), ("IP filtresi", str(self.network or "Tüm kayıtlar")),
                   ("Cihaz", str(count)), ("Açık port", str(ports)), *measurements]
+        values.extend(Integrity.of(self.rows).details(self.rows))
+        if self.reference:
+            missing = sum(c.missing_record for c in self.changes)
+            values.append(("Fark · kaydı olmayan", str(missing)))
         values.extend((name, str(n)) for name, n in zip(reports.CATEGORIES.values(), categories))
         if self.rows:
             values.append(("🏷️ Olası roller", "Bir cihaz birden fazla rol üstlenebilir."))
@@ -848,7 +859,7 @@ class App:
                     if diff:
                         value = item.status
                         ink = SELECT if selected else {
-                            "Eklendi": GOOD, "Çıktı": ERROR, "Değişti": WARN,
+                            "Eklendi": GOOD, "Kapsam dışı": DIM, "Değişti": WARN,
                             "Zaman aşımı": WARN, "Doğrulanamadı": WARN}.get(item.status, NORMAL)
                     else:
                         value = item.labels.removeprefix("Ping · ")
@@ -890,8 +901,12 @@ class App:
         elif self.tab == 2 and self.changes:
             item = self.changes[self.row]
             if item.unavailable:
-                dialogs.details(self.screen, f"{item.ip}   /   {item.status}", [
-                    (item.unavailable, "Sonuç eksik. Cihaz ve port değişiklikleri karşılaştırılamadı.")])
+                message = "Sonuç eksik. Cihaz ve port değişiklikleri karşılaştırılamadı."
+                if item.status == "Kapsam dışı":
+                    message = "IP rapor kapsamı dışında."
+                elif item.missing_record:
+                    message = "Bu IP için kayıt yok. Cihazın ağdan çıktığı doğrulanamadı."
+                dialogs.details(self.screen, f"{item.ip}   /   {item.status}", [(item.unavailable, message)])
                 return
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)

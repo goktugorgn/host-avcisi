@@ -233,6 +233,8 @@ class RunPlanTests(unittest.TestCase):
         self.assertEqual(self.app.source, saved[0])
         loaded = reports.load(saved[0])
         self.assertEqual(loaded.deep_settings, plan.deep_settings)
+        self.assertEqual(loaded.integrity.target, scope(plan.target))
+        self.assertEqual(loaded.integrity.state, "completed")
         self.assertEqual(loaded.port_scope.record(), report["tcp_scope"])
         self.assertEqual(loaded[0].labels, "🔐 SSH, 🌐 WEB")
         self.assertEqual(loaded[0].tech, "OpenSSH")

@@ -58,7 +58,7 @@ def export_csv(folder, devices):
     # The Bash bridge transports only the nine inventory columns.
     if (getattr(devices, "port_scope", None) or getattr(devices, "metrics", None)
             or getattr(devices, "route", None) or getattr(devices, "unconfirmed", ())
-            or getattr(devices, "deep_settings", None)
+            or getattr(devices, "deep_settings", None) or getattr(devices, "integrity", None)
             or any(device.deep_host is not None or device.web_services for device in devices)):
         return save(folder, "CSV", devices)
     payload = "".join(value + "\0" for device in devices for value in cells(device))

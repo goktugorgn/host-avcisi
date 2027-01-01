@@ -1,0 +1,70 @@
+"""Report provenance. A finished run does not prove every address responded."""
+from dataclasses import dataclass, replace
+from ipaddress import IPv4Network
+from typing import Optional
+
+STATES = {"completed": "Tamamlandı", "partial": "Kısmi", "unknown": "Bilinmiyor"}
+
+
+@dataclass(frozen=True)
+class Integrity:
+    target: Optional[IPv4Network] = None
+    state: str = "unknown"
+    selection: Optional[IPv4Network] = None
+    empty: bool = False
+
+    @classmethod
+    def finished(cls, target, partial=False):
+        try:
+            network = IPv4Network(str(target), strict=False)
+        except ValueError:
+            network = None
+        return cls(network, "partial" if partial else "completed")
+
+    @classmethod
+    def read(cls, data):
+        if data is None:
+            return cls()
+        if not isinstance(data, dict) or data.get("state") not in tuple(STATES):
+            raise ValueError("Geçersiz tarama bütünlüğü.")
+        target, selection = data.get("target"), data.get("filter")
+        if any(v is not None and not isinstance(v, str) for v in (target, selection)):
+            raise ValueError("Geçersiz tarama kapsamı.")
+        return cls(IPv4Network(target) if target is not None else None, data["state"],
+                   IPv4Network(selection) if selection not in (None, "empty") else None,
+                   selection == "empty")
+
+    def filtered(self, network):
+        if network is None or self.empty:
+            return self
+        if self.selection:
+            if not self.selection.overlaps(network):
+                return replace(self, selection=None, empty=True)
+            if self.selection.subnet_of(network):
+                return self
+        return replace(self, selection=network)
+
+    def covers(self, ip):
+        return not self.empty and all(ip in net for net in (self.target, self.selection) if net)
+
+    @classmethod
+    def of(cls, rows):
+        info = getattr(rows, "integrity", None) or cls()
+        if getattr(rows, "unconfirmed", ()):
+            return replace(info, state="partial")
+        return info
+
+    def record(self, rows):
+        hosts = getattr(rows, "unconfirmed", ())
+        timeouts = sum(bool(host.get("timed_out")) for host in hosts)
+        return dict(state=self.state, target=str(self.target) if self.target else None,
+                    filter="empty" if self.empty else str(self.selection) if self.selection else None,
+                    confirmed=len(rows), timed_out=timeouts, unconfirmed=len(hosts) - timeouts)
+
+    def details(self, rows):
+        data = self.record(rows)
+        lines = [("Tarama bütünlüğü", STATES[self.state]), ("Başlangıç kapsamı", data["target"] or "Bilinmiyor")]
+        if data["filter"]:
+            lines.append(("Rapor filtresi", "Boş kesişim" if self.empty else data["filter"]))
+        return lines + [("Doğrulanan cihaz", str(data["confirmed"])), ("Zaman aşımı", str(data["timed_out"])),
+                        ("Diğer doğrulanamayan", str(data["unconfirmed"]))]

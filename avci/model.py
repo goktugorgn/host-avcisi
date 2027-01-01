@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from .coverage import Inventory
+from .integrity import Integrity
 
 if TYPE_CHECKING:
     from .web import WebService
@@ -130,6 +131,7 @@ class Change:
     os_changes: Tuple[Tuple[str, str], ...] = ()
     http_changes: Tuple[Tuple[int, str, str, str], ...] = ()
     unavailable: str = ""
+    missing_record: bool = False
 
     @property
     def ip(self):
@@ -141,7 +143,8 @@ def select(devices, network):
     unconfirmed = (h for h in getattr(devices, "unconfirmed", ()) if network is None or IPv4Address(h["ip"]) in network)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
                      getattr(devices, "route", None), unconfirmed=unconfirmed,
-                     deep_settings=getattr(devices, "deep_settings", None))
+                     deep_settings=getattr(devices, "deep_settings", None),
+                     integrity=Integrity.of(devices).filtered(network))
 
 
 def _port_notes(old, new, previous, current):
@@ -217,6 +220,7 @@ def compare(previous, current):
         return {IPv4Address(h["ip"]): "Zaman aşımı" if h.get("timed_out") else "Doğrulanamadı"
                 for h in getattr(report, "unconfirmed", ())}
 
+    prior_info, now_info = Integrity.of(previous), Integrity.of(current)
     prior_missing, now_missing = missing(previous), missing(current)
     changes = []
     for ip in sorted(before.keys() | after.keys()):
@@ -224,15 +228,22 @@ def compare(previous, current):
         if old is None and ip in prior_missing:
             changes.append(Change(prior_missing[ip], old, new, unavailable="Önceki rapor"))
             continue
-        if new is None and ip in now_missing:
-            changes.append(Change(now_missing[ip], old, new, unavailable="Güncel rapor"))
+        if old is None and not prior_info.covers(ip):
+            changes.append(Change("Kapsam dışı", old, new, unavailable="Önceki rapor"))
+            continue
+        if new is None:
+            reason = now_missing.get(ip)
+            if reason is None:
+                reason = "Doğrulanamadı" if now_info.covers(ip) else "Kapsam dışı"
+            changes.append(Change(reason, old, new, unavailable="Güncel rapor",
+                                  missing_record=reason == "Doğrulanamadı" and ip not in now_missing))
             continue
         versions = _version_changes(old, new)
         os_changes = _os_changes(old, new)
         http_changes = _http_changes(old, new)
         detail_changed = versions or os_changes or http_changes
         if old != new or detail_changed:
-            status = "Eklendi" if ip not in before else "Çıktı" if ip not in after else "Değişti"
+            status = "Eklendi" if old is None else "Değişti"
             notes = ()
             if old and new and old.ports != new.ports:
                 notes, comparable = _port_notes(old, new, previous, current)

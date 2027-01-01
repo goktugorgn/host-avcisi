@@ -47,7 +47,7 @@ class ScopeTests(unittest.TestCase):
     def test_comparison(self):
         a, b, c = [IP(f"192.0.2.{i}") for i in (1, 2, 3)]
         changes = compare([Device(a), Device(b)], [Device(b, name="Yeni"), Device(c)])
-        self.assertEqual([x.status for x in changes], ["Çıktı", "Değişti", "Eklendi"])
+        self.assertEqual([x.status for x in changes], ["Doğrulanamadı", "Değişti", "Eklendi"])
         self.assertEqual(compare([Device(c)], [Device(c)]), [])
 
     def test_local_config_formats(self):

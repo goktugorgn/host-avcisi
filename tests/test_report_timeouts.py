@@ -36,7 +36,7 @@ class ReportTimeoutTests(unittest.TestCase):
                 self.assertEqual(change.status, "Zaman aşımı")
                 self.assertIn(side, _display_change(change, False))
                 self.assertFalse(change.port_notes)
-            self.assertEqual(compare(known, [])[0].status, "Çıktı")
+            self.assertEqual(compare(known, [])[0].status, "Doğrulanamadı")
             html = reports.save(folder, "HTML", loaded).read_text()
             self.assertIn("Zaman aşımı", html)
             self.assertIn(rows.deep_settings.label, html)

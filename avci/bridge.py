@@ -12,6 +12,7 @@ if __name__ == "__main__":
 
 from avci import deep, integration, reports, web
 from avci.coverage import Inventory, PortScope
+from avci.integrity import Integrity
 from avci.metrics import ScanMetrics
 from avci.model import clean
 from avci.routes import Route
@@ -58,6 +59,9 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
     raw_route = os.environ.get("HOST_AVCISI_REPORT_ROUTE") if save and metrics else None
     route = Route.read(json.loads(raw_route)) if raw_route else None
     devices = Inventory(decode_rows(payload, web_path), port_scope, metrics, route)
+    target = os.environ.get("HOST_AVCISI_REPORT_TARGET")
+    if target and metrics:
+        devices.integrity = Integrity.finished(target)
     counts = reports.summary(devices)
     print(" ".join(map(str, counts)))
     if metrics:

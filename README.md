@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.14-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.15-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.14
+# Host Avcısı 3.9.15
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -210,7 +210,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.14 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.15 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -339,7 +339,11 @@ IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS;TECH
 
 1. Örnekteki dosyayı `yeni.csv` adıyla kopyalayın. Kopyadaki `depo-01` satırını silin ve `sunucu-01` başlığını değiştirin.
 2. `./hostavcisi yeni.csv` komutuyla güncel raporu açın. **F3 → B** ile önceki rapor olarak `ornek.csv` dosyasını seçin.
-3. Sunucu için **Değişti**, depolama cihazı için **Çıktı** görünür. Yalnızca güncel raporda bulunan IP adresleri **Eklendi** olarak işaretlenir.
+3. Sunucu için **Değişti**, depolama cihazı için **Doğrulanamadı** görünür. Yalnızca güncel raporda bulunan IP adresleri **Eklendi** olarak işaretlenir.
+
+**D → Altyapı özeti** ve HTML raporu, **Tarama bütünlüğü** altında başlangıç kapsamını, durumu, doğrulanan cihaz sayısını, zaman aşımını ve diğer doğrulanamayan adresleri gösterir. CSV ve JSON da aynı bilgileri saklar. **Tamamlandı** işlemin sona erdiğini belirtir. Her IP’den yanıt alındığı anlamına gelmez. Açıkça bildirilen eksik sonuçlarda **Kısmi**, durum bilgisi bulunmayan eski raporlarda **Bilinmiyor** görünür. İptal edilen veya başarısız olan işlemler önceki raporun üzerine yazılmaz.
+
+**Fark** ekranında IP güncel raporun hedefi veya kayıtlı filtresi dışındaysa **Kapsam dışı**, açıkça zaman aşımına uğradıysa **Zaman aşımı** görünür. Güncel raporda kaydı yoksa ve kapsam dışında olduğu bilinmiyorsa **Doğrulanamadı** görünür. Bu durumda cihazın ayrıldığı veya portlarının kapandığı varsayılmaz. Önceki rapor seçiliyken **D** özetindeki **Fark · kaydı olmayan** yalnızca karşılaştırmada fark edilen eksik IP’leri sayar. Bu sayı tek başına bir rapordan hesaplanamaz.
 
 Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi değiştiğinde eski ve yeni adresler iki ayrı kayıt olarak görünebilir.
 
@@ -510,6 +514,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.15 sürümündeki değişiklikler
+
+- **Fark** ekranı, güncel raporda kaydı bulunmayan cihazları **Doğrulanamadı** olarak gösterir. Hedef ağın veya kayıtlı filtrenin dışındaki adresler **Kapsam dışı** olarak işaretlenir.
+- **D → Altyapı özeti** ile CSV, JSON ve HTML raporlarına tarama bütünlüğü, başlangıç kapsamı, rapor filtresi ve eksik sonuç sayıları eklendi.
+- Önceki rapor seçildiğinde altyapı özeti, yalnızca karşılaştırmayla belirlenebilen eksik kayıtları ayrı gösterir.
 
 ### 3.9.14 sürümündeki değişiklikler
 
