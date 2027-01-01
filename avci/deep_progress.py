@@ -1,11 +1,43 @@
 """Read only this session's local progress journal and completed XML records."""
+from dataclasses import dataclass
+from datetime import datetime
 from ipaddress import IPv4Network
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
+from .model import clean
+
 PHASES = {"discovery": "Ön keşif", "queue": "Cihaz analizi", "batch": "Toplu analiz",
           "analyzed": "Analiz sonrası", "web": "Web bilgileri", "report": "Rapor hazırlığı"}
+
+
+@dataclass(frozen=True)
+class NmapTask:
+    """Last timing sample for one Nmap task, independent of device counts."""
+    name: str
+    percent: str = "—"
+    remaining: str = "—"
+    finish: str = "—"
+
+    @classmethod
+    def sample(cls, name, element):
+        percent, remaining, finish = "—", "—", "—"
+        raw = element.get("percent", "")
+        if re.fullmatch(r"[0-9]{1,3}(?:[.][0-9]{1,6})?", raw) and float(raw) <= 100:
+            percent = "%" + raw.replace(".", ",")
+        raw = element.get("remaining", "")
+        if re.fullmatch(r"[0-9]{1,9}", raw):
+            minutes, seconds = divmod(int(raw), 60)
+            hours, minutes = divmod(minutes, 60)
+            remaining = (f"{hours}:" if hours else "") + f"{minutes:02}:{seconds:02}"
+        raw = element.get("etc", "")
+        if re.fullmatch(r"[0-9]{1,11}", raw) and int(raw):
+            try:
+                finish = datetime.fromtimestamp(int(raw)).strftime("%H:%M:%S")
+            except (ValueError, OverflowError, OSError):
+                pass
+        return cls(name, percent, remaining, finish)
 
 
 def outcome(host):
@@ -24,6 +56,7 @@ class DeepProgress:
         self.journal = None
         self.offset = self.xml_offset = 0
         self.phase = ""
+        self.task = None
         self.addresses = IPv4Network(target, strict=False).num_addresses
         self.total = None
         self.complete = self.timeout = self.unknown = 0
@@ -54,7 +87,17 @@ class DeepProgress:
             return
         self.parser.feed(chunk)
         for _, element in self.parser.read_events():
-            if element.tag == "host":
+            if element.tag in ("taskbegin", "taskprogress", "taskend"):
+                name = clean(element.get("task"))[:80]
+                if name and self.phase == "batch":
+                    if element.tag == "taskbegin":
+                        self.task = NmapTask(name)
+                    elif element.tag == "taskprogress":
+                        self.task = NmapTask.sample(name, element)
+                    elif self.task and self.task.name == name:
+                        self.task = None
+                element.clear()
+            elif element.tag == "host":
                 result = outcome(element)
                 if result != "unknown" or self.addresses == 1:
                     self.record(result, now)
@@ -62,6 +105,7 @@ class DeepProgress:
             elif element.tag == "nmaprun":
                 if self.addresses == 1 and not self.processed:
                     self.record("unknown", now)
+                self.task = None
                 self.xml = None
 
     def consume(self, line, now):
@@ -89,6 +133,7 @@ class DeepProgress:
             return
         elif kind not in ("discovery", "web", "analyzed", "report"):
             return
+        self.task = None
         self.phase = kind
 
     def poll(self, now):
@@ -120,7 +165,12 @@ class DeepProgress:
         if narrow:
             counts = f"Top {total} · Biten {self.complete} · Kalan {left}"
             issues = f"Zaman aşımı {self.timeout} · ? {self.unknown}"
-        if self.phase == "queue" and self.total:
+        if self.task:
+            if narrow:
+                timing = f"ETA {self.task.remaining} · Bitiş {self.task.finish}"
+            else:
+                timing = f"Kalan süre {self.task.remaining} · Aşama bitişi {self.task.finish}"
+        elif self.phase == "queue" and self.total:
             ratio = self.processed / self.total
             filled = int(12 * ratio)
             bar = "█" * filled + "░" * (12 - filled)

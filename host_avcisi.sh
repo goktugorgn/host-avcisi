@@ -681,8 +681,12 @@ deep_fingerprint() {
     xml_file="$(mktemp "$RUN_DIR/sh_deep.XXXXXX")"
     local err_file
     err_file="$(mktemp "$RUN_DIR/sh_deep_err.XXXXXX")"
+    local -a panel_args=()
+    if [[ "${HOST_AVCISI_PANEL:-0}" == 1 ]]; then
+      panel_args=(--stats-every 2s)
+    fi
     panel_event "batch ${xml_file##*/}"
-    if ! measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
+    if ! measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" "${panel_args[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
       if [[ -s "$err_file" ]]; then
         grep -v 'NSOCK ERROR' "$err_file" >&2 || true
       fi

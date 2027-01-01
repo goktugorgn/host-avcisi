@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -65,6 +66,63 @@ class LiveTests(unittest.TestCase):
         self.assertEqual((self.live.complete, self.live.timeout), (1, 1))
         self.assertEqual(self.live.processed, 2)
         self.assertIn('256 hedef adres', self.live.rows(3)[2])
+
+    def batch_sample(self, text, now=1):
+        self.events.write_text("batch sh_deep.abc123\n")
+        with (self.root / "sh_deep.abc123").open("a") as xml:
+            xml.write(text)
+        self.live.poll(now)
+
+    def test_task_updates_preserve_counts_and_reset_on_transition(self):
+        self.batch_sample('<nmaprun>' + UP + TIMEOUT + '<taskbegin task="Service Scan"/>'
+                          '<taskprogress task="Service Scan" percent="45.')
+        self.assertEqual(self.live.task.percent, "—")
+        self.batch_sample('12" remaining="3670" etc="1700000000"/>', 2)
+        task = self.live.task
+        self.assertEqual(task.percent, "%45,12")
+        self.assertEqual(task.remaining, "1:01:10")
+        self.assertEqual(task.finish, datetime.fromtimestamp(1700000000).strftime("%H:%M:%S"))
+        self.batch_sample('<taskprogress task="Service Scan" percent="55"/>', 3)
+        self.assertEqual(self.live.task.remaining, "—")
+        self.assertEqual(self.live.task.finish, "—")
+        self.batch_sample('<taskbegin task="NSE"/><taskend task="Service Scan"/>', 4)
+        self.assertEqual(self.live.task.name, "NSE")
+        self.assertEqual(self.live.task.percent, "—")
+        self.batch_sample('<taskend task="NSE"/>', 5)
+        self.assertIsNone(self.live.task)
+        self.assertEqual((self.live.complete, self.live.timeout), (1, 1))
+
+    def test_invalid_sample_and_late_xml(self):
+        self.batch_sample('<nmaprun><taskprogress task="Service Scan" percent="101" '
+                          'remaining="-1" etc="invalid"/>')
+        task = self.live.task
+        self.assertEqual((task.percent, task.remaining, task.finish), ("—", "—", "—"))
+        with self.events.open("a") as journal:
+            journal.write("analyzed\nweb\n")
+        with (self.root / "sh_deep.abc123").open("a") as xml:
+            xml.write('<taskprogress task="NSE" percent="42"/>' + UP)
+        self.live.poll(2)
+        self.assertIsNone(self.live.task)
+        self.assertEqual(self.live.phase, "web")
+        self.assertEqual(self.live.complete, 1)
+
+    @patch("avci.widgets.curses.has_colors", return_value=False)
+    def test_task_layout(self, colors):
+        self.batch_sample('<nmaprun>' + UP + '<taskprogress task="Service Scan" '
+                          'percent="67.42" remaining="131" etc="1700000000"/>')
+        plan = replace(deep_plan("192.0.2.0/24"), progress_dir=str(self.folder))
+        panel = Panel(0, plan)
+        for size in ((9, 35), (21, 68), (24, 120)):
+            screen = Mock()
+            screen.getmaxyx.return_value = size
+            screen.getch.return_value = -1
+            panel.scan(screen, "", None)
+            view = "\n".join(c.args[2] for c in screen.addstr.call_args_list)
+            for text in ("Service Scan", "%67,42", "02:11", self.live.task.finish,
+                         "Zaman aşımı 0", "Kalan ?", "Esc"):
+                self.assertIn(text, view)
+        self.batch_sample("</nmaprun>")
+        self.assertIsNone(self.live.task)
 
     def test_missing_result_is_not_timeout(self):
         self.events.write_text('batch sh_deep.abc123\n')

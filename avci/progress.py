@@ -93,10 +93,12 @@ class Panel:
     def update(self, output, now):
         if self.analysis:
             phase, count = self.analysis.phase, self.analysis.processed
+            task = self.analysis.task
             self.analysis.poll(now)
-            if phase != self.analysis.phase:
+            current = self.analysis.task
+            if phase != self.analysis.phase or (current and (not task or current.name != task.name)):
                 self.event(now, self.phase())
-            if count != self.analysis.processed:
+            if count != self.analysis.processed or task != current:
                 self.changed = now
         if self.pid and now >= self.sample_at:
             self.sample_at = now + 1
@@ -121,6 +123,9 @@ class Panel:
         return self.tools or "Motor doğrulanamadı"
 
     def phase(self):
+        if self.analysis and self.analysis.task:
+            task = self.analysis.task
+            return f"Nmap · {task.percent} · {task.name}"
         if self.analysis and self.analysis.phase:
             return "Aşama · " + PHASES[self.analysis.phase]
         if self.step:
@@ -169,6 +174,8 @@ class Panel:
         if not compact:
             c.rule(1)
         y = 1 if compact else 2
+        if self.analysis and self.analysis.task:
+            target += f" · {self.analysis.addresses} hedef adres"
         c.put(y, 0, target, NORMAL, bold=True)
         y += 1
         if not compact and self.plan and self.plan.deep_settings:

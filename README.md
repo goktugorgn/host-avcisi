@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.21-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.22-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.21
+# Host Avcısı 3.9.22
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -81,6 +81,7 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 - **Canlı durum paneli** geniş terminalde çalışan araçları ve seçilen ayarları yan yana, dar terminalde alt alta gösterir. **D** ayar ayrıntılarını, **L** son olayları, **H** yardımı açıp kapatır. **Esc** veya **Q** işlemi iptal eder. Ana ekranda **I** kapalıysa panel sade görünümle açılır.
 - **Seçilen motor** tarama başlatılırken istenen tercihtir. **Çalışan** satırı yalnızca bu betiğin alt süreçlerinde gözlenen araçları gösterir. Yerel süreçler saniyede bir örneklendiğinden çok kısa süren veya erişilemeyen araçlar görünmeyebilir. Ping tamamlanan adresleri, normal ve düşük trafik taramaları betiğin bildirdiği aşamayı gösterir. Derin taramada gözlenen araca göre aşama gösterilir. Aşama numarası kalan süreyi ölçmez.
 - **Derin tarama sayaçları** işlem durumu açıkken görünür. Ön keşif tamamlanınca toplam, analize alınan cihaz sayısıdır. Kalan sayıdan başarılı sonuçlar, açıkça bildirilen zaman aşımları ve belirsiz sonuçlar düşülür. Yüzde, işlenen kuyruk payıdır. En az üç işlem ve bir saniyelik ölçümden sonra ortalama işlem süresine göre **Analiz ETA** (dakika:saniye) gösterilir. Web ve rapor aşamaları bu tahmine dahil değildir.
+- **Nmap aşama ilerlemesi** doğrudan Nmap ile derin taramada **I** açıkken görünür. Uygulama iki saniyede bir durum bilgisi ister. Panel, Nmap’in son bildirdiği aşama adını, yüzdesini, kalan süreyi ve yerel bitiş saatini gösterir. Bu değerler yalnızca ilgili aşamayı kapsar. Yeni aşamada yüzde baştan başlayabilir. Bildirilmeyen değerler **—** olarak görünür.
 - **Toplu Nmap analizinde** panel tamamlanmış XML kayıtlarını geldikçe sayar. Adres sayısı cihaz sayısından ayrı gösterilir. Bilinmeyen toplam ve kalan için **?**, süre tahmini yapılamayan aşamalar için **—** görünür. Çıktı toplu yazılırsa sayaçlar da toplu güncellenir.
 - **T Ağ tara** betiğin keşif, port, HTTP/TLS ve raporlama akışını çalıştırır. **Z Düşük Trafik Modu** açıkken bu tarama `--stealth --warm-arp` ile başlar. Sonuç CSV'si Betik raporu olarak kaydedilir ve **Bulgular** sekmesinde açılır.
 - **A Tarama ayarları**: Ana menüden açılan panelde motor ve **Port modu** seçilir. Seçime göre yalnızca ilgili ayarlar gösterilir: **Naabu** hızı/timeout/retry/üst süre, **RustScan** süre/ulimit/batch/sıra, **Nmap** zamanlama/min hız, **HTTPX** istihbaratı/timeout/thread/hız limiti/yönlendirme. Motor ayarları ve HTTPX seçenekleri **T+X** etiketiyle iki taramada da geçerlidir; **İşletim sistemi tespiti** **X** etiketiyle yalnızca derin taramada Nmap `-O --osscan-guess` çalıştırır ve varsayılan kapalıdır. **Nmap NSE profili** de yalnızca derin taramada geçerlidir; varsayılan **Standart** mevcut altı betiği korur, diğer profiller Nmap `discovery`, `vuln` ve `auth` kategorilerini ekler. **Tarama hız profili** yalnızca derin taramada geçerlidir: **Dengeli** mevcut Nmap hız ayarlarınızı kullanır, **Agresif** daha hızlıdır, **Düşük iz** daha az probe gönderir. **Zaman aşımı sınırı** varsayılan kapalıdır; açıldığında seçili hız profiline göre script/host süre sınırı uygular. ARP ısıtma **T** kapsamındadır. Port modu `Özel liste` iken port/aralık alanı görünür; diğer modlarda gizlenir. `↑↓` alan seçer, `←→`/`Enter`/boşluk değeri değiştirir, yazı alanlarına doğrudan yazılır, `^R` varsayılanlara döndürür, `Esc` doğrulayıp kaydeder. Motor seçimi `auto` iken zincirdeki tüm araçların ayarları görünür.
@@ -214,7 +215,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.21 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.22 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -547,6 +548,11 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.22 sürümündeki değişiklikler
+
+- Doğrudan Nmap ile derin taramada **İşlem durumu** açıkken panel, cihaz sayaçlarının yanında Nmap’in bildirdiği aşamayı ve ilerleme yüzdesini gösterir.
+- Tahmini kalan süre ve yerel bitiş saati yalnızca etkin aşamayı kapsar. Aşama değiştiğinde önceki tahminler temizlenir. Nmap’in bildirmediği değerler **—** ile gösterilir.
 
 ### 3.9.21 sürümündeki değişiklikler
 

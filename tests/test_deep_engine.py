@@ -16,7 +16,7 @@ XML = """<?xml version="1.0"?>
 
 
 class DeepEngineScriptTests(unittest.TestCase):
-    def run_deep(self, engine, folder, extra_args=()):
+    def run_deep(self, engine, folder, extra_args=(), *, panel=False):
         binary = folder / "bin"
         binary.mkdir(exist_ok=True)
         logs = folder / "logs"
@@ -78,7 +78,7 @@ class DeepEngineScriptTests(unittest.TestCase):
         scratch.mkdir()
         env = dict(os.environ, HOME=str(folder), TMPDIR=str(scratch), PYTHONUTF8="1",
                    PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
-                   HOST_AVCISI_SUDO_STDIN="1")
+                   HOST_AVCISI_SUDO_STDIN="1", HOST_AVCISI_PANEL="1" if panel else "0")
         result = subprocess.run(
             [str(integration.SCRIPT), "--deep", "192.0.2.5", "--deep-json", "--engine", engine,
              *extra_args],
@@ -141,6 +141,14 @@ class DeepEngineScriptTests(unittest.TestCase):
             self.assertTrue(logs.joinpath("naabu.log").exists())
             self.assert_nmap_only_open_ports(logs)
             self.assertEqual(deep.parse_payload(result.stdout)["hosts"][0]["ip"], "192.0.2.5")
+
+    def test_periodic_stats_only_for_direct_panel(self):
+        for engine, panel, expected in (("nmap", True, True), ("nmap", False, False),
+                                        ("naabu", True, False)):
+            with self.subTest(engine=engine, panel=panel), tempfile.TemporaryDirectory() as folder:
+                logs, _ = self.run_deep(engine, Path(folder), panel=panel)
+                args = (logs / "nmap.log").read_text()
+                self.assertEqual("--stats-every 2s" in args, expected)
 
     def test_direct_nmap_includes_metrics(self):
         with tempfile.TemporaryDirectory() as temp:
