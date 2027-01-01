@@ -8,6 +8,7 @@ import unicodedata
 from .coverage import Inventory
 from .identity import AMBIGUOUS, MOVED, REPLACED, mac_key, match
 from .integrity import Integrity
+from .suggestions import POSSIBLE, Suggestion, propose
 from .timeline import BACK, LEFT, Entry
 
 if TYPE_CHECKING:
@@ -114,6 +115,7 @@ class Device:
     deep_host: Optional[dict] = field(default=None, compare=False, repr=False)
     web_services: Tuple["WebService", ...] = field(default=(), compare=False, repr=False)
     previous_ip: Optional[IPv4Address] = field(default=None, compare=False)
+    suggestion: Optional[Suggestion] = field(default=None, compare=False)
 
     @property
     def display_ip(self):
@@ -148,6 +150,8 @@ def select(devices, network):
     unconfirmed = (h for h in getattr(devices, "unconfirmed", ()) if network is None or IPv4Address(h["ip"]) in network)
     if network is not None:
         rows = [replace(d, previous_ip=None) if d.previous_ip and d.previous_ip not in network else d for d in rows]
+        rows = [replace(d, suggestion=None) if d.suggestion and
+                any(ip not in network for ip in d.suggestion.sources) else d for d in rows]
     timeline = getattr(devices, "timeline", None)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
                      getattr(devices, "route", None), unconfirmed=unconfirmed,
@@ -222,7 +226,7 @@ def _http_changes(old, new):
                  if before[port, url] != after[port, url])
 
 
-def compare(previous, current):
+def compare(previous, current, *, suggestions=None, confirmed=None):
     before = {d.ip: d for d in previous}
     after = {d.ip: d for d in current}
     def missing(report):
@@ -233,6 +237,9 @@ def compare(previous, current):
     prior_missing, now_missing = missing(previous), missing(current)
     changes = []
     pairs, ambiguous = match(before, after)
+    for ip, source in (confirmed or {}).items():
+        if ip in after and source in before and ip not in pairs and source not in pairs.values():
+            pairs[ip] = source
     unmatched = before.keys() - set(pairs.values()) - after.keys()
     for ip in sorted(unmatched | after.keys()):
         new = after.get(ip)
@@ -275,7 +282,10 @@ def compare(previous, current):
             if old and new and old.ip != new.ip:
                 status = MOVED
             changes.append(Change(status, old, new, versions, notes, os_changes, http_changes))
-    return history_changes(current, changes, previous)
+    result = history_changes(current, changes, previous)
+    hints = propose(previous, current) if suggestions is None else suggestions
+    return [replace(c, status=POSSIBLE, new=replace(c.new, suggestion=hints[c.ip]))
+            if c.status == "Eklendi" and c.ip in hints else c for c in result]
 
 
 def history_changes(current, changes=(), previous=None):
@@ -285,6 +295,8 @@ def history_changes(current, changes=(), previous=None):
     indexed = {c.ip: c for c in changes}
     if previous is None:
         for device in current:
+            if device.suggestion and not device.previous_ip:
+                indexed[device.ip] = Change(POSSIBLE, None, device)
             if device.previous_ip:
                 indexed[device.ip] = Change(MOVED, Device(device.previous_ip, mac=device.mac), device, address_only=True)
     if not timeline or (prior_timeline and prior_timeline.at >= timeline.at):

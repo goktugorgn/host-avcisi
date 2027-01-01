@@ -8,6 +8,12 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.18 · Alternatif kimlik önerileri
+
+- `avci/suggestions.py` MAC bilgisi eksik olduğunda yerel raporlardan adayları ve gerekçeleri çıkarır. Güven seviyeleri istatistiksel olasılık belirtmez.
+- **Fark** ekranında **Enter** gerekçeleri açar. **J** ile verilen açık onay yalnızca oturumdaki geçmişi değiştirir. **F4** ile kaydedilen kopya sonraki otomatik taramalara kendiliğinden aktarılmaz.
+- `tests/test_suggestions.py` onay, iptal, belirsiz eşleşmeler, filtreleme ve rapor tercihlerini kapsar.
+
 ## 3.9.17 · MAC öncelikli cihaz takibi
 
 - `avci/identity.py` benzersiz MAC adreslerini önce eşleştirir. Aynı MAC birden fazla IP’de görülürse geçmişler birleştirilmez. MAC eksikse farklı IP’ler arasında kimlik bağı kurulmaz.

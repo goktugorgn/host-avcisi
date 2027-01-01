@@ -1,11 +1,13 @@
 """Host Avcısı's fixed local operations and report history."""
 from datetime import datetime
+from dataclasses import replace
 from pathlib import Path
 import re
 import subprocess
 
 from .model import clean
 from .reports import cells, load, save
+from .suggestions import propose
 from .timeline import Timeline, scope_key, timestamp
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +36,7 @@ def history(folder=None):
     return [path for _, path in sorted(entries, reverse=True)]
 
 
-def capture_history(rows, options, folder, at=None):
+def capture_history(rows, options, folder, at=None, *, hints_only=False):
     """Replay only earlier automatic reports, stopping at the latest snapshot."""
     key = scope_key(rows)
     if not options.track_history or key is None:
@@ -50,6 +52,7 @@ def capture_history(rows, options, folder, at=None):
     pending = []
     previous = None
     used = set()
+    latest = None
     for stamp, path in sorted(earlier, reverse=True):
         if stamp in used:
             continue
@@ -60,13 +63,21 @@ def capture_history(rows, options, folder, at=None):
         if scope_key(prior) != key:
             continue
         used.add(stamp)
+        if latest is None:
+            latest = prior
+            if hints_only:
+                break
         if prior.timeline and prior.timeline.at < at:
             previous = prior.timeline
             break
         pending.append((stamp, prior))
     for stamp, prior in reversed(pending):
         previous = Timeline.advance(previous, prior, stamp, options)
-    return Timeline.advance(previous, rows, at, options)
+    if latest is not None and options.identity_suggestions:
+        hints = propose(latest, rows)
+        rows[:] = [replace(d, suggestion=hints.get(d.ip)) for d in rows]
+    if not hints_only:
+        return Timeline.advance(previous, rows, at, options)
 
 
 def database_info():
@@ -96,7 +107,7 @@ def export_csv(folder, devices):
             or getattr(devices, "route", None) or getattr(devices, "unconfirmed", ())
             or getattr(devices, "deep_settings", None) or getattr(devices, "integrity", None)
             or getattr(devices, "timeline", None)
-            or any(device.deep_host is not None or device.web_services or device.previous_ip for device in devices)):
+            or any(device.deep_host is not None or device.web_services or device.previous_ip or device.suggestion for device in devices)):
         return save(folder, "CSV", devices)
     payload = "".join(value + "\0" for device in devices for value in cells(device))
     result = _call("--report-output", str(folder.absolute()), timeout=30, payload=payload)

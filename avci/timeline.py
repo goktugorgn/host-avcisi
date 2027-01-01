@@ -82,6 +82,20 @@ class Timeline:
                        displaced={mac: restrict(e) for mac, e in self.displaced.items()
                                   if IPv4Address(e.ip_history[-1][1]) in network})
 
+    def join_confirmed(self, origin, destination):
+        """Create a separate snapshot only after an explicit UI decision."""
+        old, new = self.entries.get(origin), self.entries.get(destination)
+        if (not old or not new or old.last >= new.first or new.last != self.at
+                or old.ambiguous or new.ambiguous or (old.mac and new.mac)):
+            raise ValueError("Ayrı ve çakışmayan iki geçmiş gerekli.")
+        addresses = (old.ip_history or ((old.first, str(origin)),)) + (
+            new.ip_history or ((new.first, str(destination)),))
+        entries = dict(self.entries)
+        del entries[origin]
+        entries[destination] = replace(new, first=old.first, seen=old.seen + new.seen,
+                                       mac=new.mac or old.mac, ip_history=addresses)
+        return replace(self, entries=entries)
+
     def configured(self, options):
         return replace(self, minimum=int(options.history_misses), hours=int(options.history_hours))
 

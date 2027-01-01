@@ -297,6 +297,12 @@ def scan_settings(screen, options):
                 c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
         if message:
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
+        elif focus == "identity_suggestions":
+            c.put(c.height - 4, 2, "MAC eksikse yerel raporlardan aday önerir.", ACCENT, c.w - 4)
+        elif focus == "show_suggestions":
+            c.put(c.height - 4, 2, "Fark ekranında öneri ve gerekçeleri gösterir.", ACCENT, c.w - 4)
+        elif focus == "report_suggestions":
+            c.put(c.height - 4, 2, "Aday IP ve gerekçeleri CSV, JSON ve HTML’e ekler.", ACCENT, c.w - 4)
         elif focus == "track_history":
             c.put(c.height - 4, 2, "T+X · Aynı kapsamlı otomatik raporları karşılaştırır.", ACCENT, c.w - 4)
         elif focus == "history_misses":

@@ -59,7 +59,8 @@ def scan_plan(network, stealth=False, options=None):
         args += ["--stealth"]
     args += option_args(opts, stealth=stealth)
     return Plan(str(network), tuple(args), stealth=bool(stealth), engine=opts.engine,
-                history_policy=f"{int(opts.track_history)},{opts.history_misses},{opts.history_hours}")
+                history_policy=f"{int(opts.track_history)},{opts.history_misses},{opts.history_hours},"
+                               f"{int(opts.identity_suggestions)},{int(opts.report_suggestions)}")
 
 
 def deep_plan(ip, password=None, options=None):

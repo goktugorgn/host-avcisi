@@ -6,11 +6,11 @@ import os
 import time
 
 from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner, upgrade
-from .coverage import Inventory
 from .integrity import Integrity
 from .identity import AMBIGUOUS, MOVED, REPLACED
 from .details import device_sections
 from .model import address_range, clean, compare, history_changes, scope, select
+from .suggestions import POSSIBLE, propose
 from .timeline import BACK, LEFT, date, timestamp
 from .options import ScanOptions, choice_label
 from .roles import totals as role_totals
@@ -62,6 +62,9 @@ def _fit_widths(natural, minimum, table_width, gap=2):
 
 
 def _display_change(item, ping_change):
+    if item.status == POSSIBLE:
+        hint = item.new.suggestion
+        return f"{hint.level} · {hint.sources[0]} → {item.ip} · {hint.reasons[0]}"
     if item.status == MOVED:
         return f"{item.old.ip} → {item.new.ip}"
     if item.status == AMBIGUOUS:
@@ -165,6 +168,7 @@ class App:
         self.route_preview = None
         self.options = ScanOptions()
         self.source, self.reference = None, None
+        self.confirmed = {}
         self.checked = None
         self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
         self.devices, self.baseline = [], []
@@ -229,10 +233,16 @@ class App:
         dialogs.details(self.screen, title, route.details())
 
     def export_inventory(self, devices):
-        if self.options.route_mode == "report" or not getattr(devices, "route", None):
+        route = getattr(devices, "route", None)
+        hide = not self.options.identity_suggestions or not self.options.report_suggestions
+        if (self.options.route_mode == "report" or not route) and not hide:
             return devices
-        return Inventory(devices, devices.port_scope, devices.metrics, unconfirmed=devices.unconfirmed,
-                         deep_settings=devices.deep_settings, integrity=devices.integrity, timeline=devices.timeline)
+        data = select(devices, None)
+        if self.options.route_mode != "report":
+            data.route = None
+        if hide:
+            data[:] = [replace(d, suggestion=None) if d.suggestion else d for d in data]
+        return data
 
     def ping(self):
         network = self.draft()
@@ -267,6 +277,7 @@ class App:
             return
         if route:
             devices.route = route
+        self.confirmed.clear()
         self.source, self.checked = None, network
         self.deep_report, self.deep_hosts, self.deep_target = None, {}, None
         self.reference, self.baseline = None, []
@@ -409,6 +420,7 @@ class App:
                     ("Hedef", plan.target),
                     ("Çıktı", scanner.tail(result.output) or "Betik çıktı vermedi.")])
                 return
+            self.confirmed.clear()
             self.source, self.checked = None, None
             self.deep_report, self.deep_target = report, plan.target
             self.deep_hosts = deep.hosts_by_ip(report)
@@ -494,6 +506,9 @@ class App:
         if self.rows.timeline:
             states = [self.rows.timeline.status(e) for e in self.rows.timeline.entries.values()]
             values.extend((status, str(states.count(status))) for status in (LEFT, BACK, MOVED, AMBIGUOUS))
+        candidates = sum(c.status == POSSIBLE for c in self.changes)
+        if candidates:
+            values.append(("Kimlik önerileri", str(candidates)))
         if self.reference:
             missing = sum(c.missing_record for c in self.changes)
             values.append(("Fark · kaydı olmayan", str(missing)))
@@ -597,23 +612,70 @@ class App:
             self.rows.timeline = self.rows.timeline.configured(self.options)
         self.ping_report = reachability.is_report(self.devices)
         self.total = sum(len(d.ports) for d in self.rows)
+        enabled = self.options.identity_suggestions and not self.ping_report
+        show = enabled and self.options.show_suggestions
         if self.reference:
-            self.changes = compare(select(self.baseline, self.network), self.rows)
+            hints = propose(self.baseline, self.devices) if enabled else {}
+            if self.network:
+                hints = {ip: h for ip, h in hints.items() if all(a in self.network for a in h.sources)}
+            self.changes = compare(select(self.baseline, self.network), self.rows,
+                                   suggestions=hints, confirmed=self.confirmed)
             moves = {c.ip: c.old.ip for c in self.changes if c.status == MOVED}
-            self.rows[:] = [replace(d, previous_ip=moves.get(d.ip)) if d.previous_ip or d.ip in moves else d
+            pending = {c.ip: c.new.suggestion for c in self.changes if c.status == POSSIBLE}
+            self.rows[:] = [replace(d, previous_ip=moves.get(d.ip), suggestion=pending.get(d.ip))
                             for d in self.rows]
         else:
+            if not enabled or not self.options.track_history:
+                self.rows[:] = [replace(d, suggestion=None) if d.suggestion else d for d in self.rows]
             self.changes = history_changes(self.rows)
+        if not show:
+            self.changes = [replace(c, status="Eklendi", new=replace(c.new, suggestion=None))
+                            if c.status == POSSIBLE else c for c in self.changes
+                            if self.reference or c.status != POSSIBLE]
         self.row = 0
+
+    def confirm_identity(self):
+        if not self.changes or self.changes[self.row].status != POSSIBLE:
+            return
+        item = self.changes[self.row]
+        hint = item.new.suggestion
+        if not hint.reviewable or not self.rows.timeline:
+            self.notice("Tek aday ve kayıtlı cihaz geçmişi gerekli. Geçmişler ayrı kaldı.")
+            return
+        origin = hint.sources[0]
+        if (any(d.ip == origin for d in self.devices)
+                or any(h["ip"] == str(origin) for h in self.devices.unconfirmed)):
+            self.notice("Önceki IP için de güncel kayıt var. Geçmişler ayrı kaldı.")
+            return
+        choice = dialogs.choose(self.screen, f"{origin} → {item.ip} · Güven {hint.level}",
+                                ["Ayrı tut", "Bu iki geçmişi birleştir · F4 ile yeni kopya kaydet"])
+        if choice != 1:
+            self.notice("Geçmişler ayrı kaldı.")
+            return
+        try:
+            self.devices.timeline = self.devices.timeline.join_confirmed(origin, item.ip)
+        except ValueError as exc:
+            self.notice(str(exc), True)
+            return
+        self.confirmed[item.ip] = origin
+        self.devices[:] = [replace(d, suggestion=None, previous_ip=origin) if d.ip == item.ip else d
+                           for d in self.devices]
+        self.refresh()
+        self.notice("Geçmişler bu oturumda birleşti. F4 ile yeni rapora kaydedin.")
 
     def open_file(self, path, reference=False):
         self.busy("Rapor okunuyor…")
         devices = reports.load(path)
+        self.confirmed.clear()
         if reference:
             self.reference, self.baseline = path, devices
         else:
-            if devices.timeline is None and self.options.track_history and timestamp(path) is not None:
-                devices.timeline = integration.capture_history(devices, self.options, path.parent, timestamp(path))
+            if self.options.track_history and timestamp(path) is not None:
+                if devices.timeline is None:
+                    devices.timeline = integration.capture_history(devices, self.options, path.parent, timestamp(path))
+                elif self.options.identity_suggestions and not self.options.report_suggestions:
+                    # Keep on-screen suggestions available when the saved CSV omits them.
+                    integration.capture_history(devices, self.options, path.parent, timestamp(path), hints_only=True)
             self.source, self.devices = path, devices
             self.checked = None
             self.deep_target = None
@@ -757,6 +819,8 @@ class App:
         c.put(c.height - 4, 0, status, ERROR if self.error else ACCENT)
         if self.tab in (1, 2):
             hint = "↑↓ Seç  Enter Detay  D Özet  M MAC  B Önceki  R Çıktı  Esc Geri"
+            if self.tab == 2 and self.changes and self.changes[self.row].status == POSSIBLE:
+                hint = "Enter Gerekçeler   J Birleştirmeyi incele   Esc Geri"
         elif self.tab == 0:
             c.put(c.height - 3, 0,
                   "P Ping  T Tara  Z Düşük trafik  X Derin  A Ayarlar  L Ağ  Q Çık", DIM)
@@ -893,7 +957,7 @@ class App:
                     if diff:
                         value = item.status
                         ink = SELECT if selected else {
-                            MOVED: ACCENT, AMBIGUOUS: WARN, REPLACED: WARN,
+                            POSSIBLE: WARN, MOVED: ACCENT, AMBIGUOUS: WARN, REPLACED: WARN,
                             LEFT: WARN, BACK: GOOD, "Eklendi": GOOD, "Kapsam dışı": DIM, "Değişti": WARN,
                             "Zaman aşımı": WARN, "Doğrulanamadı": WARN}.get(item.status, NORMAL)
                     else:
@@ -938,6 +1002,13 @@ class App:
                 dialogs.sections(self.screen, "Cihaz   /   " + str(item.ip), sections)
         elif self.tab == 2 and self.changes:
             item = self.changes[self.row]
+            if item.status == POSSIBLE:
+                hint = item.new.suggestion
+                lines = [("Güncel IP", str(item.ip)), *hint.details()]
+                if hint.reviewable and self.rows.timeline:
+                    lines.append(("J", "Ayrıntılardan çıkıp J ile birleştirmeyi inceleyin."))
+                dialogs.details(self.screen, POSSIBLE, lines)
+                return
             if item.unavailable:
                 message = "Sonuç eksik. Cihaz ve port değişiklikleri karşılaştırılamadı."
                 if item.status == "Kapsam dışı":
@@ -1109,6 +1180,8 @@ class App:
             actions[key]()
         elif key == "b":
             self.pick(True)
+        elif self.tab == 2 and key == "j":
+            self.confirm_identity()
         elif key == "\x06" and self.tab == 0:
             self.apply_scope()
         elif key == "\x0c" and self.tab == 0:

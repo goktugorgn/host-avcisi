@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.17-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.18-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.17
+# Host Avcısı 3.9.18
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -210,7 +210,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.17 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.18 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -354,6 +354,18 @@ IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS;TECH
 **Fark** ekranında aynı cihazın iki rapordaki portları karşılaştırılır. Örneğin önceki raporda 443 açıkken son rapor yalnızca 80'i kapsıyorsa **Şimdi kapsam dışı 443** görünür. 443 seçili olduğu halde açık portlar arasında yoksa **Şimdi açık görülmedi 443** görünür. Bu sonuç tek başına portun kapandığını kanıtlamaz. Eski raporda seçim bilgisi yoksa **Kapsam bilinmiyor** yazılır. **Enter** ile iki listenin ayrıntılarını inceleyebilirsiniz.
 
 İki derin raporda aynı port ve protokol için kayıtlı servis sürümleri de karşılaştırılır. Örneğin `22/tcp` sürümü `9.5` iken `9.6` olmuşsa açık portlar aynı kalsa bile **Değişti** görünür. **Enter** ile tüm sürüm farklarını inceleyebilirsiniz. Raporlardan birinde derin kayıt yoksa karşılaştırma cihaz özetiyle sınırlı kalır.
+
+### MAC bilgisi eksik olduğunda kimlik önerileri
+
+**F3 → Fark** ekranında **Olası IP değişikliği** satırını seçin. **Enter** önceki IP adaylarını, güven seviyesini ve gerekçeleri gösterir. Eski IP’nin doğrulanamayan kaydı ayrı kalır. Bu öneriler yalnızca yerel raporları kullanır ve ek ağ trafiği oluşturmaz.
+
+**A → Ağ ve raporlama** altında **Alternatif kimlik eşleme**, **Adayları göster** ve **Gerekçeleri raporla** varsayılan olarak açıktır. Ekran ve dışa aktarma tercihleri bağımsızdır. Cihaz geçmişi açıkken otomatik raporlar aynı kapsamdaki son uygun raporla karşılaştırılır. **B** ile önceki raporu kendiniz de seçebilirsiniz.
+
+- Eşleştirme, en az bir tarafta MAC bilgisi eksikken aynı hostname veya destekleyici bilgilerle birlikte aynı TLS adını arar. Ortak joker sertifikalar, benzer portlar veya işletim sistemi tek başına yeterli değildir.
+- **Yüksek**, **Orta** ve **Düşük** seviyeleri gözlemlerin uyumunu anlatır. Benzersiz hostname tek başına düşük güven verir. Destekleyici bilgiler arasında işletim sistemi tahmini, servis sürümleri, HTTP başlığı, teknolojiler ve açık portlar bulunur. Seviyeler istatistiksel olasılık belirtmez.
+- **Belirsiz** birden fazla olası eşleşmeyi, **Çelişkili** ise uyuşmayan bilgileri belirtir. Bu adaylar birleştirilemez.
+
+**Geçmiş birleştirme** her aday için ayrı onay gerektirir. Tek aday ve çakışmayan iki geçmiş varsa **J** ile inceleyin. İlk seçenek **Ayrı tut** olur. Birleştirmeyi seçerseniz değişiklik yalnızca açık oturumda uygulanır. **F4** ile yeni rapora kaydedebilirsiniz. Kaynak raporlar değişmez ve yeni dışa aktarım sonraki otomatik taramalara kendiliğinden aktarılmaz.
 
 ### Cihaz geçmişi
 
@@ -531,6 +543,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.18 sürümündeki değişiklikler
+
+- MAC bilgisi eksik cihazlar için yerel raporlardan [kimlik önerileri](#mac-bilgisi-eksik-olduğunda-kimlik-önerileri) üretilir. **Fark** ekranı, CSV, JSON ve HTML raporları güven seviyesini ve gerekçeleri gösterir.
+- **A → Ağ ve raporlama** bölümünden önerileri, ekranda gösterimi ve raporlara kaydetmeyi ayrı ayrı yönetebilirsiniz.
+- **J** ile geçmişleri birleştirmek için açık onay gerekir. **F4** ile sonucu yeni bir rapora kaydedebilirsiniz. Kaynak dosyalar değişmez.
 
 ### 3.9.17 sürümündeki değişiklikler
 

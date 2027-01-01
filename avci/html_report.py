@@ -102,6 +102,13 @@ def write_html(out, devices, network, services):
         for key, value in Integrity.of(devices).details(devices):
             out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
         out.write("</dl></section>")
+    hints = [d for d in devices if d.suggestion]
+    if hints:
+        out.write("<section><h2>Olası IP değişiklikleri · Geçmişler ayrı</h2><dl>")
+        for device in hints:
+            content = " · ".join(f"{label} {value}" for label, value in device.suggestion.details())
+            out.write(f"<div><dt>{device.ip}</dt><dd>{escape(content)}</dd></div>")
+        out.write("</dl></section>")
     moves = previous_addresses(devices)
     if moves:
         out.write("<section><h2>IP değişiklikleri</h2><dl>")

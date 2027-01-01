@@ -68,14 +68,18 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
             try:
                 policy = os.environ.get("HOST_AVCISI_HISTORY_POLICY")
                 if policy:
-                    enabled, misses, hours = policy.split(",")
+                    enabled, misses, hours, *flags = policy.split(",")
                     options = validate_options(ScanOptions(track_history=enabled == "1", history_misses=misses,
-                                                           history_hours=hours))
+                                                           history_hours=hours,
+                                                           identity_suggestions=not flags or flags[0] == "1",
+                                                           report_suggestions=not flags or flags[-1] == "1"))
                 else:
                     options = preferences.load(preferences.settings_path())
             except (ValueError, OSError):
                 options = ScanOptions(track_history=False)
             devices.integrity = replace(devices.integrity, history_enabled=options.track_history)
+            if not options.report_suggestions:
+                options = replace(options, identity_suggestions=False)
             devices.timeline = integration.capture_history(devices, options, integration.default_folder())
     counts = reports.summary(devices)
     print(" ".join(map(str, counts)))
