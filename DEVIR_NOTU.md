@@ -8,6 +8,12 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.17 · MAC öncelikli cihaz takibi
+
+- `avci/identity.py` benzersiz MAC adreslerini önce eşleştirir. Aynı MAC birden fazla IP’de görülürse geçmişler birleştirilmez. MAC eksikse farklı IP’ler arasında kimlik bağı kurulmaz.
+- `Entry.ip_history` adres değişikliklerini zamanıyla saklar. CSV’de `PREVIOUS_IP`, JSON’da `previous_ip` önceki adresi gösterir.
+- `tests/test_identity.py` IP takasını, adresin başka bir cihaza verilmesini, geri dönüşü ve raporların yeniden açılmasını kapsar.
+
 ## 3.9.16 · Cihaz geçmişi
 
 - `avci/timeline.py` karşılaştırılabilir otomatik raporlardan IP bazında geçmiş oluşturur. Bilinen MAC değişirse geçmiş yeniden başlar. MAC yoksa aynı IP’nin aynı cihaza ait olduğu doğrulanamaz.

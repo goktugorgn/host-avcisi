@@ -8,6 +8,7 @@ import time
 from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner, upgrade
 from .coverage import Inventory
 from .integrity import Integrity
+from .identity import AMBIGUOUS, MOVED, REPLACED
 from .details import device_sections
 from .model import address_range, clean, compare, history_changes, scope, select
 from .timeline import BACK, LEFT, date, timestamp
@@ -61,6 +62,12 @@ def _fit_widths(natural, minimum, table_width, gap=2):
 
 
 def _display_change(item, ping_change):
+    if item.status == MOVED:
+        return f"{item.old.ip} → {item.new.ip}"
+    if item.status == AMBIGUOUS:
+        return "Aynı MAC birden fazla IP’de"
+    if item.status == REPLACED:
+        return f"{item.old.mac} → {item.new.mac}"
     if item.history and item.status in (LEFT, BACK):
         if item.status == BACK:
             return f"Yeniden görüldü · Toplam {item.history.seen} kez"
@@ -486,7 +493,7 @@ class App:
         values.extend(Integrity.of(self.rows).details(self.rows))
         if self.rows.timeline:
             states = [self.rows.timeline.status(e) for e in self.rows.timeline.entries.values()]
-            values.extend((status, str(states.count(status))) for status in (LEFT, BACK))
+            values.extend((status, str(states.count(status))) for status in (LEFT, BACK, MOVED, AMBIGUOUS))
         if self.reference:
             missing = sum(c.missing_record for c in self.changes)
             values.append(("Fark · kaydı olmayan", str(missing)))
@@ -590,7 +597,13 @@ class App:
             self.rows.timeline = self.rows.timeline.configured(self.options)
         self.ping_report = reachability.is_report(self.devices)
         self.total = sum(len(d.ports) for d in self.rows)
-        self.changes = compare(select(self.baseline, self.network), self.rows) if self.reference else history_changes(self.rows)
+        if self.reference:
+            self.changes = compare(select(self.baseline, self.network), self.rows)
+            moves = {c.ip: c.old.ip for c in self.changes if c.status == MOVED}
+            self.rows[:] = [replace(d, previous_ip=moves.get(d.ip)) if d.previous_ip or d.ip in moves else d
+                            for d in self.rows]
+        else:
+            self.changes = history_changes(self.rows)
         self.row = 0
 
     def open_file(self, path, reference=False):
@@ -880,6 +893,7 @@ class App:
                     if diff:
                         value = item.status
                         ink = SELECT if selected else {
+                            MOVED: ACCENT, AMBIGUOUS: WARN, REPLACED: WARN,
                             LEFT: WARN, BACK: GOOD, "Eklendi": GOOD, "Kapsam dışı": DIM, "Değişti": WARN,
                             "Zaman aşımı": WARN, "Doğrulanamadı": WARN}.get(item.status, NORMAL)
                     else:
@@ -938,10 +952,16 @@ class App:
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)
             lines = item.history.details() if item.history else []
+            if item.status == MOVED:
+                lines.insert(0, ("IP değişti", _display_change(item, False)))
+                lines.insert(1, ("MAC", item.new.mac))
+            elif item.status == AMBIGUOUS:
+                lines.insert(0, ("Kimlik", "Aynı MAC birden fazla IP’de. Geçmişler birleştirilmedi."))
             lines.extend(("Portlar", f"{reason} · {ports}") for reason, ports in item.port_notes)
-            lines.extend((k, f"{a or '—'}  →  {b or '—'}") for k, a, b in zip(FIELDS, before, after)
-                         if a != b and k != "Açık portlar")
-            if not item.old or not item.new:
+            if not item.address_only:
+                lines.extend((k, f"{a or '—'}  →  {b or '—'}") for k, a, b in zip(FIELDS, before, after)
+                             if a != b and k != "Açık portlar" and not (item.status == MOVED and k == "Adres"))
+            if (not item.old or not item.new) and item.status != AMBIGUOUS:
                 device = item.old or item.new
                 if device.ports:
                     lines.append(("Önce açık" if item.old else "Şimdi açık", device.services))

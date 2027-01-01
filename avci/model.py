@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from .coverage import Inventory
+from .identity import AMBIGUOUS, MOVED, REPLACED, mac_key, match
 from .integrity import Integrity
 from .timeline import BACK, LEFT, Entry
 
@@ -112,6 +113,7 @@ class Device:
     # Compare service versions separately so raw script output doesn't affect equality.
     deep_host: Optional[dict] = field(default=None, compare=False, repr=False)
     web_services: Tuple["WebService", ...] = field(default=(), compare=False, repr=False)
+    previous_ip: Optional[IPv4Address] = field(default=None, compare=False)
 
     @property
     def display_ip(self):
@@ -134,6 +136,7 @@ class Change:
     unavailable: str = ""
     missing_record: bool = False
     history: Optional[Entry] = None
+    address_only: bool = False
 
     @property
     def ip(self):
@@ -143,6 +146,8 @@ class Change:
 def select(devices, network):
     rows = sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
     unconfirmed = (h for h in getattr(devices, "unconfirmed", ()) if network is None or IPv4Address(h["ip"]) in network)
+    if network is not None:
+        rows = [replace(d, previous_ip=None) if d.previous_ip and d.previous_ip not in network else d for d in rows]
     timeline = getattr(devices, "timeline", None)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
                      getattr(devices, "route", None), unconfirmed=unconfirmed,
@@ -227,8 +232,22 @@ def compare(previous, current):
     prior_info, now_info = Integrity.of(previous), Integrity.of(current)
     prior_missing, now_missing = missing(previous), missing(current)
     changes = []
-    for ip in sorted(before.keys() | after.keys()):
-        old, new = before.get(ip), after.get(ip)
+    pairs, ambiguous = match(before, after)
+    unmatched = before.keys() - set(pairs.values()) - after.keys()
+    for ip in sorted(unmatched | after.keys()):
+        new = after.get(ip)
+        old = before[ip] if new is None else before.get(pairs.get(ip))
+        old_mac = mac_key(old.mac) if old else ""
+        new_mac = mac_key(new.mac) if new else ""
+        if old_mac in ambiguous or new_mac in ambiguous:
+            if old != new:
+                changes.append(Change(AMBIGUOUS, old, new))
+            continue
+        if old and new and old_mac and new_mac and old_mac != new_mac:
+            changes.append(Change(REPLACED, old, new))
+            continue
+        if old and new and old_mac and old_mac == new_mac and old.mac != new.mac:
+            old = replace(old, mac=new.mac)
         if old is None and ip in prior_missing:
             changes.append(Change(prior_missing[ip], old, new, unavailable="Önceki rapor"))
             continue
@@ -253,6 +272,8 @@ def compare(previous, current):
                 notes, comparable = _port_notes(old, new, previous, current)
                 if not comparable and not detail_changed and replace(old, ports=new.ports) == new:
                     status = "Kapsam"
+            if old and new and old.ip != new.ip:
+                status = MOVED
             changes.append(Change(status, old, new, versions, notes, os_changes, http_changes))
     return history_changes(current, changes, previous)
 
@@ -261,9 +282,13 @@ def history_changes(current, changes=(), previous=None):
     """Annotate a comparison without adding absent IPs to the live inventory."""
     timeline = getattr(current, "timeline", None)
     prior_timeline = getattr(previous, "timeline", None)
-    if not timeline or (prior_timeline and prior_timeline.at >= timeline.at):
-        return list(changes)
     indexed = {c.ip: c for c in changes}
+    if previous is None:
+        for device in current:
+            if device.previous_ip:
+                indexed[device.ip] = Change(MOVED, Device(device.previous_ip, mac=device.mac), device, address_only=True)
+    if not timeline or (prior_timeline and prior_timeline.at >= timeline.at):
+        return [indexed[ip] for ip in sorted(indexed)]
     live = {d.ip: d for d in current}
     prior = {d.ip: d for d in previous or ()}
     before_scope = Integrity.of(previous)
@@ -272,6 +297,13 @@ def history_changes(current, changes=(), previous=None):
         item = indexed.get(ip)
         if item:
             indexed[ip] = replace(item, history=entry)
+        if item and item.status in (MOVED, REPLACED, AMBIGUOUS):
+            continue
+        if status in (MOVED, AMBIGUOUS):
+            if ip in live and (previous is None or (item and item.status == "Eklendi")):
+                old = Device(entry.previous_ip, mac=live[ip].mac) if status == MOVED else None
+                indexed[ip] = Change(status, old, live[ip], history=entry, address_only=True)
+            continue
         if status not in (LEFT, BACK) or not before_scope.covers(ip):
             continue
         if item and item.unavailable and not item.missing_record:

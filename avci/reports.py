@@ -18,7 +18,7 @@ from .metrics import ScanMetrics
 from .model import Device, clean, os_matches, parse_ports
 from .roles import classify
 from .routes import Route
-from .timeline import Timeline
+from .timeline import Timeline, previous_addresses
 from .web import WebService
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
@@ -132,7 +132,8 @@ def from_row(row, is_csv):
     return Device(ip, match[2] or field("NAME"), mac, vendor, ports,
                   field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"),
                   field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"), deep_host=host,
-                  web_services=WebService.read_many(web))
+                  web_services=WebService.read_many(web),
+                  previous_ip=IPv4Address(data["PREVIOUS_IP"]) if data.get("PREVIOUS_IP") else None)
 
 
 def csv_rows(stream):
@@ -298,6 +299,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
     settings = getattr(devices, "deep_settings", None)
     timeline = getattr(devices, "timeline", None)
     integrity = None if reachability.is_report(devices) else Integrity.of(devices).record(devices)
+    moves = previous_addresses(devices)
     total = sum(len(d.ports) for d in devices)
     prefix = ("host-avcisi-betik-" if script else "host-avcisi-") + datetime.now().strftime("%Y%m%d-%H%M%S-")
     encoding = "utf-8-sig" if fmt == "CSV" else "utf-8"
@@ -318,6 +320,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 include_roles = bool(devices) and not reachability.is_report(devices)
                 if include_roles:
                     columns += ("POSSIBLE_ROLES",)
+                if moves:
+                    columns += ("PREVIOUS_IP",)
                 metadata = []
                 if route:
                     metadata.append(json.dumps(route.record(), separators=(",", ":")))
@@ -357,10 +361,15 @@ def save(folder, fmt, devices, network=None, *, script=False):
                                               separators=(",", ":")) if device.web_services else "")
                     if include_roles:
                         row.append(" · ".join(classify(device)))
+                    if moves:
+                        row.append(str(moves.get(device.ip, "")))
                     writer.writerow(row + metadata)
                     metadata[repeated:] = [""] * (len(metadata) - repeated)
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
+                for device, row in zip(devices, data["devices"]):
+                    if device.ip in moves:
+                        row["previous_ip"] = str(moves[device.ip])
                 if timeline:
                     data["device_history"] = timeline.record()
                 if integrity:

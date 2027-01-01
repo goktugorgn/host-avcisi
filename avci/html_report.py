@@ -4,6 +4,7 @@ from pathlib import Path
 
 from . import deep, details, reachability
 from .integrity import Integrity
+from .timeline import previous_addresses
 from .services import hint, popular_ports
 from .roles import classify, totals as role_totals
 
@@ -100,6 +101,13 @@ def write_html(out, devices, network, services):
         out.write("<section><h2>Tarama bütünlüğü</h2><dl>")
         for key, value in Integrity.of(devices).details(devices):
             out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
+        out.write("</dl></section>")
+    moves = previous_addresses(devices)
+    if moves:
+        out.write("<section><h2>IP değişiklikleri</h2><dl>")
+        for device in devices:
+            if device.ip in moves:
+                out.write(f"<div><dt>{escape(device.mac)}</dt><dd>{moves[device.ip]} → {device.ip}</dd></div>")
         out.write("</dl></section>")
     timeline = getattr(devices, "timeline", None)
     if timeline and timeline.entries:

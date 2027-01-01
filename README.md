@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.16-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.17-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.16
+# Host Avcısı 3.9.17
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -210,7 +210,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.16 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.17 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -339,13 +339,17 @@ IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS;TECH
 
 1. Örnekteki dosyayı `yeni.csv` adıyla kopyalayın. Kopyadaki `depo-01` satırını silin ve `sunucu-01` başlığını değiştirin.
 2. `./hostavcisi yeni.csv` komutuyla güncel raporu açın. **F3 → B** ile önceki rapor olarak `ornek.csv` dosyasını seçin.
-3. Sunucu için **Değişti**, depolama cihazı için **Doğrulanamadı** görünür. Yalnızca güncel raporda bulunan IP adresleri **Eklendi** olarak işaretlenir.
+3. Sunucu için **Değişti**, depolama cihazı için **Doğrulanamadı** görünür. Önceki raporla eşleşmeyen yeni kayıtlar **Eklendi** olarak işaretlenir.
 
 **D → Altyapı özeti** ve HTML raporu, **Tarama bütünlüğü** altında başlangıç kapsamını, durumu, doğrulanan cihaz sayısını, zaman aşımını ve diğer doğrulanamayan adresleri gösterir. CSV ve JSON da aynı bilgileri saklar. **Tamamlandı** işlemin sona erdiğini belirtir. Her IP’den yanıt alındığı anlamına gelmez. Açıkça bildirilen eksik sonuçlarda **Kısmi**, durum bilgisi bulunmayan eski raporlarda **Bilinmiyor** görünür. İptal edilen veya başarısız olan işlemler önceki raporun üzerine yazılmaz.
 
 **Fark** ekranında IP güncel raporun hedefi veya kayıtlı filtresi dışındaysa **Kapsam dışı**, açıkça zaman aşımına uğradıysa **Zaman aşımı** görünür. Güncel raporda kaydı yoksa ve kapsam dışında olduğu bilinmiyorsa **Doğrulanamadı** görünür. Bu durumda cihazın ayrıldığı veya portlarının kapandığı varsayılmaz. Önceki rapor seçiliyken **D** özetindeki **Fark · kaydı olmayan** yalnızca karşılaştırmada fark edilen eksik IP’leri sayar. Bu sayı tek başına bir rapordan hesaplanamaz.
 
-Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi değiştiğinde eski ve yeni adresler iki ayrı kayıt olarak görünebilir.
+**Fark** ekranı her iki raporda da tek bir IP’ye ait olan geçerli MAC adreslerini önce eşleştirir. DHCP aynı cihaza yeni adres verdiğinde **IP değişti** satırında örneğin `192.0.2.10 → 192.0.2.20` görünür. **Enter** ile adreslerin yanında servis ve port değişikliklerini de inceleyebilirsiniz.
+
+- MAC eksikse eşleştirme aynı IP üzerinden yapılır. MAC olmadan farklı IP’lerin aynı cihaza ait olduğu varsayılmaz.
+- Aynı IP’de iki farklı geçerli MAC varsa ve ayrı bir MAC eşleşmesi bulunamazsa **Cihaz değişti** görünür. İki cihazın portları karşılaştırılmaz.
+- Bir MAC birden fazla IP’de görülürse **Kimlik belirsiz** olarak işaretlenir. Bu adreslerin geçmişleri birleştirilmez. Sıfır, yayın ve çoklu yayın MAC adresleri kimlik olarak kullanılmaz.
 
 **Fark** ekranında aynı cihazın iki rapordaki portları karşılaştırılır. Örneğin önceki raporda 443 açıkken son rapor yalnızca 80'i kapsıyorsa **Şimdi kapsam dışı 443** görünür. 443 seçili olduğu halde açık portlar arasında yoksa **Şimdi açık görülmedi 443** görünür. Bu sonuç tek başına portun kapandığını kanıtlamaz. Eski raporda seçim bilgisi yoksa **Kapsam bilinmiyor** yazılır. **Enter** ile iki listenin ayrıntılarını inceleyebilirsiniz.
 
@@ -356,12 +360,13 @@ Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi de�
 **A → Ağ ve raporlama** bölümünde **Cihaz geçmişi takibi** varsayılan olarak açıktır. **Ardışık kayıp eşiği** 3 tarama, **Süre eşiği** 24 saattir. Sayıyı 1–1000, süreyi 0–87600 saat arasında değiştirebilirsiniz. Süreyi 0 yaparsanız yalnızca tarama sayısı belirleyici olur.
 
 - **Muhtemelen ayrıldı** için iki koşul birlikte aranır. Örneğin son görülmesinden 24 saat geçen bir IP, karşılaştırılabilir son üç tam taramada yoksa bu durumu alır. Üç tarama bir saat içinde yapıldıysa süre koşulu henüz sağlanmamıştır. Süre, son raporun alındığı an üzerinden hesaplanır.
-- **Geri döndü** en az bir geçerli kayıptan sonra IP’nin tekrar görüldüğü ilk raporda gösterilir. Kayıp sayacı sıfırlanır. Son bilinen MAC ile yeni MAC farklıysa o IP için yeni bir geçmiş başlar. MAC bilinmiyorsa aynı IP’nin aynı cihaza ait olduğu kesinleştirilemez.
-- **F3 → Fark** bu iki durumu ayrıca önceki raporu seçmeden de gösterir. **Enter** ile ilk ve son görülme, toplam görülme ve ardışık kayıp sayılarını inceleyebilirsiniz. **D** özetinde iki durumun sayıları yer alır. Geçmişte kalan IP’ler güncel cihaz ve açık port toplamlarına eklenmez.
+- **Geri döndü** en az bir geçerli kayıptan sonra cihazın tekrar görüldüğü ilk raporda gösterilir. Kayıp sayacı sıfırlanır. Cihaz yeni bir IP ile dönerse **IP değişti** önceliklidir.
+- **IP değişti** durumunda ilk görülme zamanı ve toplam görülme sayısı korunur. Cihaz ayrıntılarındaki **IP geçmişi** her adresin ilk gözlendiği tarihi gösterir. Eski adres başka bir cihaza verilmiş olsa bile, eski MAC daha sonra farklı bir adreste gözlenirse geçmişi sürdürülebilir.
+- **F3 → Fark** geçmişteki bu olayları ayrıca önceki raporu seçmeden de gösterir. **Enter** ile ilk ve son görülme, toplam görülme ve ardışık kayıp sayılarını inceleyebilirsiniz. **D** özetinde durumların sayıları yer alır. Geçmişte kalan IP’ler güncel cihaz ve açık port toplamlarına eklenmez.
 
 Geçmiş, aynı klasördeki otomatik betik CSV raporlarına dayanır. Hedef ağ, TCP port kümesi ve tarama türü aynı olmalıdır. Derin taramada kaydedilen hız profili ve süre sınırı da eşleşmelidir. Kısmi taramalar ve zaman aşımları kayıp sayacını artırmaz. Kapsamı bilinmeyen raporlar, daraltılmış dışa aktarımlar ve ping sonuçları geçmiş oluşturmaz. Eski raporlarda düşük trafik bilgisi yoksa normal tarama kabul edilir.
 
-CSV ve JSON raporları geçmişte kalan IP’leri, bilinen MAC bilgilerini, tarihleri, sayaçları ve uygulanan eşikleri de içerir. HTML raporu bunları **Cihaz geçmişi** bölümünde özetler. Arayüz, raporu açarken geçerli eşiklerinizi uygular. **Cihaz geçmişi takibi** kapatıldığında yeni raporlara geçmiş eklenmez ve takip kapalıyken alınan otomatik raporlar sonraki hesaplara katılmaz. Önceden kaydedilen dosyalar değişmez.
+Adres değişikliğinde CSV’de `PREVIOUS_IP`, JSON cihaz kaydında `previous_ip`, HTML’de **IP değişiklikleri** görünür. CSV ve JSON raporları geçmişte kalan IP’leri, bilinen MAC bilgilerini, tarihleri, sayaçları ve uygulanan eşikleri de içerir. HTML raporu bunları **Cihaz geçmişi** bölümünde özetler. Arayüz, raporu açarken geçerli eşiklerinizi uygular. **Cihaz geçmişi takibi** kapatıldığında yeni raporlara geçmiş eklenmez ve takip kapalıyken alınan otomatik raporlar sonraki hesaplara katılmaz. Önceden kaydedilen dosyalar değişmez.
 
 ### MAC üreticisini sorgulama
 
@@ -526,6 +531,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.17 sürümündeki değişiklikler
+
+- [Cihaz geçmişi](#cihaz-geçmişi) artık önce benzersiz MAC adreslerini eşleştirir. MAC bilgisi yoksa aynı IP üzerinden takip sürer.
+- **Fark** ekranı adres değişikliklerini **IP değişti**, **Cihaz değişti** veya **Kimlik belirsiz** olarak gösterir. DHCP ile IP değiştiğinde eşleşen cihazın geçmişi korunur.
+- Cihaz ayrıntılarına tarihli IP geçmişi, CSV, JSON ve HTML raporlarına önceki IP bilgisi eklendi.
 
 ### 3.9.16 sürümündeki değişiklikler
 
