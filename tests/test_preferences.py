@@ -61,3 +61,4 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(options.rate, "500")
         self.assertFalse(options.os_detect)
         self.assertEqual(options.nse_profile, "standard")
+        self.assertEqual(options.speed_profile, "balanced")

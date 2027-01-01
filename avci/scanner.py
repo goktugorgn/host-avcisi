@@ -79,6 +79,8 @@ def deep_plan(ip, password=None, options=None):
             args.append("--os-detect")
         if opts.nse_profile != "standard":
             args += ["--nse-profile", opts.nse_profile]
+        if opts.speed_profile != "balanced":
+            args += ["--speed-profile", opts.speed_profile]
     args.append("--deep-json")
     return Plan(target, tuple(args), deep=True, password=password, engine=engine)
 

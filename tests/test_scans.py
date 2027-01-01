@@ -113,6 +113,16 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("--nse-profile", scanner.deep_plan(
             "192.0.2.15", options=ScanOptions()).args)
 
+    def test_speed_profile_is_only_forwarded_to_deep_plan(self):
+        options = ScanOptions(speed_profile="aggressive")
+        self.assertNotIn("--speed-profile", option_args(options))
+        self.assertNotIn("--speed-profile", option_args(options, stealth=True))
+        deep = scanner.deep_plan("192.0.2.15", options=options).args
+        pairs = list(zip(deep, deep[1:]))
+        self.assertIn(("--speed-profile", "aggressive"), pairs)
+        self.assertNotIn("--speed-profile", scanner.deep_plan(
+            "192.0.2.15", options=ScanOptions()).args)
+
 
 class OutputTests(unittest.TestCase):
     def test_progress_and_clean_lines(self):

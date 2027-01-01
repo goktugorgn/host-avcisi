@@ -8,6 +8,16 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.12 · Derin tarama hız profilleri
+
+Nmap NSE kategorileri (`discovery`, `vuln`, `auth`, `full`) yavaş çalışabildiği için derin taramaya yalnızca `X` için geçerli bir hız profili eklendi:
+
+- `A → Tarama hız profili`: `balanced` (Dengeli, varsayılan), `aggressive` (Agresif) ve `low_trace` (Düşük iz). Ayar `settings.json` içinde saklanır; `--speed-profile` CLI bayrağıyla da verilir.
+- `balanced`: Kullanıcının `--nmap-timing`/`--nmap-min-rate` değerleri korunur; ayrıca `--script-timeout 60s --host-timeout 300s` eklenir. Mevcut hız korunurken yavaş script ve host süreleri sınırlanır.
+- `aggressive`: `-T4 --min-rate 3000 --max-retries 1 --script-timeout 20s --host-timeout 120s`. Daha hızlıdır; daha yüksek paket hızı ve daha kısa süre sınırı daha fazla iz bırakabilir. Derin taramada Nmap zamanlama/minimum hız alanlarını bu profil değerleriyle değiştirir.
+- `low_trace`: `-T2 --version-light --max-retries 1 --script-timeout 60s --host-timeout 300s` (minimum hız zorlanmaz). Daha az servis probe’u ve daha düşük tempo kullanır; daha yavaş olabilir. `--version-light` versiyon tespitini ve buna bağlı NSE eşleşmesini bir miktar azaltabilir.
+- Normal `T` taraması ve Düşük Trafik Modu (`Z`) değişmedi; `--speed-profile` normal plana eklenmez. `--script-timeout` tek script’i, `--host-timeout` bir host’u sınırlar; süre dolduğunda Nmap kısmi sonuç bırakabilir. Tüm Nmap profilleri yalnızca Nmap ile çalışır; yeni araç gerekmez.
+
 ## 3.9.10 · Nmap NSE profilleri
 
 Yeni bir araç kurulmadan, yalnızca Nmap’in kendi yetenekleriyle ilk saldırı paketi eklendi:

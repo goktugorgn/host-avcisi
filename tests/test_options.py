@@ -105,7 +105,7 @@ class OptionTests(unittest.TestCase):
         self.assertEqual(dict(sections_for("auto", intel=False))["HTTPX / WEB İSTİHBARATI"], ("intel",))
         self.assertEqual(dict(sections_for("nmap"))["NMAP"], ("nmap_timing", "nmap_min_rate"))
         self.assertEqual(dict(sections_for("naabu"))["DERİN TARAMA"],
-                         ("nse_profile", "os_detect"))
+                         ("speed_profile", "nse_profile", "os_detect"))
         self.assertEqual(dict(sections_for("naabu"))["MOTOR"],
                          ("engine", "port_mode", "warm_arp"))
         self.assertEqual(dict(sections_for("naabu", "custom"))["MOTOR"],
@@ -187,7 +187,8 @@ class SettingsDialogTests(unittest.TestCase):
                     "HTTPX istihbaratı", "HTTPX zaman aşımı (sn)", "HTTPX thread",
                     "HTTPX hız limiti", "Yönlendirme izle",
                 )
-                expected = ("X" if label in ("Nmap NSE profili", "İşletim sistemi tespiti") else
+                expected = ("X" if label in ("Tarama hız profili", "Nmap NSE profili",
+                                             "İşletim sistemi tespiti") else
                             "T+X" if label in shared_labels else "T")
                 if label == "Ağ ve rota bilgisi":
                     expected = "PTX"
@@ -250,6 +251,20 @@ class SettingsDialogTests(unittest.TestCase):
         with patch("avci.widgets.curses.has_colors", return_value=False):
             result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
         self.assertEqual(result.nse_profile, "discovery")
+
+    def test_speed_profile_is_a_deep_only_choice(self):
+        self.assertEqual(ScanOptions().speed_profile, "balanced")
+        self.assertEqual(validate_options(ScanOptions(speed_profile="low_trace")).speed_profile,
+                         "low_trace")
+        with self.assertRaises(ValueError):
+            validate_options(ScanOptions(speed_profile="loud"))
+        keys = [key for _heading, group in sections_for("auto", "custom", True) for key in group]
+        screen = Mock()
+        screen.getmaxyx.return_value = (30, 110)
+        screen.get_wch.side_effect = ["\t"] * keys.index("speed_profile") + [curses.KEY_RIGHT, "\x1b"]
+        with patch("avci.widgets.curses.has_colors", return_value=False):
+            result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
+        self.assertEqual(result.speed_profile, "aggressive")
 
 
 if __name__ == "__main__":

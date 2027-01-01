@@ -108,6 +108,8 @@ class DeepEngineScriptTests(unittest.TestCase):
         self.assertIn("--script", deep_line)
         self.assertIn("-T4", deep_line)
         self.assertIn("--min-rate 500", deep_line)
+        self.assertIn("--script-timeout 60s", deep_line)
+        self.assertIn("--host-timeout 300s", deep_line)
         self.assertNotIn("-O", deep_line.split())
 
     def test_rustscan_engine_pre_scans_then_nmap_enriches(self):
@@ -231,6 +233,26 @@ class DeepEngineScriptTests(unittest.TestCase):
                 nmap_line = next(line for line in logs.joinpath("nmap.log").read_text().splitlines()
                                  if "-oX" in line)
                 self.assertIn(f"--script {scripts}", nmap_line)
+                self.assertEqual(result.returncode, 0)
+
+    def test_deep_speed_profiles_control_nmap_timeout_and_rate_args(self):
+        cases = {
+            "balanced": (["-T4", "--min-rate 500", "--script-timeout 60s", "--host-timeout 300s"], []),
+            "aggressive": (["-T4", "--min-rate 3000", "--max-retries 1",
+                            "--script-timeout 20s", "--host-timeout 120s"], ["--min-rate 500"]),
+            "low_trace": (["-T2", "--version-light", "--max-retries 1",
+                           "--script-timeout 60s", "--host-timeout 300s"], ["--min-rate"]),
+        }
+        for profile, (present, absent) in cases.items():
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temp:
+                extra = [] if profile == "balanced" else ["--speed-profile", profile]
+                logs, result = self.run_deep("nmap", Path(temp), extra_args=extra)
+                nmap_line = next(line for line in logs.joinpath("nmap.log").read_text().splitlines()
+                                 if "-oX" in line)
+                for token in present:
+                    self.assertIn(token, nmap_line)
+                for token in absent:
+                    self.assertNotIn(token, nmap_line)
                 self.assertEqual(result.returncode, 0)
 
 

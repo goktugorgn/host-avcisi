@@ -38,6 +38,12 @@ NSE_HINTS = {
     "full": "X · Standart + discovery + vuln + auth.",
 }
 
+SPEED_HINTS = {
+    "balanced": "X · Dengeli: Nmap ayarlarınız + 60 sn script, 5 dk host.",
+    "aggressive": "X · Agresif: T4, 3000 pk/sn, 1 retry, 20 sn script.",
+    "low_trace": "X · Düşük iz: T2, az probe, 1 retry, 60 sn script.",
+}
+
 
 def frame(screen, title, hint):
     canvas = Canvas(screen)
@@ -292,6 +298,8 @@ def scan_settings(screen, options):
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
         elif focus == "route_mode":
             c.put(c.height - 4, 2, "P/T/X · Ekran + rapor yerel IP ve arayüzü kaydeder.", ACCENT, c.w - 4)
+        elif focus == "speed_profile":
+            c.put(c.height - 4, 2, SPEED_HINTS[values["speed_profile"]], ACCENT, c.w - 4)
         elif focus == "nse_profile":
             c.put(c.height - 4, 2, NSE_HINTS[values["nse_profile"]], ACCENT, c.w - 4)
         elif values["port_mode"] == "well_known":
