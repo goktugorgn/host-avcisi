@@ -123,6 +123,14 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("--speed-profile", scanner.deep_plan(
             "192.0.2.15", options=ScanOptions()).args)
 
+    def test_timeout_limits_are_opt_in_and_deep_only(self):
+        options = ScanOptions(timeout_limits=True)
+        self.assertNotIn("--timeout-limits", option_args(options))
+        self.assertNotIn("--timeout-limits", option_args(options, stealth=True))
+        self.assertIn("--timeout-limits", scanner.deep_plan("192.0.2.15", options=options).args)
+        self.assertNotIn("--timeout-limits", scanner.deep_plan(
+            "192.0.2.15", options=ScanOptions()).args)
+
 
 class OutputTests(unittest.TestCase):
     def test_progress_and_clean_lines(self):

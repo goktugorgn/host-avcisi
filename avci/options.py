@@ -56,6 +56,7 @@ class ScanOptions:
     os_detect: bool = False
     nse_profile: str = "standard"
     speed_profile: str = "balanced"
+    timeout_limits: bool = False
 
 
 # key -> (label, kind, choices, placeholder)
@@ -83,6 +84,7 @@ FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
     "os_detect": ("İşletim sistemi tespiti", "toggle", (), ""),
     "nse_profile": ("Nmap NSE profili", "choice", NSE_PROFILES, ""),
     "speed_profile": ("Tarama hız profili", "choice", SPEED_PROFILES, ""),
+    "timeout_limits": ("Zaman aşımı sınırı", "toggle", (), ""),
 }
 
 NAABU_FIELDS = ("rate", "naabu_timeout", "naabu_retries", "naabu_hard_timeout")
@@ -100,7 +102,7 @@ SHARED_FIELDS = {
     "nmap_timing", "nmap_min_rate",
     "intel", "httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects",
 }
-DEEP_ONLY_FIELDS = {"os_detect", "nse_profile", "speed_profile"}
+DEEP_ONLY_FIELDS = {"os_detect", "nse_profile", "speed_profile", "timeout_limits"}
 
 
 def httpx_args(opts):
@@ -161,7 +163,7 @@ def sections_for(engine, port_mode="default", intel=True):
     if engine in ("auto", "nmap"):
         groups.append(("NMAP" + (" (auto)" if engine == "auto" else ""), NMAP_FIELDS))
     groups.append(("HTTPX / WEB İSTİHBARATI", ("intel",) + (HTTPX_FIELDS if intel else ())))
-    groups.append(("DERİN TARAMA", ("speed_profile", "nse_profile", "os_detect")))
+    groups.append(("DERİN TARAMA", ("speed_profile", "timeout_limits", "nse_profile", "os_detect")))
     groups.append(("AĞ VE RAPORLAMA", ("route_mode",)))
     return groups
 
@@ -259,6 +261,7 @@ def validate_options(options):
             os_detect=bool(options.os_detect),
             nse_profile=nse_profile,
             speed_profile=speed_profile,
+            timeout_limits=bool(options.timeout_limits),
         )
     except ValueError as exc:
         raise OptionsError(str(exc)) from None

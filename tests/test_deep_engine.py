@@ -108,8 +108,8 @@ class DeepEngineScriptTests(unittest.TestCase):
         self.assertIn("--script", deep_line)
         self.assertIn("-T4", deep_line)
         self.assertIn("--min-rate 500", deep_line)
-        self.assertIn("--script-timeout 60s", deep_line)
-        self.assertIn("--host-timeout 300s", deep_line)
+        self.assertNotIn("--script-timeout", deep_line)
+        self.assertNotIn("--host-timeout", deep_line)
         self.assertNotIn("-O", deep_line.split())
 
     def test_rustscan_engine_pre_scans_then_nmap_enriches(self):
@@ -235,13 +235,13 @@ class DeepEngineScriptTests(unittest.TestCase):
                 self.assertIn(f"--script {scripts}", nmap_line)
                 self.assertEqual(result.returncode, 0)
 
-    def test_deep_speed_profiles_control_nmap_timeout_and_rate_args(self):
+    def test_deep_speed_profiles_control_nmap_rate_args_without_timeouts(self):
         cases = {
-            "balanced": (["-T4", "--min-rate 500", "--script-timeout 60s", "--host-timeout 300s"], []),
-            "aggressive": (["-T4", "--min-rate 3000", "--max-retries 1",
-                            "--script-timeout 20s", "--host-timeout 120s"], ["--min-rate 500"]),
-            "low_trace": (["-T2", "--version-light", "--max-retries 1",
-                           "--script-timeout 60s", "--host-timeout 300s"], ["--min-rate"]),
+            "balanced": (["-T4", "--min-rate 500"], ["--script-timeout", "--host-timeout"]),
+            "aggressive": (["-T4", "--min-rate 3000", "--max-retries 1"],
+                           ["--min-rate 500", "--script-timeout", "--host-timeout"]),
+            "low_trace": (["-T2", "--version-light", "--max-retries 1"],
+                          ["--min-rate", "--script-timeout", "--host-timeout"]),
         }
         for profile, (present, absent) in cases.items():
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temp:
@@ -253,6 +253,22 @@ class DeepEngineScriptTests(unittest.TestCase):
                     self.assertIn(token, nmap_line)
                 for token in absent:
                     self.assertNotIn(token, nmap_line)
+                self.assertEqual(result.returncode, 0)
+
+    def test_deep_timeout_limits_are_opt_in_per_profile(self):
+        cases = [
+            ("balanced", [], "60s", "300s"),
+            ("aggressive", ["--speed-profile", "aggressive"], "20s", "120s"),
+            ("low_trace", ["--speed-profile", "low_trace"], "60s", "300s"),
+        ]
+        for profile, extra, script_timeout, host_timeout in cases:
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temp:
+                logs, result = self.run_deep("nmap", Path(temp),
+                                             extra_args=[*extra, "--timeout-limits"])
+                nmap_line = next(line for line in logs.joinpath("nmap.log").read_text().splitlines()
+                                 if "-oX" in line)
+                self.assertIn(f"--script-timeout {script_timeout}", nmap_line)
+                self.assertIn(f"--host-timeout {host_timeout}", nmap_line)
                 self.assertEqual(result.returncode, 0)
 
 

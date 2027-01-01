@@ -105,7 +105,7 @@ class OptionTests(unittest.TestCase):
         self.assertEqual(dict(sections_for("auto", intel=False))["HTTPX / WEB İSTİHBARATI"], ("intel",))
         self.assertEqual(dict(sections_for("nmap"))["NMAP"], ("nmap_timing", "nmap_min_rate"))
         self.assertEqual(dict(sections_for("naabu"))["DERİN TARAMA"],
-                         ("speed_profile", "nse_profile", "os_detect"))
+                         ("speed_profile", "timeout_limits", "nse_profile", "os_detect"))
         self.assertEqual(dict(sections_for("naabu"))["MOTOR"],
                          ("engine", "port_mode", "warm_arp"))
         self.assertEqual(dict(sections_for("naabu", "custom"))["MOTOR"],
@@ -187,7 +187,8 @@ class SettingsDialogTests(unittest.TestCase):
                     "HTTPX istihbaratı", "HTTPX zaman aşımı (sn)", "HTTPX thread",
                     "HTTPX hız limiti", "Yönlendirme izle",
                 )
-                expected = ("X" if label in ("Tarama hız profili", "Nmap NSE profili",
+                expected = ("X" if label in ("Tarama hız profili", "Zaman aşımı sınırı",
+                                             "Nmap NSE profili",
                                              "İşletim sistemi tespiti") else
                             "T+X" if label in shared_labels else "T")
                 if label == "Ağ ve rota bilgisi":
@@ -265,6 +266,16 @@ class SettingsDialogTests(unittest.TestCase):
         with patch("avci.widgets.curses.has_colors", return_value=False):
             result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
         self.assertEqual(result.speed_profile, "aggressive")
+
+    def test_timeout_limits_are_an_off_by_default_deep_only_toggle(self):
+        self.assertFalse(ScanOptions().timeout_limits)
+        keys = [key for _heading, group in sections_for("auto", "custom", True) for key in group]
+        screen = Mock()
+        screen.getmaxyx.return_value = (30, 110)
+        screen.get_wch.side_effect = ["\t"] * keys.index("timeout_limits") + [" ", "\x1b"]
+        with patch("avci.widgets.curses.has_colors", return_value=False):
+            result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
+        self.assertTrue(result.timeout_limits)
 
 
 if __name__ == "__main__":

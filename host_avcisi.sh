@@ -58,6 +58,7 @@
 #    --os-detect                Active OS detection in deep scan (Nmap -O)
 #    --nse-profile <profile>    Deep NSE profile: standard|discovery|vuln|auth|full
 #    --speed-profile <profile>  Deep Nmap speed: balanced|aggressive|low_trace
+#    --timeout-limits           Enable deep Nmap script/host time limits (default off)
 #    --no-progress              Disable scan progress bars
 #
 # ==============================================================
@@ -311,6 +312,7 @@ DEEP_JSON=0
 OS_DETECT=0
 NSE_PROFILE="standard"
 SPEED_PROFILE="balanced"
+TIMEOUT_LIMITS=0
 
 # ---------------- Arg parsing (order-independent) ----------------
 while [[ $# -gt 0 ]]; do
@@ -343,6 +345,7 @@ while [[ $# -gt 0 ]]; do
     --os-detect) OS_DETECT=1; shift ;;
     --nse-profile) NSE_PROFILE="${2:-standard}"; shift 2 ;;
     --speed-profile) SPEED_PROFILE="${2:-balanced}"; shift 2 ;;
+    --timeout-limits) TIMEOUT_LIMITS=1; shift ;;
     --update-oui) update_oui_database; exit 0 ;;
     --) shift; break ;;
     -*) echo "Unknown option: $1"; echo; print_help; exit 1 ;;
@@ -532,13 +535,25 @@ DEEP_BASE_ARGS=(-sS -sV -Pn)
 case "$SPEED_PROFILE" in
   balanced)
     DEEP_NMAP_ARGS=("${DEEP_BASE_ARGS[@]}" -T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE"
-                    --script "$DEEP_NMAP_SCRIPTS" --script-timeout 60s --host-timeout 300s) ;;
+                    --script "$DEEP_NMAP_SCRIPTS")
+    if [[ "$TIMEOUT_LIMITS" -eq 1 ]]; then
+      DEEP_NMAP_ARGS+=(--script-timeout 60s --host-timeout 300s)
+    fi
+    ;;
   aggressive)
     DEEP_NMAP_ARGS=("${DEEP_BASE_ARGS[@]}" -T4 --min-rate 3000 --max-retries 1
-                    --script "$DEEP_NMAP_SCRIPTS" --script-timeout 20s --host-timeout 120s) ;;
+                    --script "$DEEP_NMAP_SCRIPTS")
+    if [[ "$TIMEOUT_LIMITS" -eq 1 ]]; then
+      DEEP_NMAP_ARGS+=(--script-timeout 20s --host-timeout 120s)
+    fi
+    ;;
   low_trace)
-    DEEP_NMAP_ARGS=("${DEEP_BASE_ARGS[@]}" -T2 --max-retries 1 --version-light
-                    --script "$DEEP_NMAP_SCRIPTS" --script-timeout 60s --host-timeout 300s) ;;
+    DEEP_NMAP_ARGS=("${DEEP_BASE_ARGS[@]}" -T2 --version-light --max-retries 1
+                    --script "$DEEP_NMAP_SCRIPTS")
+    if [[ "$TIMEOUT_LIMITS" -eq 1 ]]; then
+      DEEP_NMAP_ARGS+=(--script-timeout 60s --host-timeout 300s)
+    fi
+    ;;
   *) echo "❌ Unknown speed profile: $SPEED_PROFILE (use balanced|aggressive|low_trace)" >&2; exit 1 ;;
 esac
 if [[ "$OS_DETECT" -eq 1 ]]; then

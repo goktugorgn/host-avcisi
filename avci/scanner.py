@@ -81,6 +81,8 @@ def deep_plan(ip, password=None, options=None):
             args += ["--nse-profile", opts.nse_profile]
         if opts.speed_profile != "balanced":
             args += ["--speed-profile", opts.speed_profile]
+        if opts.timeout_limits:
+            args.append("--timeout-limits")
     args.append("--deep-json")
     return Plan(target, tuple(args), deep=True, password=password, engine=engine)
 

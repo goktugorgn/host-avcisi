@@ -8,6 +8,15 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.13 · Süre sınırları isteğe bağlı
+
+Kullanıcı, taramanın zaman aşımıyla kesilip veri kaybetmemesi için 3.9.12’de eklenen süre sınırlarının varsayılan kapalı olmasını istedi:
+
+- `A → Zaman aşımı sınırı` (yalnızca `X`, varsayılan **kapalı**) açık değilse Nmap’e `--script-timeout` veya `--host-timeout` gönderilmez; tarama Nmap kendiliğinden bitene kadar sürer.
+- Anahtar açıldığında seçili hız profiline göre sınır uygulanır: `balanced`/`low_trace` → 60 sn script + 300 sn host; `aggressive` → 20 sn script + 120 sn host. Süre dolduğunda Nmap kısmi sonuç bırakabilir.
+- Hız profilleri süre sınırı olmadan da çalışır: `balanced` kullanıcının Nmap timing/min-rate değerlerini kullanır; `aggressive` `-T4 --min-rate 3000 --max-retries 1`; `low_trace` `-T2 --version-light --max-retries 1` (min-rate yok).
+- Normal `T` taraması ve Düşük Trafik Modu (`Z`) etkilenmez. `--timeout-limits` CLI bayrağıyla da açılabilir; ayar `settings.json` içinde saklanır.
+
 ## 3.9.12 · Derin tarama hız profilleri
 
 Nmap NSE kategorileri (`discovery`, `vuln`, `auth`, `full`) yavaş çalışabildiği için derin taramaya yalnızca `X` için geçerli bir hız profili eklendi:
