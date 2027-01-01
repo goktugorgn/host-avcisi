@@ -10,6 +10,25 @@ from .widgets import (ACCENT, DIM, ENTER, ERROR, FIELD, NORMAL, PANEL, PORT, SEL
 
 MIN_W, MIN_H = 64, 21
 
+ENGINE_HELP = {
+    "auto": (
+        "Kurulu ilk motoru seçer  ·  Naabu → RustScan → Nmap",
+        "Aynı öncelik geçerli. Servisler için Nmap gerekir.",
+    ),
+    "naabu": (
+        "Çok cihazlı ağlarda tarama hızını ayarlayabilirsiniz.",
+        "Naabu portları bulur, Nmap servisleri inceler.",
+    ),
+    "rustscan": (
+        "Aynı anda kaç portun deneneceğini seçebilirsiniz.",
+        "RustScan portları bulur, Nmap servisleri inceler.",
+    ),
+    "nmap": (
+        "Cihaz ve TCP portu keşfini tek araçla yapar.",
+        "Seçili portlarda doğrudan servis ve sürüm arar.",
+    ),
+}
+
 
 def frame(screen, title, hint):
     canvas = Canvas(screen)
@@ -214,7 +233,11 @@ def scan_settings(screen, options):
         rows = []
         for heading, keys in sections_for(values["engine"], values["port_mode"], bool(values["intel"])):
             rows.append(("heading", heading))
-            rows.extend(("field", key) for key in keys)
+            for key in keys:
+                rows.append(("field", key))
+                if key == "engine":
+                    normal, deep = ENGINE_HELP[values[key]]
+                    rows.extend((("help", f"T    {normal}"), ("help", f"X    {deep}")))
         field_keys = [key for kind, key in rows if kind == "field"]
         if focus not in field_keys:
             focus = field_keys[0]
@@ -232,6 +255,9 @@ def scan_settings(screen, options):
             y = 3 + i
             if kind == "heading":
                 c.put(y, 2, "▌ " + key, ACCENT, c.w - 4, True)
+                continue
+            if kind == "help":
+                c.put(y, 2, key, DIM, c.w - 4)
                 continue
             label, field_kind, choices, hint = FIELD_SPECS[key]
             focused = key == focus

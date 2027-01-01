@@ -17,9 +17,11 @@ from .metrics import ScanMetrics
 from .model import Device, clean, parse_ports
 from .roles import classify
 from .routes import Route
+from .web import WebService
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
 ROUTE_FIELDS = ("ROUTE_JSON",)
+UNCONFIRMED_FIELDS = ("NMAP_UNCONFIRMED_JSON",)
 SCOPE_FIELDS = ("PORT_MODE", "TCP_SCOPE")
 METRIC_FIELDS = ("SCAN_DURATION_MS", "SCAN_TRAFFIC_BYTES", "PING_PAYLOAD_SENT_BYTES",
                  "NMAP_RAW_SENT_PACKETS", "NMAP_RAW_SENT_BYTES")
@@ -91,7 +93,7 @@ def is_noise(row, device):
     """True for an ARP-incomplete row with no inventory information besides its IP."""
     return _has_incomplete_marker(row) and not (
         device.name or device.mac or device.vendor or device.ports
-        or device.title or device.tls or device.labels)
+        or device.title or device.tls or device.labels or device.web_services)
 
 
 def from_row(row, is_csv):
@@ -120,9 +122,11 @@ def from_row(row, is_csv):
         host = json.loads(host) if host else None
     if host is not None:
         deep.validate_saved_host(host, ip, ports)
+    web = json.loads(data.get("WEB_JSON") or "[]") if is_csv else data.get("WEB_SERVICES", [])
     return Device(ip, match[2] or field("NAME"), mac, vendor, ports,
                   field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"),
-                  field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"), deep_host=host)
+                  field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"), deep_host=host,
+                  web_services=WebService.read_many(web))
 
 
 def csv_rows(stream):
@@ -155,6 +159,7 @@ def load(path):
     profile = None
     metrics = None
     route = None
+    unconfirmed = []
     try:
         stream = path.open(encoding="utf-8-sig", newline="")
     except PermissionError:
@@ -171,12 +176,17 @@ def load(path):
                 profile = PortScope.read(rows.get("tcp_scope"))
                 metrics = ScanMetrics.read(rows.get("scan_metrics"))
                 route = Route.read(rows.get("route"))
+                unconfirmed = rows.get("unconfirmed_hosts", [])
                 rows = rows.get("devices")
             if not isinstance(rows, list):
                 raise ValueError("JSON içinde cihaz listesi gerekli.")
         try:
             for index, row in enumerate(rows, 1):
                 try:
+                    if is_csv and row.get("NMAP_UNCONFIRMED_JSON"):
+                        if index != 1:
+                            raise ValueError("Yinelenen Nmap durum özeti.")
+                        unconfirmed = json.loads(row["NMAP_UNCONFIRMED_JSON"])
                     if is_csv and "ROUTE_JSON" in row:
                         current = Route.read(json.loads(row["ROUTE_JSON"]))
                         if current is None or (route is not None and current != route):
@@ -198,8 +208,9 @@ def load(path):
                         elif (mode, ports) != (profile.mode, profile.ports):
                             raise ValueError("Raporda farklı TCP kapsamları var.")
                     # Empty inventories have a single metadata-only row.
-                    if (is_csv and index == 1 and (profile or metrics or route)
-                            and not any(v for k, v in row.items() if k not in SCOPE_FIELDS + METRIC_FIELDS + ROUTE_FIELDS)):
+                    if (is_csv and index == 1 and (profile or metrics or route or unconfirmed)
+                            and not any(v for k, v in row.items()
+                                        if k not in SCOPE_FIELDS + METRIC_FIELDS + ROUTE_FIELDS + UNCONFIRMED_FIELDS)):
                         continue
                     device = from_row(row, is_csv)
                     if is_noise(row, device):
@@ -214,7 +225,13 @@ def load(path):
         finally:
             if is_csv:
                 csv.field_size_limit(old_limit)
-    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route)
+    if not isinstance(unconfirmed, list):
+        raise ValueError("Doğrulanamayan adresler liste olmalı.")
+    for host in unconfirmed:
+        if not isinstance(host, dict) or not isinstance(host.get("ip"), str):
+            raise ValueError("Geçersiz Nmap adresi.")
+        deep.validate_saved_host(host, IPv4Address(host["ip"]), ())
+    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route, unconfirmed=unconfirmed)
 
 
 def record(device):
@@ -223,6 +240,8 @@ def record(device):
                 tls=device.tls, labels=device.labels, tech=device.tech)
     if device.deep_host is not None:
         data["deep_host"] = device.deep_host
+    if device.web_services:
+        data["web_services"] = [s.record() for s in device.web_services]
     if not reachability.is_report([device]):
         data["possible_roles"] = classify(device)
     return data
@@ -236,6 +255,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
     profile = getattr(devices, "port_scope", None)
     metrics = getattr(devices, "metrics", None)
     route = getattr(devices, "route", None)
+    unconfirmed = getattr(devices, "unconfirmed", ())
     total = sum(len(d.ports) for d in devices)
     prefix = ("host-avcisi-betik-" if script else "host-avcisi-") + datetime.now().strftime("%Y%m%d-%H%M%S-")
     encoding = "utf-8-sig" if fmt == "CSV" else "utf-8"
@@ -247,6 +267,9 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL)
                 has_details = any(d.deep_host is not None for d in devices)
                 columns = FIELDS + (("DEEP_JSON",) if has_details else ())
+                has_web = any(d.web_services for d in devices)
+                if has_web:
+                    columns += ("HTTP_STATUS", "WEB_JSON")
                 include_roles = bool(devices) and not reachability.is_report(devices)
                 if include_roles:
                     columns += ("POSSIBLE_ROLES",)
@@ -260,8 +283,10 @@ def save(folder, fmt, devices, network=None, *, script=False):
                                      metrics.nmap_raw_sent_bytes])
                 if profile:
                     metadata.extend([profile.mode, profile.ports])
+                if unconfirmed:
+                    metadata.append(json.dumps(unconfirmed, ensure_ascii=False, separators=(",", ":")))
                 writer.writerow(columns + (ROUTE_FIELDS if route else ()) + (METRIC_FIELDS if metrics else ())
-                                + (SCOPE_FIELDS if profile else ()))
+                                + (SCOPE_FIELDS if profile else ()) + (UNCONFIRMED_FIELDS if unconfirmed else ()))
                 if metadata and not devices:
                     writer.writerow([""] * len(columns) + metadata)
                 for device in devices:
@@ -269,11 +294,19 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     if has_details:
                         row.append(json.dumps(device.deep_host, ensure_ascii=False,
                                               separators=(",", ":")) if device.deep_host else "")
+                    if has_web:
+                        row.append(" · ".join(f"{s.port} → {s.status_code or '—'}" for s in device.web_services))
+                        row.append(json.dumps([s.record() for s in device.web_services], ensure_ascii=False,
+                                              separators=(",", ":")) if device.web_services else "")
                     if include_roles:
                         row.append(" · ".join(classify(device)))
                     writer.writerow(row + metadata)
+                    if unconfirmed:
+                        metadata[-1] = ""
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
+                if unconfirmed:
+                    data["unconfirmed_hosts"] = unconfirmed
                 if route:
                     data["route"] = route.record()
                 if metrics:

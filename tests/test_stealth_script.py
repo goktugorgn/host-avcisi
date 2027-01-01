@@ -39,7 +39,8 @@ class StealthScriptTests(unittest.TestCase):
         tool("rustscan", 'printf "%s\\n" "$*" >> "@LOG@"\n'
                           'echo "127.0.0.1:8080"\n')
         tool("httpx", 'printf "%s\\n" "$*" >> "@LOG@"\n'
-                      'echo \'{"url":"http://127.0.0.1:8080","ip":"127.0.0.1","title":"Stealth Test","tech":["nginx"]}\'\n')
+                      'echo \'{"url":"http://127.0.0.1:8080","ip":"127.0.0.1","title":"Stealth Test","tech":["nginx"],"status_code":200}\'\n'
+                      'echo \'{"url":"http://127.0.0.1:8080/help","title":"Help","status_code":404}\'\n')
         (binary / "httpx-toolkit").symlink_to("httpx")
         tool("arp", 'echo "? (127.0.0.1) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"\n')
         tool("osascript", "exit 0\n")
@@ -63,6 +64,7 @@ class StealthScriptTests(unittest.TestCase):
         self.assertEqual("[Düşük Trafik Modu]" in result.stdout, low_traffic)
         self.assertNotIn("STEALTH MODE", result.stdout)
         saved = reports.load(scanner.saved_report(result.stdout))
+        self.assertEqual([s.status_code for s in saved[0].web_services], [200, 404])
         self.assertEqual(saved.route, expected_route)
         self.assertIn(saved.metrics.summary(), result.stdout)
         self.assertIsNone(saved.metrics.traffic_bytes)

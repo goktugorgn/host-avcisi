@@ -204,7 +204,7 @@ class App:
     def export_inventory(self, devices):
         if self.options.route_mode == "report" or not getattr(devices, "route", None):
             return devices
-        return Inventory(devices, devices.port_scope, devices.metrics)
+        return Inventory(devices, devices.port_scope, devices.metrics, unconfirmed=devices.unconfirmed)
 
     def ping(self):
         network = self.draft()
@@ -456,6 +456,9 @@ class App:
         if popular:
             values.append(("📊 TCP", "En sık görülen portlar · Olası servisler · İlk 100"))
             values.extend((f"{port}/tcp", f"{n} cihaz · {hint(port)}") for port, n in popular)
+        if getattr(self.rows, "unconfirmed", ()):
+            values.append(("Doğrulanamadı", "Bu adresler cihaz sayısına dahil edilmedi."))
+            values.extend(deep.unconfirmed_rows(self.rows))
         dialogs.details(self.screen, "Host Avcısı   /   Altyapı özeti", values)
 
     def vendor(self):

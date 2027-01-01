@@ -28,11 +28,23 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 
 ## Dosya yönetimi
 
-- `avci/coverage.py` içindeki `Inventory.port_scope` raporun özgün TCP profilini ve port listesini tutar. Bash, çözümlenmiş listeyi rapor köprüsüne ayrı argümanlarla iletir. CSV'nin sonuna `PORT_MODE` ve `TCP_SCOPE` eklenir. JSON'da `tcp_scope` rapor düzeyindedir. Profil bilgisi eksikse arayüz güncel ayarlardan kapsam tahmin etmez.
+- `avci/coverage.py` içindeki `Inventory.port_scope` raporun özgün TCP profilini ve port listesini tutar. Bash, çözümlenmiş listeyi rapor köprüsüne ayrı argümanlarla iletir. CSV'de `PORT_MODE` ve `TCP_SCOPE` sütunları kullanılır. JSON'da `tcp_scope` rapor düzeyindedir. Profil bilgisi eksikse arayüz güncel ayarlardan kapsam tahmin etmez.
 - Bash, her çalıştırmada `TMPDIR` altında benzersiz bir dizin oluşturur. `TMPDIR` boşsa `/tmp` kullanılır. Çıkışta yalnızca o çalışmanın dizini silinir.
 - `avci/preferences.py`, `A` panelindeki ayarları doğrular ve kullanıcıya özel `host-avcisi/settings.json` dosyasını atomik olarak değiştirir. Varsayılan kök `~/.config` dizinidir. Mutlak `XDG_CONFIG_HOME` değeri önceliklidir.
 - Derin cihaz kayıtları `Device.deep_host` alanında taşınır. CSV dışa aktarımı ayrıntı varsa `DEEP_JSON` sütununu ekler. JSON karşılığı `deep_host` alanıdır. Dokuz alanlı Bash aktarımı değişmedi. İki derin kaydın karşılaştırması cihaz özetine ek olarak ortak port ve protokollerin servis sürümlerini kapsar. Ham betik çıktıları karşılaştırmaya katılmaz.
 - Otomatik kayıtta hata oluşursa cihazlar ekranda kalır. Kullanıcı `F4` ile tekrar kaydedebilir.
+
+### Web yanıtları ve port durumları
+
+| Veri | CSV | JSON | Görünüm |
+| --- | --- | --- | --- |
+| HTTPX yanıtları | `HTTP_STATUS` özeti ve `WEB_JSON` listesi | Cihazın `web_services` listesi | Cihaz ayrıntıları ve HTML |
+| Nmap’in tekil ve toplu port durumları | `DEEP_JSON` içinde `other_ports` ve `extra_ports` | `deep_host` içinde aynı alanlar | Cihaz ayrıntıları ve HTML |
+| Doğrulanamayan hedefler | İlk veri satırında `NMAP_UNCONFIRMED_JSON` | Rapor düzeyinde `unconfirmed_hosts` | Altyapı özeti ve HTML |
+
+`avci/web.py` HTTPX yanıtlarını IP’ye göre gruplar. `avci/bridge.py` geleneksel dokuz özet alanına ek olarak geçici dosyadan servis listesini okur. Her `Device.web_services` kaydı URL, port, durum kodu, başlık, sertifika adı ve teknoloji bilgilerini taşır. Eksik HTTP durum kodu JSON’da `null`, ekranda `—` olur. Eski raporlarda bulunmayan servis listesi boş kabul edilir.
+
+`Inventory.unconfirmed` kayıtları IP filtresine uyar ve cihaz sayısına eklenmez. Filtre sonucunda yalnızca bu adresler kaldığında CSV, rapor bilgilerini tek satırda korur. Toplu Nmap sonuçları tek tek portlara dağıtılmaz.
 
 ## Python tarafındaki uygulama
 
@@ -41,7 +53,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 - `avci/html_report.py` cihaz ayrıntılarını terminalle aynı bölüm işlevlerinden alır. Derin raporun betik çıktıları HTML’de 180 karakterle sınırlanmaz. `avci/report.css` dosyası dışa aktarım sırasında HTML içine gömülür.
 
 - `avci/scanner.py`: hedef, komut argümanları ve `--deep` sudo parolasını tutan `Plan`; çocuk süreç sonucu için `Result`. Betik `/bin/bash` ile argüman dizisi üzerinden, kabuk yorumu olmadan başlatılır.
-- `avci/options.py` ayarları doğrular. `SHARED_FLAGS` hem `A` panelindeki **T+X** etiketlerini hem de iki tarama planının ortak seçeneklerini belirler. Motor, port modu ve özel port listesi ortaktır. **T** etiketli ARP, motor ayrıntıları ve HTTPX ayarları yalnızca ağ taramasına aktarılır.
+- `avci/options.py` ayarları doğrular. `SHARED_FLAGS` hem `A` panelindeki **T+X** etiketlerini hem de iki tarama planının ortak seçeneklerini belirler. Motor, port modu, özel port listesi ve ilgili motorun işlem süresi sınırı ortaktır. [Motor bazında kapsam](README.md#derin-taramada-ayar-sınırları) README’de yer alır.
 - `avci/reports.py` / `avci/model.py`: `Device.tech` ve `TECH` sütunu ile httpx teknolojileri CSV/JSON/HTML raporlarında kalıcıdır; `reports.cells()` 9 alan döndürür, eski 8 sütunlu CSV/JSON dosyaları `TECH` boş kalacak şekilde geriye dönük okunur.
 - `avci/deep.py`: Nmap `-oX` XML çıktısını IP/MAC/üretici, açık portlar, servis ürün/sürüm, `http-title`, `ssl-cert` CN ve diğer betik çıktılarıyla ayrıştırır; `devices_from_report()` bunları `Device` listesine, `deep_device_sections()` detay bölümlerine dönüştürür.
 - Taramalar ayrı oturumda (`start_new_session=True`) çalışır. İptal, süreç grubuna önce `SIGTERM`, gerekirse `SIGKILL` gönderir. GUI olay döngüsü `tick` geri çağrısıyla çizim ve `Esc` kontrolü yapar.
@@ -75,8 +87,12 @@ Aşağıdaki durumlar entegrasyon değişikliklerinde gözden geçirilmelidir:
 - Boş host sonucu ve hatalı/eksik CSV'nin açık raporu bozmaması
 - Birden çok eş zamanlı GUI oturumu
 - CSV'de başlık, TLS ve etiket alanlarının sütun kaybetmeden yazılması
+- `tests/test_report_details.py` ile aynı IP’de farklı web yanıtlarının, eksik durum kodlarının ve toplu Nmap sonuçlarının CSV, JSON ve HTML’de korunması
+- `tests/test_options.py` ve `tests/test_scans.py` ile paneldeki **T** ve **T+X** etiketlerinin tarama planlarıyla tutarlı olması
 - Root olmayan düşük trafikli taramanın Nmap hatasıyla kesilmemesi
 
 ## Güvenlik sınırı kaydı
+
+3.9.7 sonrasında derin taramaya aktarılmayan motor ayarları ve kapsam kararı [güncel devir notunda](DEVIR_NOTU.md#397-sonrası-devir-kaydı) kayıtlıdır.
 
 Devir notundaki eski sınır, önceki asistanın çalıştırılabilir ağ taramasını ve tespitten kaçınan iş akışlarını yeni arayüz üzerinden kolaylaştırmama kuralından kaynaklanıyordu. Bu devirde `--deep` ve `--stealth` arayüze bağlandı; kayıt tarihsel bilgi olarak burada duruyor.

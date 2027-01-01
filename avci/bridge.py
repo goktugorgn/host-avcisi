@@ -10,7 +10,7 @@ import tempfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from avci import deep, integration, reports
+from avci import deep, integration, reports, web
 from avci.coverage import Inventory, PortScope
 from avci.metrics import ScanMetrics
 from avci.model import clean
@@ -19,15 +19,23 @@ from avci.routes import Route
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
 
 
-def decode_rows(payload):
+def decode_rows(payload, web_path=None):
     if not payload:
         return []
     fields = payload.decode("utf-8", errors="replace").split("\0")
     if fields.pop() or len(fields) % len(reports.FIELDS):
         raise ValueError("Eksik betik çıktısı. Rapor yazılmadı.")
+    services = {}
+    if web_path:
+        with open(web_path, encoding="utf-8") as stream:
+            for line in stream:
+                ip, _, _, _, raw = line.split("\t", 4)
+                services[ip] = json.loads(raw)
     devices = []
     for i in range(0, len(fields), len(reports.FIELDS)):
         record = dict(zip(reports.FIELDS, fields[i:i + len(reports.FIELDS)]))
+        if services:
+            record["web_services"] = services.get(record["IP"].split(" ", 1)[0], [])
         device = reports.from_row(record, False)
         if reports.is_noise(record, device):
             continue
@@ -37,10 +45,10 @@ def decode_rows(payload):
     return devices
 
 
-def finish(payload, save, folder=None, port_scope=None, metrics=None):
+def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=None):
     raw_route = os.environ.get("HOST_AVCISI_REPORT_ROUTE") if save and metrics else None
     route = Route.read(json.loads(raw_route)) if raw_route else None
-    devices = Inventory(decode_rows(payload), port_scope, metrics, route)
+    devices = Inventory(decode_rows(payload, web_path), port_scope, metrics, route)
     counts = reports.summary(devices)
     print(" ".join(map(str, counts)))
     if metrics:
@@ -101,16 +109,18 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["update"]:
             update()
+        elif sys.argv[1:] == ["web"]:
+            web.write_summary(sys.stdin, sys.stdout)
         elif len(sys.argv) in (3, 4) and sys.argv[1] == "metrics":
             print(ScanMetrics.from_run(*sys.argv[2:]).summary())
         elif len(sys.argv) in (4, 6, 7, 8) and sys.argv[1] in ("deep", "deep-merge"):
             profile = PortScope(*sys.argv[4:6]) if len(sys.argv) >= 6 else None
             metrics = ScanMetrics.from_run(*sys.argv[6:]) if len(sys.argv) >= 7 else None
             deep_finish(sys.argv[2], sys.argv[3], sys.argv[1] == "deep-merge", profile, metrics)
-        elif len(sys.argv) in (5, 6, 7) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
-            metrics = ScanMetrics.from_run(*sys.argv[5:]) if len(sys.argv) >= 6 else None
+        elif len(sys.argv) in (5, 6, 7, 8) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
+            metrics = ScanMetrics.from_run(*sys.argv[5:7]) if len(sys.argv) >= 6 else None
             finish(sys.stdin.buffer.read(), sys.argv[2] == "1", port_scope=PortScope(*sys.argv[3:5]),
-                   metrics=metrics)
+                   metrics=metrics, web_path=sys.argv[7] if len(sys.argv) == 8 else None)
         elif len(sys.argv) in (3, 4) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
             directory = Path(sys.argv[3]) if len(sys.argv) == 4 else None
             finish(sys.stdin.buffer.read(), sys.argv[2] == "1", directory)

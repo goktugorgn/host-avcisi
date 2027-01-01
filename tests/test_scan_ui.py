@@ -82,7 +82,7 @@ class ScanControlTests(unittest.TestCase):
         plan = run.call_args.args[0]
         self.assertTrue(plan.deep)
         self.assertEqual(plan.args, ("--deep", "192.0.2.15", "--engine", "auto",
-                                     "--port-mode", "default", "--deep-json"))
+                                     "--port-mode", "default", "--rustscan-timeout", "60", "--deep-json"))
         self.assertIsNone(plan.password)
 
     def test_deep_scan_asks_for_password_and_passes_it(self):
@@ -114,7 +114,7 @@ class ScanControlTests(unittest.TestCase):
         self.assertTrue(plan.deep)
         self.assertEqual(plan.target, "192.0.2.0/24")
         self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--engine", "auto",
-                                     "--port-mode", "default", "--deep-json"))
+                                     "--port-mode", "default", "--rustscan-timeout", "60", "--deep-json"))
 
     def test_main_menu_keyboard_filter_and_clear(self):
         self.enter_scope("192.0.2.15", "24")

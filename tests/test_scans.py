@@ -48,16 +48,23 @@ class PlanTests(unittest.TestCase):
     def test_deep_uses_configured_port_list(self):
         plan = scanner.deep_plan("192.0.2.0/24", options=ScanOptions(ports="22,8000-8100"))
         self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--engine", "auto",
-                                     "--port-mode", "custom", "--ports", "22,8000-8100", "--deep-json"))
+                                     "--port-mode", "custom", "--ports", "22,8000-8100",
+                                     "--rustscan-timeout", "60", "--deep-json"))
 
     def test_deep_plan_only_forwards_shared_settings(self):
         for engine in ENGINES:
             with self.subTest(engine=engine):
-                options = ScanOptions(engine=engine, port_mode="top100", warm_arp=True, intel=False)
+                options = ScanOptions(engine=engine, port_mode="top100", warm_arp=True, intel=False,
+                                      naabu_hard_timeout="30", rustscan_timeout="20")
                 plan = scanner.deep_plan("192.0.2.15", options=options)
                 self.assertEqual(plan.engine, engine)
+                limits = ()
+                if engine in ("auto", "naabu"):
+                    limits += ("--naabu-hard-timeout", "30")
+                if engine in ("auto", "rustscan"):
+                    limits += ("--rustscan-timeout", "20")
                 self.assertEqual(plan.args, ("--deep", plan.target, "--engine", engine,
-                                             "--port-mode", "top100", "--deep-json"))
+                                             "--port-mode", "top100", *limits, "--deep-json"))
 
 
 class OutputTests(unittest.TestCase):

@@ -49,16 +49,24 @@ def parse_xml(xml_text, target):
         hostname = next((node.get("name") for node in host.findall("./hostnames/hostname")
                          if node.get("name")), "")
         ports = []
+        other_ports = []
         for port in host.findall("./ports/port"):
             state = port.find("state")
-            if state is None or state.get("state") != "open":
+            if state is None:
+                continue
+            number = int(port.get("portid") or 0)
+            if not 1 <= number <= 65535:
+                continue
+            observation = {"port": number, "protocol": port.get("protocol") or "tcp",
+                           "state": state.get("state") or "unknown", "reason": state.get("reason") or ""}
+            if observation["state"] != "open":
+                other_ports.append(observation)
                 continue
             service = port.find("service")
             scripts = {script.get("id") or "script": _script_text(script)
                        for script in port.findall("script")}
             ports.append({
-                "port": int(port.get("portid")),
-                "protocol": port.get("protocol") or "tcp",
+                **observation,
                 "service": (service.get("name") if service is not None else "") or "",
                 "product": (service.get("product") if service is not None else "") or "",
                 "version": (service.get("version") if service is not None else "") or "",
@@ -67,6 +75,14 @@ def parse_xml(xml_text, target):
                 "scripts": scripts,
             })
         ports.sort(key=lambda item: (item["port"], item["protocol"]))
+        other_ports.sort(key=lambda item: (item["port"], item["protocol"]))
+        # Nmap may group ports by state without listing individual numbers.
+        groups = []
+        for group in host.findall("./ports/extraports"):
+            count = int(group.get("count") or 0)
+            if count > 0:
+                groups.append({"state": group.get("state") or "unknown", "count": count,
+                               "reasons": [dict(reason.attrib) for reason in group.findall("extrareasons")]})
         host_scripts = {script.get("id") or "script": _script_text(script)
                         for script in host.findall("./hostscript/script")}
         hosts.append({
@@ -75,6 +91,8 @@ def parse_xml(xml_text, target):
             "mac": mac_address.get("addr") if mac_address is not None else "",
             "vendor": (mac_address.get("vendor") if mac_address is not None else "") or "",
             "ports": ports,
+            "other_ports": other_ports,
+            "extra_ports": groups,
             "scripts": host_scripts,
         })
     hosts.sort(key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
@@ -154,6 +172,7 @@ def technology(host):
 
 def devices_from_report(report):
     devices = []
+    unconfirmed = []
     for host in report.get("hosts", []):
         try:
             ip = IPv4Address(str(host.get("ip", "")))
@@ -164,9 +183,14 @@ def devices_from_report(report):
         name = clean(host.get("hostname") or "")
         mac_address = clean(host.get("mac") or "")
         vendor = clean(host.get("vendor") or "")
-        # -Pn marks every address as up; skip addresses with no evidence at all.
-        if not ports and not mac_address and not name:
-            continue
+        # With -Pn even an address with no replies can have a filtered port summary.
+        if not (ports or mac_address or name):
+            states = host.get("other_ports", []) + host.get("extra_ports", [])
+            if states and not any(s["state"] in ("closed", "unfiltered") for s in states):
+                unconfirmed.append(host)
+                continue
+            if not states:
+                continue
         labels = details.port_labels(ports, name)
         devices.append(Device(
             ip,
@@ -182,7 +206,7 @@ def devices_from_report(report):
             deep_host=host,
         ))
     return Inventory(sorted(devices, key=lambda device: device.ip), PortScope.read(report.get("tcp_scope")),
-                     ScanMetrics.read(report.get("scan_metrics")))
+                     ScanMetrics.read(report.get("scan_metrics")), unconfirmed=unconfirmed)
 
 
 def hosts_by_ip(report):
@@ -205,9 +229,26 @@ def validate_saved_host(host, ip, ports):
                 or any(not isinstance(item.get(k, ""), str)
                        for k in ("protocol", "service", "product", "version", "extrainfo", "tunnel"))):
             raise ValueError("Derin raporun servis bilgisi geçersiz.")
+        if item.get("state", "open") != "open":
+            raise ValueError("Açık port listesinde farklı bir durum var.")
         numbers.add(item["port"])
     if numbers != set(ports):
         raise ValueError("Derin rapor ile cihazın port listesi uyuşmuyor.")
+    other, groups = host.get("other_ports", []), host.get("extra_ports", [])
+    if not isinstance(other, list) or not isinstance(groups, list):
+        raise ValueError("Geçersiz Nmap port durumları.")
+    for item in other:
+        if (not isinstance(item, dict) or type(item.get("port")) is not int
+                or not 1 <= item["port"] <= 65535 or item["port"] in numbers
+                or not isinstance(item.get("state"), str) or item["state"] == "open"
+                or not isinstance(item.get("protocol"), str) or not isinstance(item.get("reason", ""), str)):
+            raise ValueError("Geçersiz Nmap port durumu.")
+    for group in groups:
+        if (not isinstance(group, dict) or type(group.get("count")) is not int or group["count"] <= 0
+                or not isinstance(group.get("state"), str) or not isinstance(group.get("reasons"), list)
+                or any(not isinstance(r, dict) or not all(isinstance(v, str) for v in r.values())
+                       for r in group["reasons"])):
+            raise ValueError("Geçersiz Nmap durum özeti.")
     return host
 
 
@@ -279,4 +320,27 @@ def deep_device_sections(host, device, *, full_scripts=False):
     ]
     if scripts:
         sections.append(("BETİK ÇIKTILARI", scripts))
+    states = state_rows(host)
+    if states:
+        sections.append(("DİĞER PORT DURUMLARI · NMAP", states))
+    sections.extend(details.web_sections(device))
     return sections
+
+
+def state_rows(host):
+    states = []
+    for item in host.get("other_ports", []):
+        text = " · ".join(filter(None, (clean(item["state"]), clean(item.get("reason")))))
+        states.append((f"{item['port']}/{clean(item['protocol'])}", text))
+    for group in host.get("extra_ports", []):
+        reasons = [" · ".join(clean(r.get(k)) for k in ("reason", "count", "proto", "ports") if r.get(k))
+                   for r in group["reasons"]]
+        text = " · ".join(filter(None, [clean(group["state"]), *reasons]))
+        states.append((f"{group['count']} port (toplu)", text))
+    return states
+
+
+def unconfirmed_rows(devices):
+    for host in getattr(devices, "unconfirmed", ()):
+        for port, state in state_rows(host):
+            yield host["ip"], f"{port} · {state}"

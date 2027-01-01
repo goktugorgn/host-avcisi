@@ -434,15 +434,44 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 | `--save` | Bash sonuçlarını CSV olarak kaydeder. **T** ile başlatılan ağ taraması bu seçeneği otomatik kullanır; ayrıca **F4** ile CSV, JSON veya HTML seçebilirsiniz. |
 | `--no-progress` | Betiğin ilerleme göstergesini kapatır. Arayüzün kendi işlem durumu ayarı **I** tuşundadır. |
 
+### Hangi motoru seçmeliyim?
+
+**A → Motor** satırında `←` ve `→` ile seçim yaparken hemen altındaki **T** ve **X** açıklamaları değişir.
+
+| Motor | T · Ağ taraması | X · Derin tarama |
+| --- | --- | --- |
+| `auto` | Naabu → RustScan → Nmap sırasıyla kurulu ilk motoru seçer. | Port keşfinde aynı sırayı izler. Servis incelemesi için Nmap gerekir. |
+| `naabu` | Cihaz listesiyle çalışmak ve tarama hızını ayarlamak için uygundur. | Naabu açık portları bulur. Nmap bu portlarda servis ve sürüm bilgisi toplar. |
+| `rustscan` | Aynı anda denenen port sayısını grup boyutuyla ayarlayabilirsiniz. | RustScan açık portları bulur. Nmap bu portlarda servis ve sürüm bilgisi toplar. |
+| `nmap` | Cihaz ve TCP portu keşfini tek araçla yapar. | Seçili port profilini doğrudan Nmap inceler. |
+
+`auto` hedef sayısına veya ölçülen hıza göre karar vermez. Normal taramada Nmap kuruluysa başka bir port motoru seçtiğinizde de cihaz keşfinde kullanılabilir.
+
+**HTTPX** normal taramada isteğe bağlıdır. **Bulgular → Enter** ve HTML raporu her web yanıtını URL, port, HTTP durum kodu, başlık, sertifika adı (CN) ve teknolojilerle ayrı gösterir. Eksik durum kodu ekranda `—` görünür. CSV’de `HTTP_STATUS` port bazında özeti, `WEB_JSON` tüm web kayıtlarını içerir. JSON’da bu liste `web_services` alanındadır.
+
+**Nmap** derin taramada açık portları ve diğer durumları ayrı tutar. CSV’deki `DEEP_JSON` ve JSON’daki `deep_host` içinde `other_ports` tekil durumları, `extra_ports` toplu sonuçları ve bildirilen nedenleri saklar. Bir toplamdan tek tek port numarası çıkarılmaz. Yalnızca belirsiz sonuçları olan isimsiz ve MAC adresi bulunmayan hedefler cihaz sayısına eklenmez. Bu adresler **D** özetinde, HTML raporunda, CSV’de `NMAP_UNCONFIRMED_JSON` ve JSON’da `unconfirmed_hosts` alanında bulunur.
+
+Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık port çıktısıyla sınırlıdır. Naabu veya RustScan ile ön tarama yapıldığında Nmap yalnızca kendisine aktarılan portları inceler. Raporda yer almayan bir portun kapalı olduğu sonucuna varılamaz.
+
+### Derin taramada ayar sınırları
+
 **A** panelinde her ayarın solundaki işaret, seçimin hangi taramalara uygulandığını gösterir.
 
 | İşaret | Geçerli olduğu tarama | Ayarlar |
 | --- | --- | --- |
 | **PTX** | Ping, ağ taraması ve derin tarama | [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) |
-| **T+X** | Ağ taraması ve derin tarama | Motor, port modu ve özel port listesi |
-| **T** | Yalnızca ağ taraması | ARP önbelleği, Naabu, RustScan ve Nmap'in ayrıntılı ayarları, HTTPX seçenekleri |
+| **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi ve seçili motorun işlem süresi sınırı (Naabu üst süre, RustScan süre) |
+| **T** | Yalnızca ağ taraması | ARP önbelleği, HTTPX seçenekleri ve aşağıda listelenen motor ayarları |
 
-**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. Servis ayrıntılarını Nmap toplar. `Esc` ile kaydedilen ayarlar sonraki açılışta da yüklenir.
+**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. **Naabu üst süre (sn)** ve **RustScan süre (sn)** yalnızca ilgili motorun ön tarama süresini sınırlar. Ardından Nmap servis ayrıntılarını toplar. Bu süreler Nmap aşamasını veya toplam çalışma süresini sınırlamaz.
+
+| Motor | Yalnızca T ile kullanılan ayarlar |
+| --- | --- |
+| Naabu | Hız, deneme başına zaman aşımı (ms), yeniden deneme sayısı |
+| RustScan | Açık dosya sınırı (`ulimit`), grup boyutu (`batch`), tarama sırası |
+| Nmap | Zamanlama, minimum hız |
+
+`Esc` ile kaydedilen ayarlar sonraki açılışta yüklenir. `auto` seçildiğinde birden fazla motorun ayarları görünür. **T** etiketli bir değeri değiştirmek **X** taramasını etkilemez.
 
 Ayar dosyası `~/.config/host-avcisi/settings.json` konumundadır. Mutlak bir `XDG_CONFIG_HOME` tanımlıysa uygulama bu dizinin altındaki `host-avcisi/settings.json` dosyasını kullanır. `Ctrl+R` ve ardından `Esc` varsayılanları kaydeder. Dosya okunamazsa arayüz uyarı gösterir ve varsayılanlarla açılır. Yazma başarısız olursa değişiklikler yalnızca açık oturumda geçerli olur. Hedef, sudo parolası ve düşük trafik modu bu dosyaya yazılmaz.
 

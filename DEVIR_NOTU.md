@@ -8,6 +8,25 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.7 sonrası devir kaydı
+
+Dört raporlama ve ayar talebinin üçü tamamlandı. Derin taramaya motor ayarlarının aktarımı kısmen tamamlandı.
+
+| Talep | Durum | Kullanıcıya etkisi |
+| --- | --- | --- |
+| Aynı IP’deki web servislerini koruma | Tamamlandı | HTTPX yanıtları ayrı kaydedilir. Aynı porttaki farklı URL’ler de korunur. |
+| HTTP durum kodlarını saklama | Tamamlandı | Her yanıt kendi durum koduyla gösterilir. Eksik kodlar boş değer olarak saklanır. |
+| Nmap port durumlarını koruma | Tamamlandı | Derin taramada bildirilen tekil ve toplu durumlar ayrı tutulur. Belirsiz sonuçlar açık port sayısını artırmaz. |
+| Motor ayarlarını derin taramaya aktarma | Kısmi | Motor ve port seçimine ek olarak Naabu ve RustScan işlem süresi sınırları aktarıldı. Aşağıdaki ayarlar yalnızca normal taramada geçerli. |
+
+**Açık kalan kapsam.** Codex, aktif ağ keşfinin hızını, paralelliğini ve tarama sırasını değiştiren denetimleri derin taramaya genişletmeyi güvenlik sınırı nedeniyle üstlenmedi. Bu sınırlama Codex’in sağladığı desteğe aittir. Kullanıcı bu ayarların aktarılmasını istemişti.
+
+- **Naabu** için hız, tek denemenin zaman aşımı ve yeniden deneme sayısı `X` taramasına aktarılmıyor.
+- **RustScan** için açık dosya sınırı, grup boyutu ve tarama sırası `X` taramasına aktarılmıyor.
+- **Nmap** için zamanlama ve minimum hız `X` taramasına aktarılmıyor.
+
+Bu alanlar `A` panelinde **T** etiketi taşır. Mevcut davranış ve raporların kapsamı [README’de](README.md#derin-taramada-ayar-sınırları), veri alanları ve doğrulama adımları [entegrasyon rehberinde](GUI_ENTEGRASYON_REHBERI.md#dosya-yönetimi) kayıtlıdır.
+
 ## Önceki sürümlerde tamamlanan işler
 
 

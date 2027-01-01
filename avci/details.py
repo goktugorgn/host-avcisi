@@ -127,6 +127,19 @@ def port_labels(ports, hostname="") -> str:
     return ", ".join(labels)
 
 
+def web_sections(device):
+    if not device.web_services:
+        return []
+    rows = []
+    for service in device.web_services:
+        values = [service.url, service.title, service.tech]
+        if service.tls:
+            values.append("TLS · " + service.tls)
+        rows.append((f"{service.port} · HTTP {service.status_code or '—'}",
+                     "  ·  ".join(value for value in values if value) or "—"))
+    return [("WEB SERVİSLERİ · HTTPX", rows)]
+
+
 def device_sections(device):
     """Return [(heading, [(label, value), ...]), ...] for the detail dialog."""
     tags = [tag.strip() for tag in (device.labels or "").split(",") if tag.strip()]
@@ -156,4 +169,5 @@ def device_sections(device):
         ("ETİKETLER", [("Etiketler", "  ·  ".join(tags) if tags else "—"), *detail_rows(device)]),
         (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}  ·  OLASI", ports),
         ("WEB & TLS", web),
+        *web_sections(device),
     ]

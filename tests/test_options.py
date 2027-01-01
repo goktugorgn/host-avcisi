@@ -129,6 +129,30 @@ class OptionTests(unittest.TestCase):
 
 class SettingsDialogTests(unittest.TestCase):
     @patch("avci.widgets.curses.has_colors", return_value=False)
+    def test_engine_help_follows_selection_and_fits_minimum_width(self, _colors):
+        screen = Mock()
+        screen.getmaxyx.return_value = (21, 68)
+        screen.get_wch.side_effect = [curses.KEY_RIGHT, "\r", " ", curses.KEY_LEFT, "\x1b"]
+        painted, frames = {}, []
+        screen.erase.side_effect = painted.clear
+        screen.addstr.side_effect = lambda y, x, text, attr: painted.update({(y, x): text.strip()})
+
+        def capture():
+            row = next(y for (y, x), text in painted.items() if text == "Motor")
+            frames.append((painted[row + 1, 4], painted[row + 2, 4]))
+            self.assertEqual(painted[row + 3, 9], "Port modu")
+
+        screen.refresh.side_effect = capture
+        result = dialogs.scan_settings(screen, ScanOptions())
+        self.assertEqual(result.engine, "rustscan")
+        self.assertEqual(set(dialogs.ENGINE_HELP), set(ENGINES))
+        sequence = (*ENGINES, "rustscan")
+        self.assertEqual(len(frames), len(sequence))
+        for engine, (normal, deep) in zip(sequence, frames):
+            self.assertEqual(normal, "T    " + dialogs.ENGINE_HELP[engine][0])
+            self.assertEqual(deep, "X    " + dialogs.ENGINE_HELP[engine][1])
+
+    @patch("avci.widgets.curses.has_colors", return_value=False)
     def test_well_known_profile_fits_minimum_width(self, _colors):
         screen = Mock()
         screen.getmaxyx.return_value = (21, 68)
@@ -153,7 +177,8 @@ class SettingsDialogTests(unittest.TestCase):
                 if x != 9:
                     continue
                 label = value.strip()
-                expected = "T+X" if label in ("Motor", "Port modu", "Portlar") else "T"
+                expected = "T+X" if label in ("Motor", "Port modu", "Portlar", "Naabu üst süre (sn)",
+                                              "RustScan süre (sn)") else "T"
                 if label == "Ağ ve rota bilgisi":
                     expected = "PTX"
                 self.assertEqual(painted[y, 4].strip(), expected, label)

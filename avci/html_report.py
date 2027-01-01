@@ -96,6 +96,11 @@ def write_html(out, devices, network, services):
     if devices and not ping:
         _role_summary(out, devices)
         _port_summary(out, devices)
+    if getattr(devices, "unconfirmed", ()):
+        out.write("<section><h2>Doğrulanamayan adresler · Cihaz sayısına dahil değil</h2><dl>")
+        for ip, state in deep.unconfirmed_rows(devices):
+            out.write(f"<div><dt>{escape(ip)}</dt><dd>{escape(state)}</dd></div>")
+        out.write("</dl></section>")
     if not devices:
         out.write("<p>Bu kapsamda cihaz kaydı yok.</p>")
     else:

@@ -1,11 +1,14 @@
 """Pure IPv4 scope, inventory and comparison logic."""
 from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
-from typing import Optional, Tuple
+from typing import Optional, Tuple, TYPE_CHECKING
 import re
 import unicodedata
 
 from .coverage import Inventory
+
+if TYPE_CHECKING:
+    from .web import WebService
 
 
 def clean(value):
@@ -82,6 +85,7 @@ class Device:
     tech: str = ""
     # Compare service versions separately so raw script output doesn't affect equality.
     deep_host: Optional[dict] = field(default=None, compare=False, repr=False)
+    web_services: Tuple["WebService", ...] = field(default=(), compare=False, repr=False)
 
     @property
     def display_ip(self):
@@ -107,8 +111,9 @@ class Change:
 
 def select(devices, network):
     rows = sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
+    unconfirmed = (h for h in getattr(devices, "unconfirmed", ()) if network is None or IPv4Address(h["ip"]) in network)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
-                     getattr(devices, "route", None))
+                     getattr(devices, "route", None), unconfirmed=unconfirmed)
 
 
 def _port_notes(old, new, previous, current):

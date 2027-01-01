@@ -1119,7 +1119,7 @@ with open(sys.argv[1], 'r', encoding='utf-8', errors='ignore') as stream:
         m=re.match(r'^Nmap scan report for (\d+\.\d+\.\d+\.\d+)', line)
         if m:
             cur=m.group(1); continue
-        m=re.match(r'^(\d+)/tcp\s+open', line)
+        m=re.match(r'^(\d+)/tcp\s+open(?:\s|$)', line)
         if m and cur:
             print(json.dumps({"ip":cur,"port":int(m.group(1))}))
 PY
@@ -1335,85 +1335,7 @@ if [[ "$NO_INTEL" -eq 0 ]]; then
 
     "$HTTPX_BIN" "${HTTPX_ARGS[@]}" -l "$URLS_FILE" > "$HTTPX_JSON" 2>/dev/null || true
 
-    python3 - <<'PY' "$HTTPX_JSON" > "$INTEL_TSV"
-import json, re, sys
-path=sys.argv[1]
-
-def pick(o, *keys):
-    for k in keys:
-        if k in o and o[k] is not None and o[k] != "":
-            return o[k]
-    return ""
-
-def to_text(v):
-    # Convert any JSON value into a safe, single-line string
-    if v is None:
-        return ""
-    if isinstance(v, (dict, list)):
-        try:
-            return json.dumps(v, ensure_ascii=False)
-        except Exception:
-            return str(v)
-    return str(v)
-
-def clean(v):
-    s = to_text(v)
-    return s.replace("\t"," ").replace("\r"," ").replace("\n"," ").strip()
-
-def extract_cn(v):
-    # httpx may return tls as dict; try to extract a meaningful CN-like value
-    if v is None:
-        return ""
-    if isinstance(v, dict):
-        # common direct keys
-        for k in ("subject_cn","subjectCN","cn","common_name","subject_common_name"):
-            if k in v and v[k]:
-                return clean(v[k])
-        # subject_dn like: 'CN=...,O=...'
-        subj = v.get("subject_dn") or v.get("subjectDN") or v.get("subject") or ""
-        subj_s = to_text(subj)
-        m = re.search(r"CN=([^,\/]+)", subj_s)
-        if m:
-            return clean(m.group(1))
-        # fallback: best-effort compact string
-        return clean(subj_s) or clean(v)
-    # already scalar
-    s = to_text(v)
-    m = re.search(r"CN=([^,\/]+)", s)
-    return clean(m.group(1) if m else s)
-
-with open(path,'r',encoding='utf-8',errors='ignore') as f:
-    for line in f:
-        line=line.strip()
-        if not line:
-            continue
-        try:
-            o=json.loads(line)
-        except Exception:
-            continue
-
-        url = pick(o,"url","input") or ""
-        ip  = pick(o,"ip") or ""
-        if not ip:
-            m=re.match(r'^\w+://([^/:]+)', url)
-            ip=m.group(1) if m else ""
-
-        title = pick(o,"title")
-        tech  = pick(o,"tech","technologies","techs")
-
-        # tls may be dict or string depending on httpx version/flags
-        tls_raw = pick(o,"tls","tls_grab","tls-grab","tls_subject_cn","subject_cn","cn","tls_subject","subject_dn")
-
-        if isinstance(tech, list):
-            tech=",".join(str(x) for x in tech if x is not None)
-        elif isinstance(tech, dict):
-            # keep it readable
-            tech=to_text(tech)
-
-        print(f"{clean(ip)}\t{clean(title)}\t{extract_cn(tls_raw)}\t{clean(tech)}")
-
-PY
-
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" web < "$HTTPX_JSON" > "$INTEL_TSV"
     rm -f "$HTTPX_JSON" || true
     echo
   fi
@@ -1636,7 +1558,7 @@ done
 # Transfer completed fields without interpreting pipes or exposing them in argv.
 report_output="$(
   if (( ${#REPORT_FIELDS[@]} )); then printf '%s\0' "${REPORT_FIELDS[@]}"; fi |
-    HOST_AVCISI_REPORT_ROUTE="$_report_route" finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
+    HOST_AVCISI_REPORT_ROUTE="$_report_route" finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS" "$INTEL_TSV"
 )"
 read -r H_COUNT P_COUNT ENT_COUNT IOT_COUNT VIRT_COUNT STOR_COUNT NET_COUNT APPLE_COUNT <<< "$report_output"
 

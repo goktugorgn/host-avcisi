@@ -72,7 +72,8 @@ NMAP_FIELDS = ("nmap_timing", "nmap_min_rate")
 HTTPX_FIELDS = ("httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects")
 
 # The settings dialog and both plans use the same set of shared fields.
-SHARED_FLAGS = {"engine": "--engine", "port_mode": "--port-mode", "ports": "--ports"}
+SHARED_FLAGS = {"engine": "--engine", "port_mode": "--port-mode", "ports": "--ports",
+                "naabu_hard_timeout": "--naabu-hard-timeout", "rustscan_timeout": "--rustscan-timeout"}
 
 
 def shared_args(opts):
@@ -80,6 +81,10 @@ def shared_args(opts):
     args = []
     for key, flag in SHARED_FLAGS.items():
         if key == "ports" and opts.port_mode != "custom":
+            continue
+        if key == "naabu_hard_timeout" and (opts.engine not in ("auto", "naabu") or not opts.naabu_hard_timeout):
+            continue
+        if key == "rustscan_timeout" and opts.engine not in ("auto", "rustscan"):
             continue
         args.extend((flag, getattr(opts, key)))
     return args
@@ -208,11 +213,8 @@ def option_args(options, stealth=False):
     if opts.engine in ("auto", "naabu"):
         args += ["--rate", opts.rate, "--naabu-timeout", opts.naabu_timeout,
                  "--naabu-retries", opts.naabu_retries]
-        if opts.naabu_hard_timeout:
-            args += ["--naabu-hard-timeout", opts.naabu_hard_timeout]
     if opts.engine in ("auto", "rustscan"):
-        args += ["--rustscan-timeout", opts.rustscan_timeout,
-                 "--rustscan-ulimit", opts.rustscan_ulimit,
+        args += ["--rustscan-ulimit", opts.rustscan_ulimit,
                  "--rustscan-scan-order", opts.rustscan_scan_order]
         if opts.rustscan_batch_size:
             args += ["--rustscan-batch-size", opts.rustscan_batch_size]
