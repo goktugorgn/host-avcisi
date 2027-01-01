@@ -185,6 +185,58 @@ def certificate_cn(host):
     return lines[0] if lines else ""
 
 
+NSE_BASE_SCRIPTS = {"http-title", "http-headers", "http-server-header",
+                    "ssl-cert", "banner", "ssh-hostkey"}
+
+
+def nse_findings(host):
+    """Return concise positive NSE vulnerability markers with script context."""
+    findings = []
+
+    def inspect(label, script_id, output):
+        if script_id in NSE_BASE_SCRIPTS:
+            return
+        lines = []
+        for raw_line in str(output or "").splitlines():
+            line = clean(raw_line).lstrip("|_ ").strip()
+            if line:
+                lines.append(line)
+        status, marker = "", -1
+        for index, line in enumerate(lines):
+            upper = line.upper()
+            if "NOT VULNERABLE" in upper:
+                continue
+            if (upper in ("VULNERABLE", "VULNERABLE:")
+                    or upper.startswith(("VULNERABLE ", "VULNERABLE:", "LIKELY VULNERABLE"))
+                    or "STATE: VULNERABLE" in upper
+                    or "STATE: LIKELY VULNERABLE" in upper):
+                status = "LIKELY VULNERABLE" if "LIKELY VULNERABLE" in upper else "VULNERABLE"
+                marker = index
+                break
+        if not status:
+            return
+        summary = ""
+        markers = {"VULNERABLE", "VULNERABLE:", "LIKELY VULNERABLE", "LIKELY VULNERABLE:"}
+        for line in lines[marker:]:
+            upper = line.upper()
+            if upper in markers or upper.startswith(("STATE:", "IDS:", "RISK FACTOR:")):
+                continue
+            summary = line
+            break
+        if not summary:
+            summary = lines[marker]
+        if len(summary) > 240:
+            summary = summary[:239] + "…"
+        findings.append((label, f"{status} · {summary}"))
+
+    for script_id, output in host.get("scripts", {}).items():
+        inspect(clean(script_id), clean(script_id), output)
+    for port in host.get("ports", []):
+        for script_id, output in port.get("scripts", {}).items():
+            inspect(f"{port['port']} {clean(script_id)}", clean(script_id), output)
+    return findings
+
+
 def technology(host):
     values = []
     for port in host.get("ports", []):
@@ -376,6 +428,9 @@ def deep_device_sections(host, device, *, full_scripts=False):
         sections.insert(1, ("İŞLETİM SİSTEMİ", os_info))
     if scripts:
         sections.append(("BETİK ÇIKTILARI", scripts))
+    findings = nse_findings(host)
+    if findings:
+        sections.append(("NSE BULGULARI", findings))
     states = state_rows(host)
     if states:
         sections.append(("DİĞER PORT DURUMLARI · NMAP", states))

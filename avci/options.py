@@ -6,6 +6,7 @@ from typing import Dict, List, Tuple
 ENGINES = ("auto", "naabu", "rustscan", "nmap")
 PORT_MODES = ("default", "top100", "well_known", "custom")
 ROUTE_MODES = ("off", "screen", "report")
+NSE_PROFILES = ("standard", "discovery", "vuln", "auth", "full")
 CHOICE_LABELS = {
     "route_mode": {"off": "Kapalı", "screen": "Yalnız ekran", "report": "Ekran + rapor"},
     "port_mode": {
@@ -13,7 +14,14 @@ CHOICE_LABELS = {
         "top100": "Yaygın 100",
         "well_known": "🧭 Well-known + yaygın",
         "custom": "Özel liste",
-    }
+    },
+    "nse_profile": {
+        "standard": "Standart",
+        "discovery": "Keşif",
+        "vuln": "Zafiyet",
+        "auth": "Kimlik doğrulama",
+        "full": "Geniş (tümü)",
+    },
 }
 
 
@@ -40,6 +48,7 @@ class ScanOptions:
     nmap_min_rate: str = "500"
     route_mode: str = "off"
     os_detect: bool = False
+    nse_profile: str = "standard"
 
 
 # key -> (label, kind, choices, placeholder)
@@ -65,6 +74,7 @@ FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
     "nmap_timing": ("Nmap zamanlaması", "choice", ("0", "1", "2", "3", "4", "5"), ""),
     "nmap_min_rate": ("Nmap min hız (pk/sn)", "text", (), "500"),
     "os_detect": ("İşletim sistemi tespiti", "toggle", (), ""),
+    "nse_profile": ("Nmap NSE profili", "choice", NSE_PROFILES, ""),
 }
 
 NAABU_FIELDS = ("rate", "naabu_timeout", "naabu_retries", "naabu_hard_timeout")
@@ -82,7 +92,7 @@ SHARED_FIELDS = {
     "nmap_timing", "nmap_min_rate",
     "intel", "httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects",
 }
-DEEP_ONLY_FIELDS = {"os_detect"}
+DEEP_ONLY_FIELDS = {"os_detect", "nse_profile"}
 
 
 def httpx_args(opts):
@@ -143,7 +153,7 @@ def sections_for(engine, port_mode="default", intel=True):
     if engine in ("auto", "nmap"):
         groups.append(("NMAP" + (" (auto)" if engine == "auto" else ""), NMAP_FIELDS))
     groups.append(("HTTPX / WEB İSTİHBARATI", ("intel",) + (HTTPX_FIELDS if intel else ())))
-    groups.append(("DERİN TARAMA", ("os_detect",)))
+    groups.append(("DERİN TARAMA", ("nse_profile", "os_detect")))
     groups.append(("AĞ VE RAPORLAMA", ("route_mode",)))
     return groups
 
@@ -193,6 +203,9 @@ def validate_options(options):
     engine = str(options.engine)
     if engine not in ENGINES:
         raise OptionsError("Motor: auto, naabu, rustscan veya nmap olmalı.")
+    nse_profile = str(options.nse_profile)
+    if nse_profile not in NSE_PROFILES:
+        raise OptionsError("Nmap NSE profili: standard, discovery, vuln, auth veya full olmalı.")
     port_mode = str(options.port_mode)
     if port_mode not in PORT_MODES:
         raise OptionsError("Port modu: default, top100, well_known veya custom olmalı.")
@@ -233,6 +246,7 @@ def validate_options(options):
             nmap_timing=timing,
             nmap_min_rate=_parse_number(options.nmap_min_rate, "Nmap min hız", 1, 100000),
             os_detect=bool(options.os_detect),
+            nse_profile=nse_profile,
         )
     except ValueError as exc:
         raise OptionsError(str(exc)) from None

@@ -60,3 +60,4 @@ class PreferenceTests(unittest.TestCase):
         self.assertFalse(options.intel)
         self.assertEqual(options.rate, "500")
         self.assertFalse(options.os_detect)
+        self.assertEqual(options.nse_profile, "standard")

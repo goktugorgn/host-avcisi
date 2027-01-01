@@ -181,6 +181,43 @@ class DeepParseTests(unittest.TestCase):
         change, = compare([device()], [old])
         self.assertEqual(change.os_changes, (("—", "Linux 5.4 · %80 güven"),))
 
+    def test_positive_nse_outputs_become_findings_without_false_positives(self):
+        host = {
+            "ip": "192.0.2.15",
+            "hostname": "",
+            "mac": "",
+            "vendor": "",
+            "scripts": {
+                "smb-vuln-ms17-010": ("VULNERABLE:\nRemote Code Execution vulnerability\n"
+                                      "State: VULNERABLE"),
+            },
+            "ports": [
+                {"port": 80, "protocol": "tcp", "service": "http", "scripts": {
+                    "http-title": "VULNERABLE app",
+                    "http-vuln-cve2017-5638": ("VULNERABLE\nApache Struts Remote Code Execution Vulnerability\n"
+                                               "State: VULNERABLE"),
+                }},
+                {"port": 443, "protocol": "tcp", "service": "https", "scripts": {
+                    "ssl-heartbleed": "VULNERABLE:\nThe Heartbleed Bug\nState: VULNERABLE",
+                    "ssl-poodle": "NOT VULNERABLE",
+                }},
+            ],
+            "other_ports": [],
+            "extra_ports": [],
+        }
+        self.assertEqual(deep.nse_findings(host), [
+            ("smb-vuln-ms17-010", "VULNERABLE · Remote Code Execution vulnerability"),
+            ("80 http-vuln-cve2017-5638",
+             "VULNERABLE · Apache Struts Remote Code Execution Vulnerability"),
+            ("443 ssl-heartbleed", "VULNERABLE · The Heartbleed Bug"),
+        ])
+        device = Device(IPv4Address("192.0.2.15"), deep_host=host)
+        sections = dict(deep.deep_device_sections(host, device))
+        self.assertEqual(sections["NSE BULGULARI"], deep.nse_findings(host))
+        self.assertNotIn("443 ssl-poodle", dict(sections["NSE BULGULARI"]))
+        self.assertNotIn("http-title", dict(sections["NSE BULGULARI"]))
+        self.assertEqual(deep.nse_findings({"scripts": {"ssl-heartbleed": "NOT VULNERABLE"}}), [])
+
 
 if __name__ == "__main__":
     unittest.main()

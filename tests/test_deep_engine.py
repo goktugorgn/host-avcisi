@@ -215,6 +215,24 @@ class DeepEngineScriptTests(unittest.TestCase):
                                                  devices[0])
             self.assertEqual(dict(sections[1][1])["Tahmin"], "Linux 5.15 · %96 güven")
 
+    def test_nse_profiles_control_the_nmap_script_argument(self):
+        base = "http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey"
+        expected = {
+            "standard": base,
+            "discovery": base + ",discovery",
+            "vuln": base + ",vuln",
+            "auth": base + ",auth",
+            "full": base + ",discovery,vuln,auth",
+        }
+        for profile, scripts in expected.items():
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temp:
+                extra = [] if profile == "standard" else ["--nse-profile", profile]
+                logs, result = self.run_deep("nmap", Path(temp), extra_args=extra)
+                nmap_line = next(line for line in logs.joinpath("nmap.log").read_text().splitlines()
+                                 if "-oX" in line)
+                self.assertIn(f"--script {scripts}", nmap_line)
+                self.assertEqual(result.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

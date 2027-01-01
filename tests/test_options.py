@@ -104,7 +104,8 @@ class OptionTests(unittest.TestCase):
                          ["MOTOR", "NMAP", "HTTPX / WEB İSTİHBARATI", "DERİN TARAMA", "AĞ VE RAPORLAMA"])
         self.assertEqual(dict(sections_for("auto", intel=False))["HTTPX / WEB İSTİHBARATI"], ("intel",))
         self.assertEqual(dict(sections_for("nmap"))["NMAP"], ("nmap_timing", "nmap_min_rate"))
-        self.assertEqual(dict(sections_for("naabu"))["DERİN TARAMA"], ("os_detect",))
+        self.assertEqual(dict(sections_for("naabu"))["DERİN TARAMA"],
+                         ("nse_profile", "os_detect"))
         self.assertEqual(dict(sections_for("naabu"))["MOTOR"],
                          ("engine", "port_mode", "warm_arp"))
         self.assertEqual(dict(sections_for("naabu", "custom"))["MOTOR"],
@@ -186,7 +187,7 @@ class SettingsDialogTests(unittest.TestCase):
                     "HTTPX istihbaratı", "HTTPX zaman aşımı (sn)", "HTTPX thread",
                     "HTTPX hız limiti", "Yönlendirme izle",
                 )
-                expected = ("X" if label == "İşletim sistemi tespiti" else
+                expected = ("X" if label in ("Nmap NSE profili", "İşletim sistemi tespiti") else
                             "T+X" if label in shared_labels else "T")
                 if label == "Ağ ve rota bilgisi":
                     expected = "PTX"
@@ -236,6 +237,19 @@ class SettingsDialogTests(unittest.TestCase):
         with patch("avci.widgets.curses.has_colors", return_value=False):
             result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
         self.assertTrue(result.os_detect)
+
+    def test_nse_profile_is_a_deep_only_choice(self):
+        self.assertEqual(ScanOptions().nse_profile, "standard")
+        self.assertEqual(validate_options(ScanOptions(nse_profile="full")).nse_profile, "full")
+        with self.assertRaises(ValueError):
+            validate_options(ScanOptions(nse_profile="malware"))
+        keys = [key for _heading, group in sections_for("auto", "custom", True) for key in group]
+        screen = Mock()
+        screen.getmaxyx.return_value = (30, 110)
+        screen.get_wch.side_effect = ["\t"] * keys.index("nse_profile") + [curses.KEY_RIGHT, "\x1b"]
+        with patch("avci.widgets.curses.has_colors", return_value=False):
+            result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
+        self.assertEqual(result.nse_profile, "discovery")
 
 
 if __name__ == "__main__":

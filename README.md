@@ -6,16 +6,22 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.9-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.10-blue.svg)](#)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.9
+# Host Avcısı 3.9.10
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
 [Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+
+### 3.9.10 sürümündeki değişiklikler
+
+- Yeni bir araç kurulumu gerekmeden Nmap NSE profilleri eklendi: `standart`, `keşif (discovery)`, `zafiyet (vuln)`, `kimlik doğrulama (auth)` ve `geniş (discovery + vuln + auth)`. Profil yalnızca derin taramada (`X`) Nmap `--script` listesine eklenir; normal `T` taraması ve Düşük Trafik Modu (`Z`) değişmez.
+- Nmap’in `VULNERABLE` bildiren NSE çıktıları cihaz detayında **NSE BULGULARI** bölümünde özetlenir; ham betik çıktıları **BETİK ÇIKTILARI** altında korunur.
+- Gelecekteki isteğe bağlı dış araç yol haritası (Nuclei, searchsploit, ffuf/gobuster, gowitness, hydra, Metasploit) [alternatif araç notları](#alternatif-yol-dış-araç-entegrasyonları-henüz-uygulanmadı) bölümüne not edildi.
 
 ### 3.9.9 sürümündeki değişiklikler
 
@@ -92,6 +98,7 @@
 | Temel tarama ve derinlemesine analiz | Standart sonuçlarda açık portlar, `--deep` analizinde servis ve sürüm ayrıntıları yer alabilir. Arayüzde `X` ile IP/CIDR veya seçili kayıt için başlatılır; sonuçlar normal tarama gibi **Bulgular** listesine düşer. |
 | Web ve TLS bilgileri | ProjectDiscovery httpx entegrasyonu web başlıklarını, teknoloji bilgilerini ve sertifika ayrıntılarını değerlendirir. Normal taramada ve arayüzdeki derin taramada (`X`) aynı oturumun açık portları kullanılır. Teknolojiler `TECH` sütununda CSV/JSON/HTML raporlarına yazılır; her web yanıtı cihaz detayında URL, port, HTTP durum kodu, başlık, teknoloji ve TLS CN ile görünür. |
 | İşletim sistemi tespiti | `A` panelindeki **İşletim sistemi tespiti** anahtarı varsayılan kapalıdır ve yalnızca derin taramayı (`X`) etkiler. Açıkken Nmap `-O --osscan-guess` çalıştırılır; tahmin ve güven yüzdesi cihaz detayında, raporlarda ve fark ekranında gösterilir. Sonuç yoksa **Tespit edilemedi** yazılır. |
+| Nmap NSE profili | Yeni araç gerekmeden derin taramada (`X`) Nmap script kategorileri seçilir: `standart`, `keşif`, `zafiyet`, `kimlik doğrulama`, `geniş`. Varsayılan `standart` mevcut altı betiği aynen kullanır; `T` ve Düşük Trafik Modu değişmez. Pozitif NSE çıktıları cihaz detayında **NSE BULGULARI** bölümünde özetlenir. |
 | Düşük Trafik Modu | Arayüzde `Z` ile açılır; `T` ile başlatılan ağ taraması `--stealth --warm-arp` kullanır. Düşük hız, SYN/bağlantı taraması, ARP-only keşif, rastgele sıra ve düşük HTTPX eşzamanlılığı; agresif `A` ayarları tavanlanır. Ağda görünmezlik garantisi vermez. |
 | MAC ve üretici bilgisi | Yerel IEEE OUI listesiyle üretici eşleştirmesi yapar. ARP tablosunda çözülemeyen `(incomplete)` / `<incomplete>` kayıtları MAC/üretici olarak yazılmaz; yalnızca bu placeholder bilgilerden oluşan boş satırlar rapor açılırken atlanır. Yerel olarak atanmış bir adres (LAA) rastgele oluşturulmuş olabilir; bu adreslerde üretici bilgisi yanıltıcı olabilir. |
 | İlerleme ve bildirimler | Betik işlem aşamasını ve geçen süreyi gösterir. Desteklenen sistemlerde işlem bitince masaüstü bildirimi gönderir. |
@@ -141,8 +148,8 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 
 - **Betik** sekmesi yerel adres seçimini, otomatik maske önerisini, ping kontrolünü ve rapor filtrelerini bir araya getirir.
 - **T Ağ tara** betiğin keşif, port, HTTP/TLS ve raporlama akışını çalıştırır. **Z Düşük Trafik Modu** açıkken bu tarama `--stealth --warm-arp` ile başlar. Sonuç CSV'si Betik raporu olarak kaydedilir ve **Bulgular** sekmesinde açılır.
-- **A Tarama ayarları**: Ana menüden açılan panelde motor ve **Port modu** seçilir. Seçime göre yalnızca ilgili ayarlar gösterilir: **Naabu** hızı/timeout/retry/üst süre, **RustScan** süre/ulimit/batch/sıra, **Nmap** zamanlama/min hız, **HTTPX** istihbaratı/timeout/thread/hız limiti/yönlendirme. Motor ayarları ve HTTPX seçenekleri **T+X** etiketiyle iki taramada da geçerlidir; **İşletim sistemi tespiti** **X** etiketiyle yalnızca derin taramada Nmap `-O --osscan-guess` çalıştırır ve varsayılan kapalıdır. ARP ısıtma **T** kapsamındadır. Port modu `Özel liste` iken port/aralık alanı görünür; diğer modlarda gizlenir. `↑↓` alan seçer, `←→`/`Enter`/boşluk değeri değiştirir, yazı alanlarına doğrudan yazılır, `^R` varsayılanlara döndürür, `Esc` doğrulayıp kaydeder. Motor seçimi `auto` iken zincirdeki tüm araçların ayarları görünür.
-- **X Derin tarama** bir IP veya CIDR alt ağı üzerinde betiğin `--deep --deep-json` akışını çalıştırır. **Betik** sekmesinde IP/CIDR girerek (örnek `192.168.2.15/32` veya `192.168.2.0/24`) ya da **Bulgular/Fark** sekmesinde bir kaydı seçerek kullanabilirsiniz. Derin tarama `T` ile seçilen **aynı motoru ve port modunu/listesini** kullanır: `rustscan` veya `naabu` seçiliyse önce o motor açık portları bulur, Nmap yalnızca bulunan portlarda `-sV` ve `http-title`, `http-headers`, `http-server-header`, `ssl-cert`, `banner`, `ssh-hostkey` betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap derin taraması yapılır; `auto` aynı Naabu → RustScan → Nmap zincirini izler. Tüm motor ayarları ve HTTPX seçenekleri de derin plana aktarılır. Nmap aşaması bittikten sonra aynı oturumun açık web portları HTTPX’e verilir ve her web yanıtı URL, port, HTTP durum kodu, başlık, teknoloji ve TLS CN ile `web_services` kaydına eklenir; `İşletim sistemi tespiti` açıksa Nmap OS tahminleri güven yüzdesiyle `deep_host.os` altında toplanır. Nmap XML sonucu ayrıştırılır ve normal taramadaki gibi **Bulgular** tablosu açılır: IP, MAC/üretici, açık portlar ve emoji servis etiketleri. Bir cihazda **Enter** ile detayda servis/sürüm (örnek `OpenSSH 9.6`), işletim sistemi tahmini, HTTPX web servisleri (URL, port, HTTP durum kodu, başlık, teknoloji, TLS CN), web başlığı, TLS sertifikası (CN), teknolojiler ve betik çıktıları görünür. Nmap'in zararsız `NSOCK ERROR` bind uyarıları listede gösterilmez; servisi olmayan cihazlarda sahte “Derin” etiketi yazılmaz. TUI derin taraması tamamlanınca sonuçlar merkezi rapor klasörüne CSV olarak otomatik kaydedilir ve rapor geçmişine eklenir; `F4` ile ayrıca CSV/JSON/HTML dışa aktarılabilir.
+- **A Tarama ayarları**: Ana menüden açılan panelde motor ve **Port modu** seçilir. Seçime göre yalnızca ilgili ayarlar gösterilir: **Naabu** hızı/timeout/retry/üst süre, **RustScan** süre/ulimit/batch/sıra, **Nmap** zamanlama/min hız, **HTTPX** istihbaratı/timeout/thread/hız limiti/yönlendirme. Motor ayarları ve HTTPX seçenekleri **T+X** etiketiyle iki taramada da geçerlidir; **İşletim sistemi tespiti** **X** etiketiyle yalnızca derin taramada Nmap `-O --osscan-guess` çalıştırır ve varsayılan kapalıdır. **Nmap NSE profili** de yalnızca derin taramada geçerlidir; varsayılan **Standart** mevcut altı betiği korur, diğer profiller Nmap `discovery`, `vuln` ve `auth` kategorilerini ekler. ARP ısıtma **T** kapsamındadır. Port modu `Özel liste` iken port/aralık alanı görünür; diğer modlarda gizlenir. `↑↓` alan seçer, `←→`/`Enter`/boşluk değeri değiştirir, yazı alanlarına doğrudan yazılır, `^R` varsayılanlara döndürür, `Esc` doğrulayıp kaydeder. Motor seçimi `auto` iken zincirdeki tüm araçların ayarları görünür.
+- **X Derin tarama** bir IP veya CIDR alt ağı üzerinde betiğin `--deep --deep-json` akışını çalıştırır. **Betik** sekmesinde IP/CIDR girerek (örnek `192.168.2.15/32` veya `192.168.2.0/24`) ya da **Bulgular/Fark** sekmesinde bir kaydı seçerek kullanabilirsiniz. Derin tarama `T` ile seçilen **aynı motoru ve port modunu/listesini** kullanır: `rustscan` veya `naabu` seçiliyse önce o motor açık portları bulur, Nmap yalnızca bulunan portlarda `-sV` ve `http-title`, `http-headers`, `http-server-header`, `ssl-cert`, `banner`, `ssh-hostkey` betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap derin taraması yapılır; `auto` aynı Naabu → RustScan → Nmap zincirini izler. **Nmap NSE profili** seçimi bu betik listesine Nmap kategorileri ekler. Tüm motor ayarları ve HTTPX seçenekleri de derin plana aktarılır. Nmap aşaması bittikten sonra aynı oturumun açık web portları HTTPX’e verilir ve her web yanıtı URL, port, HTTP durum kodu, başlık, teknoloji ve TLS CN ile `web_services` kaydına eklenir; `İşletim sistemi tespiti` açıksa Nmap OS tahminleri güven yüzdesiyle `deep_host.os` altında toplanır. Nmap XML sonucu ayrıştırılır ve normal taramadaki gibi **Bulgular** tablosu açılır: IP, MAC/üretici, açık portlar ve emoji servis etiketleri. Bir cihazda **Enter** ile detayda servis/sürüm (örnek `OpenSSH 9.6`), işletim sistemi tahmini, HTTPX web servisleri (URL, port, HTTP durum kodu, başlık, teknoloji, TLS CN), web başlığı, TLS sertifikası (CN), teknolojiler, NSE bulguları ve betik çıktıları görünür. Nmap'in zararsız `NSOCK ERROR` bind uyarıları listede gösterilmez; servisi olmayan cihazlarda sahte “Derin” etiketi yazılmaz. TUI derin taraması tamamlanınca sonuçlar merkezi rapor klasörüne CSV olarak otomatik kaydedilir ve rapor geçmişine eklenir; `F4` ile ayrıca CSV/JSON/HTML dışa aktarılabilir.
 - **Bulgular** sekmesinde eski Bash raporlarını, **Fark** sekmesinde iki rapor arasındaki değişiklikleri görebilirsiniz.
 - **Çıktı** sekmesinden Excel için CSV, tekrar işlemek için JSON veya tarayıcıda okumak için HTML kaydedebilirsiniz.
 
@@ -272,7 +279,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.9  ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.10 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -309,8 +316,8 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 2. Tek cihaz için `/32` kullanın. Alt ağı CIDR biçiminde veya `255.255.255.0` gibi bir maskeyle belirtebilirsiniz. **Ctrl+F** veya **Filtrele** düğmesi açık rapordaki satırları süzer; **Ctrl+L** veya **Temizle** düğmesi alanları temizler. İki alanı da boş bırakırsanız tüm satırları görürsünüz.
 3. `P` ile yalnızca yetkili olduğunuz, doğrudan bağlı özel IPv4 ağlarında ping kontrolü başlatın. Desteklenen aralık `/24` ile `/32` arasındadır. `Esc` işlemi iptal eder ve önceki sonuçları korur.
 4. `T` ile aynı hedefte betiğin ağ taramasını başlatın. `Z` düşük trafik modunu açar veya kapatır; düşük trafik modundayken ARP-only keşif, düşük hızlı SYN/rastgele sıralı tarama, düşük eşzamanlı HTTPX ve agresif ayar tavanları devreye girer. Tarama bitince CSV raporu **Bulgular** sekmesinde açılır; `Esc` işlemi iptal eder.
-5. `X` ile derin tarama yapın. **Betik** sekmesinde girmiş olduğunuz hedef kullanılır: tek IP (`192.168.1.50` veya `/32`) ya da CIDR alt ağı (`192.168.2.0/24`). `A` panelinde seçtiğiniz motor ve port modu geçerlidir: `rustscan`/`naabu` önce açık portları çıkarır, Nmap bu portlarda servis/sürüm ve HTTP/TLS/banner/SSH betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap kullanılır; `auto` Naabu → RustScan → Nmap zincirini izler. **Bulgular** veya **Fark** sekmesinde bir satır seçiliyse önce o kaydın IP'si kullanılır. Nmap aşaması bittikten sonra aynı oturumun açık web portları HTTPX’e verilir ve yanıtlar cihazın `web_services` kayıtlarına eklenir; HTTPX istihbaratı `A` panelinden kapatılabilir. `A → İşletim sistemi tespiti` açıksa Nmap aynı aşamada aktif OS tahmini de üretir. Düşük Trafik Modu bu derin taramayı değiştirmez. İşlem bitince sonuçlar normal tarama gibi **Bulgular** listesinde görünür ve merkezi rapor klasörüne CSV olarak kaydedilir; bir satırı **Enter** ile açtığınızda servis/sürüm, işletim sistemi tahmini, HTTPX web servisleri (URL, port, durum kodu, başlık, teknoloji, TLS CN), web başlığı, TLS CN ve betik çıktıları bölümlü gösterilir. **F4** ile ayrıca CSV/JSON/HTML dışa aktarılabilir; büyük alt ağlarda tarama uzun sürebilir.
-6. `A` ile **Tarama ayarları** panelini açın. `←→` veya `Enter` ile motoru ve **Port modunu** seçin; alt bölümler seçilen motora göre değişir. `Özel liste` seçildiğinde portları `22,80,443` veya `8000-8100` biçiminde yazabilir, Naabu/RustScan/Nmap/HTTPX değerlerini düzenleyebilirsiniz. **İşletim sistemi tespiti** `X` etiketiyle yalnızca derin taramada geçerlidir. `^R` varsayılanlara döndürür, `Esc` geçerli ayarları kaydedip kapatır.
+5. `X` ile derin tarama yapın. **Betik** sekmesinde girmiş olduğunuz hedef kullanılır: tek IP (`192.168.1.50` veya `/32`) ya da CIDR alt ağı (`192.168.2.0/24`). `A` panelinde seçtiğiniz motor ve port modu geçerlidir: `rustscan`/`naabu` önce açık portları çıkarır, Nmap bu portlarda servis/sürüm ve seçilen **Nmap NSE profiline** göre HTTP/TLS/banner/SSH betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap kullanılır; `auto` Naabu → RustScan → Nmap zincirini izler. **Bulgular** veya **Fark** sekmesinde bir satır seçiliyse önce o kaydın IP'si kullanılır. Nmap aşaması bittikten sonra aynı oturumun açık web portları HTTPX’e verilir ve yanıtlar cihazın `web_services` kayıtlarına eklenir; HTTPX istihbaratı `A` panelinden kapatılabilir. `A → İşletim sistemi tespiti` açıksa Nmap aynı aşamada aktif OS tahmini de üretir. Düşük Trafik Modu bu derin taramayı değiştirmez. İşlem bitince sonuçlar normal tarama gibi **Bulgular** listesinde görünür ve merkezi rapor klasörüne CSV olarak kaydedilir; bir satırı **Enter** ile açtığınızda servis/sürüm, işletim sistemi tahmini, HTTPX web servisleri (URL, port, durum kodu, başlık, teknoloji, TLS CN), web başlığı, TLS CN, NSE bulguları ve betik çıktıları bölümlü gösterilir. **F4** ile ayrıca CSV/JSON/HTML dışa aktarılabilir; büyük alt ağlarda tarama uzun sürebilir.
+6. `A` ile **Tarama ayarları** panelini açın. `←→` veya `Enter` ile motoru ve **Port modunu** seçin; alt bölümler seçilen motora göre değişir. `Özel liste` seçildiğinde portları `22,80,443` veya `8000-8100` biçiminde yazabilir, Naabu/RustScan/Nmap/HTTPX değerlerini düzenleyebilirsiniz. **İşletim sistemi tespiti** ve **Nmap NSE profili** `X` etiketiyle yalnızca derin taramada geçerlidir. `^R` varsayılanlara döndürür, `Esc` geçerli ayarları kaydedip kapatır.
 
 **Ping yanıtı gelmemesi cihazın kapalı olduğunu göstermez.** Ping yalnızca erişilebilirliği kontrol eder. MAC adresi, üretici ve açık port bilgilerini görmek için bu verileri içeren bir raporu `O` ile açın.
 
@@ -444,6 +451,7 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 | `--rustscan-timeout`, `--rustscan-ulimit`, `--rustscan-batch-size`, `--rustscan-scan-order` | **A → RustScan** bölümü. |
 | `--nmap-timing`, `--nmap-min-rate` | **A → Nmap** bölümü. |
 | `--os-detect` | **A → İşletim sistemi tespiti**. Yalnızca derin taramada Nmap `-O --osscan-guess` çalıştırır; varsayılan kapalıdır. |
+| `--nse-profile <standard\|discovery\|vuln\|auth\|full>` | **A → Nmap NSE profili**. Yalnızca derin taramada Nmap `--script` listesine kategori ekler; varsayılan `standard` mevcut altı betiği kullanır. |
 | `--warm-arp` | **A → ARP önbelleği ısıt** anahtarı; Düşük Trafik Modundaki **T** taramasında otomatik açılır. |
 | `--save` | Bash sonuçlarını CSV olarak kaydeder. **T** ile başlatılan ağ taraması bu seçeneği otomatik kullanır; ayrıca **F4** ile CSV, JSON veya HTML seçebilirsiniz. |
 | `--no-progress` | Betiğin ilerleme göstergesini kapatır. Arayüzün kendi işlem durumu ayarı **I** tuşundadır. |
@@ -465,6 +473,20 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 
 **Nmap** derin taramada açık portları ve diğer durumları ayrı tutar. CSV’deki `DEEP_JSON` ve JSON’daki `deep_host` içinde `other_ports` tekil durumları, `extra_ports` toplu sonuçları ve bildirilen nedenleri saklar. Bir toplamdan tek tek port numarası çıkarılmaz. Yalnızca belirsiz sonuçları olan isimsiz ve MAC adresi bulunmayan hedefler cihaz sayısına eklenmez. Bu adresler **D** özetinde, HTML raporunda, CSV’de `NMAP_UNCONFIRMED_JSON` ve JSON’da `unconfirmed_hosts` alanında bulunur. Aktif işletim sistemi tespiti açıksa Nmap `<os>` eşleşmeleri `deep_host.os` içinde ad, aile, üretici, tür ve Nmap güven yüzdesiyle saklanır; ayrı bir CSV sütunu açılmaz, `DEEP_JSON` ve rapor HTML’i bu bilgiyi taşır. Cihaz detayında **İŞLETİM SİSTEMİ** bölümü, fark ekranında ise önceki ve güncel tahmin gösterilir. Nmap eşleşme güveni gerçek olasılık değil, parmak izi eşleşme yüzdesidir.
 
+**Nmap NSE profili** yalnızca derin taramada (`X`, `--deep-json` veya düz `--deep`) kullanılır; varsayılan `standard` profili mevcut altı betiği (`http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey`) aynen çalıştırır. Diğer profiller bu listeye Nmap NSE kategorileri ekler:
+
+| Profil | Nmap `--script` değeri |
+| --- | --- |
+| `standard` | mevcut 6 betik |
+| `discovery` | mevcut 6 + `discovery` |
+| `vuln` | mevcut 6 + `vuln` |
+| `auth` | mevcut 6 + `auth` |
+| `full` | mevcut 6 + `discovery` + `vuln` + `auth` |
+
+`discovery`, `vuln`, `auth` ve `full` Nmap’in ilgili kategorilerindeki tüm betikleri çalıştırabilir; bu kategoriler yavaş, daha gürültülü veya intrusive betikler içerebilir. Bu nedenle varsayılan `standard` korunur ve bu profiller isteğe bağlıdır. Seçim yalnızca derin taramayı etkiler; normal `T` ağ taraması ve Düşük Trafik Modu (`Z`) değişmez. Profil `A → Nmap NSE profili` üzerinden seçilebilir, `~/.config/host-avcisi/settings.json` dosyasında saklanır ve `--nse-profile standard|discovery|vuln|auth|full` ile de verilebilir.
+
+NSE çıktıları cihaz detayında **BETİK ÇIKTILARI** bölümünde ham olarak görünür. `VULNERABLE`, `State: VULNERABLE` veya `State: LIKELY VULNERABLE` bildiren port/host script’leri ayrıca **NSE BULGULARI** bölümünde kısa özetle listelenir. `NOT VULNERABLE` satırları ve temel altı web/TLS/banner/SSH script’i bu özet bölümüne alınmaz. Bu özet Nmap’in bildirdiği sonucu sunar; kesinlik için ham betik çıktısı da korunur. NSE çıktıları `deep_host.scripts` içinde CSV/JSON/HTML raporlarına yansır.
+
 Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık port çıktısıyla sınırlıdır. Naabu veya RustScan ile ön tarama yapıldığında Nmap yalnızca kendisine aktarılan portları inceler. Raporda yer almayan bir portun kapalı olduğu sonucuna varılamaz.
 
 ### Derin taramada ayar sınırları
@@ -475,7 +497,7 @@ Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık p
 | --- | --- | --- |
 | **PTX** | Ping, ağ taraması ve derin tarama | [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) |
 | **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi; Naabu hız/timeout/retry/üst süre; RustScan süre/ulimit/batch/sıra; Nmap zamanlama/min hız; HTTPX istihbaratı ve timeout/thread/hız limiti/yönlendirme |
-| **X** | Yalnızca derin tarama | İşletim sistemi tespiti (Nmap `-O --osscan-guess`, varsayılan kapalı) |
+| **X** | Yalnızca derin tarama | Nmap NSE profili (varsayılan `standard`) ve işletim sistemi tespiti (Nmap `-O --osscan-guess`, varsayılan kapalı) |
 | **T** | Yalnızca ağ taraması | ARP önbelleği ısıtma |
 
 **X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. Naabu hız/timeout/retry ayarları ile Naabu üst süresi, RustScan ulimit/batch/sıra ayarları ile RustScan süresi yalnızca ilgili motorun ön tarama aşamasına uygulanır. Ardından Nmap servis ayrıntılarını toplar. Bu süreler Nmap aşamasını veya toplam çalışma süresini sınırlamaz. Nmap zamanlaması ve minimum hızı, seçilen motor ne olursa olsun **X** taramasındaki Nmap aşamasına uygulanır; `naabu` veya `rustscan` motoru seçildiğinde Nmap alanları `A` panelinde görünmediği için bu aşama kaydedilmiş varsayılan değerleri kullanır.
@@ -498,6 +520,19 @@ Sahipliği `root` olarak kalmış bir raporu açmak için aşağıdaki örnekte 
 sudo chown "$USER" ~/Desktop/host-avcisi-08-03-2026-12-00.csv
 ```
 
+## Alternatif yol: dış araç entegrasyonları (henüz uygulanmadı)
+
+Bu sürümde yeni bir araç kurulmaz ve zorunlu dış bağımlılık eklenmez; ilk paket yalnızca Nmap ve NSE kullanır. Aşağıdaki araçlar ileride isteğe bağlı adaptörler olarak değerlendirilebilir; şu an uygulanmamışlardır ve araç kurulu değilse ilgili özellik pasif kalacak şekilde tasarlanmalıdır:
+
+| Araç | Olası katkı | Durum |
+| --- | --- | --- |
+| Nuclei | Şablon tabanlı web/CVE/misconfiguration taraması, severity ve JSONL bulguları | Not edildi, henüz uygulanmadı |
+| searchsploit | Nmap ürün/sürüm bilgisinden yerel Exploit-DB eşlemesi | Not edildi, henüz uygulanmadı |
+| ffuf / gobuster | Web dizin, dosya ve sanal host keşfi | Not edildi, henüz uygulanmadı |
+| gowitness | Web arayüzü ekran görüntüsü | Not edildi, henüz uygulanmadı |
+| hydra | İsteğe bağlı, düşük hızlı kimlik bilgisi denemeleri (hesap kilidi riski) | Not edildi, henüz uygulanmadı |
+| Metasploit (`msfrpcd`/`msfvenom`) | Sömürü modülü önerisi/çalıştırma, payload ve dinleyici | Not edildi, henüz uygulanmadı |
+
 ## Örnek çıktı
 
 Klasik Bash betiğinin tablo görünümü aşağıdadır. Yeni terminal arayüzünün [başlangıç ekranı](#terminal-görünümü) yukarıda yer alır.
@@ -506,7 +541,7 @@ Klasik Bash betiğinin tablo görünümü aşağıdadır. Yeni terminal arayüz�
 
 ## Geliştirme ve test
 
-Yerel adresleri listelemek için Linux’ta `ip` (`iproute2`), macOS’ta `ifconfig` kullanılır. Erişilebilirlik kontrolü için `ping`, ağ ve derin tarama için `nmap` (tercihen `naabu`, `rustscan` ve `httpx` ile), üretici listesini güncellemek için `curl` gerekir. Test paketi gerçek ağ taraması veya sudo çağrısı yapmaz: `tests/test_scans.py` süreç/iptal/sudo aktarımını, `tests/test_stealth_script.py` düşük trafik modu bayraklarını, `tests/test_deep.py` XML ayrıştırma, OS eşleşmeleri ve fark karşılaştırmasını, `tests/test_deep_engine.py` motor ayarlarının/OS bayrağının aktarımını ve derin HTTPX’in aynı oturumun portlarıyla çalışmasını, `tests/test_options.py` motor ayarları, port modları ve ayar paneli etiketlerini, `tests/test_report_details.py` derin HTTPX servislerinin CSV/JSON/HTML’de korunmasını, `tests/test_integration.py` emoji etiketleri ve `TECH` aktarımını, `tests/test_scan_ui.py` ve `tests/test_terminal.py` arayüz/rapor akışlarını sahte araçlar/PTY ile doğrular. `tests/test_preferences.py` ayarların yeniden yüklenmesini, eski ayar dosyalarını ve başarısız kayıtları denetler. Aşağıdaki komutlar güncel test sayısını ve sonuçları gösterir.
+Yerel adresleri listelemek için Linux’ta `ip` (`iproute2`), macOS’ta `ifconfig` kullanılır. Erişilebilirlik kontrolü için `ping`, ağ ve derin tarama için `nmap` (tercihen `naabu`, `rustscan` ve `httpx` ile), üretici listesini güncellemek için `curl` gerekir. Test paketi gerçek ağ taraması veya sudo çağrısı yapmaz: `tests/test_scans.py` süreç/iptal/sudo aktarımını, `tests/test_stealth_script.py` düşük trafik modu bayraklarını, `tests/test_deep.py` XML ayrıştırma, OS eşleşmeleri, NSE bulguları ve fark karşılaştırmasını, `tests/test_deep_engine.py` motor ayarlarının/OS bayrağının aktarımını, NSE profillerinin Nmap `--script` listesine dönüşmesini ve derin HTTPX’in aynı oturumun portlarıyla çalışmasını, `tests/test_options.py` motor ayarları, port modları, NSE profili ve ayar paneli etiketlerini, `tests/test_report_details.py` derin HTTPX servislerinin CSV/JSON/HTML’de korunmasını, `tests/test_integration.py` emoji etiketleri ve `TECH` aktarımını, `tests/test_scan_ui.py` ve `tests/test_terminal.py` arayüz/rapor akışlarını sahte araçlar/PTY ile doğrular. `tests/test_preferences.py` ayarların yeniden yüklenmesini, eski ayar dosyalarını ve başarısız kayıtları denetler. Aşağıdaki komutlar güncel test sayısını ve sonuçları gösterir.
 
 ```bash
 ./hostavcisi --version

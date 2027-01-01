@@ -102,6 +102,17 @@ class PlanTests(unittest.TestCase):
         self.assertIn("--os-detect", args)
         self.assertEqual(args[-1], "--deep-json")
 
+    def test_nse_profile_is_only_forwarded_to_deep_plan(self):
+        options = ScanOptions(nse_profile="vuln")
+        normal = option_args(options)
+        self.assertNotIn("--nse-profile", normal)
+        self.assertNotIn("--nse-profile", option_args(options, stealth=True))
+        deep = scanner.deep_plan("192.0.2.15", options=options).args
+        pairs = list(zip(deep, deep[1:]))
+        self.assertIn(("--nse-profile", "vuln"), pairs)
+        self.assertNotIn("--nse-profile", scanner.deep_plan(
+            "192.0.2.15", options=ScanOptions()).args)
+
 
 class OutputTests(unittest.TestCase):
     def test_progress_and_clean_lines(self):

@@ -56,6 +56,7 @@
 #    --nmap-timing <0-5>        Nmap normal-scan timing template (default 4)
 #    --nmap-min-rate <num>      Nmap minimum packet rate (default 500)
 #    --os-detect                Active OS detection in deep scan (Nmap -O)
+#    --nse-profile <profile>    Deep NSE profile: standard|discovery|vuln|auth|full
 #    --no-progress              Disable scan progress bars
 #
 # ==============================================================
@@ -307,6 +308,7 @@ NAABU_PROGRESS=1         # show naabu stats/progress (disable with --no-progress
 DEEP_IP=""
 DEEP_JSON=0
 OS_DETECT=0
+NSE_PROFILE="standard"
 
 # ---------------- Arg parsing (order-independent) ----------------
 while [[ $# -gt 0 ]]; do
@@ -337,6 +339,7 @@ while [[ $# -gt 0 ]]; do
     --deep) DEEP_IP="${2:-}"; shift 2 ;;
     --deep-json) DEEP_JSON=1; shift ;;
     --os-detect) OS_DETECT=1; shift ;;
+    --nse-profile) NSE_PROFILE="${2:-standard}"; shift 2 ;;
     --update-oui) update_oui_database; exit 0 ;;
     --) shift; break ;;
     -*) echo "Unknown option: $1"; echo; print_help; exit 1 ;;
@@ -513,8 +516,17 @@ measured_nmap() {
 
 # ---------------- Deep confirm ----------------
 DEEP_SUDO_PW=""
+NSE_BASE_SCRIPTS="http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey"
+case "$NSE_PROFILE" in
+  standard) DEEP_NMAP_SCRIPTS="$NSE_BASE_SCRIPTS" ;;
+  discovery) DEEP_NMAP_SCRIPTS="$NSE_BASE_SCRIPTS,discovery" ;;
+  vuln) DEEP_NMAP_SCRIPTS="$NSE_BASE_SCRIPTS,vuln" ;;
+  auth) DEEP_NMAP_SCRIPTS="$NSE_BASE_SCRIPTS,auth" ;;
+  full) DEEP_NMAP_SCRIPTS="$NSE_BASE_SCRIPTS,discovery,vuln,auth" ;;
+  *) echo "❌ Unknown NSE profile: $NSE_PROFILE (use standard|discovery|vuln|auth|full)" >&2; exit 1 ;;
+esac
 DEEP_NMAP_ARGS=(-sS -sV -Pn -T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE"
-                --script http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey)
+                --script "$DEEP_NMAP_SCRIPTS")
 if [[ "$OS_DETECT" -eq 1 ]]; then
   DEEP_NMAP_ARGS+=(-O --osscan-guess)
 fi

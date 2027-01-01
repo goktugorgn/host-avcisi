@@ -30,6 +30,14 @@ ENGINE_HELP = {
     ),
 }
 
+NSE_HINTS = {
+    "standard": "X · Mevcut 6 web/TLS/banner/SSH betiği.",
+    "discovery": "X · Standart + discovery kategorisi.",
+    "vuln": "X · Standart + vuln (zafiyet) kategorisi.",
+    "auth": "X · Standart + auth (kimlik doğrulama) kategorisi.",
+    "full": "X · Standart + discovery + vuln + auth.",
+}
+
 
 def frame(screen, title, hint):
     canvas = Canvas(screen)
@@ -284,6 +292,8 @@ def scan_settings(screen, options):
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
         elif focus == "route_mode":
             c.put(c.height - 4, 2, "P/T/X · Ekran + rapor yerel IP ve arayüzü kaydeder.", ACCENT, c.w - 4)
+        elif focus == "nse_profile":
+            c.put(c.height - 4, 2, NSE_HINTS[values["nse_profile"]], ACCENT, c.w - 4)
         elif values["port_mode"] == "well_known":
             c.put(c.height - 4, 2, "1–1023 + 66 yüksek port  ·  Toplam 1.089 TCP portu", ACCENT, c.w - 4)
         c.show()

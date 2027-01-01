@@ -8,6 +8,17 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.10 · Nmap NSE profilleri
+
+Yeni bir araç kurulmadan, yalnızca Nmap’in kendi yetenekleriyle ilk saldırı paketi eklendi:
+
+- `A → Nmap NSE profili` yalnızca derin taramada (`X`) geçerlidir. Varsayılan `standard` mevcut altı betiği (`http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey`) aynen kullanır; `discovery` standart + `discovery`, `vuln` standart + `vuln`, `auth` standart + `auth`, `full` standart + `discovery` + `vuln` + `auth` kategorilerini çalıştırır.
+- Normal `T` taraması ve Düşük Trafik Modu (`Z`) değişmedi. Profil ayarı `settings.json` içinde saklanır; normal tarama planına `--nse-profile` eklenmez.
+- Cihaz detayında `VULNERABLE`, `State: VULNERABLE` veya `State: LIKELY VULNERABLE` bildiren NSE çıktıları **NSE BULGULARI** bölümünde özetlenir; `NOT VULNERABLE` satırları ve temel altı betik özet dışında kalır. Ham çıktılar **BETİK ÇIKTILARI** ve `deep_host.scripts` içinde korunur; HTML ve JSON/CSV raporlarına yansır.
+- `discovery`/`vuln`/`auth`/`full` kategorileri daha yavaş veya daha gürültülü betikler içerebilir; bu yüzden varsayılan `standard` korunur.
+
+**Uygulanmayan alternatif yol.** Nuclei, searchsploit, ffuf/gobuster, gowitness, hydra ve Metasploit entegrasyonları bu sürümde uygulanmadı; yeni araç kurulumu gerekmez. README’de [alternatif dış araç notları](README.md#alternatif-yol-dış-araç-entegrasyonları-henüz-uygulanmadı) altında isteğe bağlı gelecek yolu olarak kayıtlıdır.
+
 ## 3.9.9 · Devir kapsamı tamamlandı
 
 Önceki devir notlarında ertelenen üç kapsam tamamlandı:
