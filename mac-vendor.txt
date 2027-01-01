@@ -8218,6 +8218,7 @@ B8:2C:33	SLLINK
 C4:38:84	Nokia
 28:1E:6F	EM Microelectronic
 10:AC:A5	Jiangxi Risound Electronics Co.,LTD
+F8:8D:A7	Silicon Laboratories
 00:74:9C	Ruijie Networks Co.,LTD
 00:0F:EA	GIGA-BYTE TECHNOLOGY CO.,LTD.
 38:AD:2B	Hitron Technologies. Inc
@@ -16297,7 +16298,15 @@ D0:DC:38	Nintendo Co.,Ltd
 DC:E5:80	Juniper Networks
 90:AF:59	DataLight Optics
 70:EE:86	eero inc.
+4C:B4:2F	Espressif Systems (Singapore) Pte. Ltd
+24:D6:1B	SKG Health Technologies Co., Ltd.
+1C:4C:E9	Meshflow
+70:AE:7A	Sichuan ZeroneStor Storage Technology Co.,Ltd.
+58:9B:74	Bouffalo Lab AIoT (Nanjing) Co.,Ltd.
 28:23:99	Zyxel Communications Corporation
+B0:2B:A5	Energy Quotient
+94:1B:62	Qingdao Haier Technology Co.Ltd
+D4:92:B3	Lumi United Technology Co., Ltd
 6C:87:20	New H3C Technologies Co., Ltd
 0C:8D:7A	RADiflow
 FC:A9:F5	Xiaomi Communications Co Ltd
@@ -24438,9 +24447,15 @@ E0:52:2E	EM Microelectronic
 B4:71:7E	Hangzhou Hikvision Digital Technology Co.,Ltd.
 2C:D2:6A	Rittal North America, LLC
 44:22:AA	Nokia
+88:B3:2C	Panasonic Industrial Devices Slovakia s.r.o
+64:BA:C8	Southchip Semiconductor Technology (Shanghai) Co., Ltd.
 18:63:52	Arista Networks
 88:71:70	Arista Networks
+C4:5D:8A	Espressif Systems (Singapore) Pte. Ltd
+34:38:98	Silicon Laboratories
 74:54:6A	IEEE Registration Authority
+A0:BD:AC	Bubbl-Tek LLC
+70:9C:E6	Exolambda
 B0:0C:9D	Quectel Wireless Solutions Co.,Ltd.
 F0:AB:1F	zte corporation
 7C:B3:0A	zte corporation
@@ -32656,6 +32671,12 @@ F8:71:6A	Fiberhome Telecommunication Technologies Co.,LTD
 4C:58:03	NXP Semiconductors Taiwan Ltd.
 00:CD:E5	Juniper Networks
 54:97:29	MOZ-SOURCE,SA
+78:28:1F	ZHEJIANG VMING SEMICONDUCTOR CO.,LTD
+30:58:AD	KOWIN TECHNOLOGY CO., LTD
+DC:BA:1A	Zhejiang CHINT Instrument & Meter Co., Ltd
+C0:31:19	Shenzhen ImagineVision Technology Limited
+74:12:02	shenzhen worldelite electronics co., LTD
+20:07:83	Tozed Kangwei Tech Co., Ltd
 C8:5C:E2	IEEE Registration Authority
 DC:EE:14	ADT Technology
 10:FF:E0	GIGA-BYTE TECHNOLOGY CO.,LTD.
@@ -40779,9 +40800,15 @@ F4:4D:3D	HUAWEI TECHNOLOGIES CO.,LTD
 00:93:A2	Maritime Infrastructure Partners
 F8:84:D0	Dell Inc.
 50:EB:40	AMD
-2C:A0:2F	Keyek, Incorporated
-28:36:02	Terasys Co., Ltd.
-70:95:A7	Zhanwang
+5C:38:D5	Prolabs
 A4:C8:92	GD Midea Air-Conditioning Equipment Co.,Ltd.
 14:1D:51	OLANIX Inc.
+28:36:02	Terasys Co., Ltd.
+70:95:A7	Zhanwang
+FC:D2:71	Viettel Manufacturing Corporation - One Member Limited Liability Company
 BC:28:9B	Vehere Technologies
+D4:85:62	Vantiva USA LLC
+2C:A0:2F	Keyek, Incorporated
+D4:12:02	EKINOPS SAS
+88:6E:F4	AplusRF Co.,Ltd
+4C:28:4C	Wistron Infocomm(Vietnam) CO,LTD
