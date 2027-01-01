@@ -64,6 +64,10 @@ def _display_change(item, ping_change):
             return "—"
         return (device.labels.removeprefix("Ping · ") if ping_change else device.services) or "—"
 
+    if item.http_changes:
+        port, _, before, after = item.http_changes[0]
+        extra = len(item.http_changes) - 1 + len(item.port_notes) + len(item.version_changes) + len(item.os_changes)
+        return f"HTTP {port}  {before} → {after}" + (f"  (+{extra})" if extra else "")
     if item.port_notes:
         return " · ".join(f"{reason} {ports}" for reason, ports in item.port_notes)
     if not ping_change and (not item.old or not item.new):
@@ -93,7 +97,7 @@ def table_columns(items, table_width, diff=False, ping_report=False, ping_change
         statuses = [item.status for item in items]
         changes = [_display_change(item, ping_change) for item in items]
         status_width = natural("Durum", statuses)
-        change_header = "Port gözlemleri" if any(i.port_notes for i in items) else "Önce → Şimdi"
+        change_header = "Port gözlemleri" if items and all(i.port_notes and not i.http_changes for i in items) else "Önce → Şimdi"
         specs = [("ip", "IP adresi", ip_natural, ip_natural),
                  ("status", "Durum", status_width, status_width),
                  ("change", change_header, natural(change_header, changes),
@@ -884,6 +888,8 @@ class App:
                          for port, a, b in item.version_changes)
             lines.extend(("İşletim sistemi", f"{a}  →  {b}")
                          for a, b in item.os_changes)
+            lines.extend((f"HTTP {port}", f"{a}  →  {b}  ·  {url}")
+                         for port, url, a, b in item.http_changes)
             for label, report in (("Önceki kapsam", self.baseline), ("Güncel kapsam", self.devices)):
                 profile = getattr(report, "port_scope", None)
                 if profile:

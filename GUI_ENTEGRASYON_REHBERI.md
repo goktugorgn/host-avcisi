@@ -39,13 +39,13 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 | Veri | CSV | JSON | Görünüm |
 | --- | --- | --- | --- |
 | HTTPX yanıtları | `HTTP_STATUS` özeti ve `WEB_JSON` listesi | Cihazın `web_services` listesi | Cihaz ayrıntıları ve HTML |
-| İşletim sistemi tahminleri | `DEEP_JSON` içinde `os` (ayrı sütun yok) | `deep_host.os` | Cihaz ayrıntıları, HTML ve fark ekranı |
+| İşletim sistemi tahminleri | Birincil tahmin için `OS_*` sütunları, tüm tahminler için `DEEP_JSON` içinde `os` | `deep_host.os` | Cihaz ayrıntıları, HTML ve fark ekranı |
 | Nmap’in tekil ve toplu port durumları | `DEEP_JSON` içinde `other_ports` ve `extra_ports` | `deep_host` içinde aynı alanlar | Cihaz ayrıntıları ve HTML |
 | Doğrulanamayan hedefler | İlk veri satırında `NMAP_UNCONFIRMED_JSON` | Rapor düzeyinde `unconfirmed_hosts` | Altyapı özeti ve HTML |
 
 `avci/web.py` HTTPX yanıtlarını IP’ye göre gruplar. `avci/bridge.py` geleneksel dokuz özet alanına ek olarak geçici dosyadan servis listesini okur; derin tarafta `HOST_AVCISI_DEEP_WEB` ile verilen aynı TSV’yi `deep_finish()` cihaz kayıtlarına ekler. Her `Device.web_services` kaydı URL, port, durum kodu, başlık, sertifika adı ve teknoloji bilgilerini taşır. Eksik HTTP durum kodu JSON’da `null`, ekranda `—` olur. Eski raporlarda bulunmayan servis listesi boş kabul edilir. Derin taramada HTTPX sonucu varsa cihaz özeti `title`/`tls`/`tech` alanları HTTPX’ten gelir; boş alanlarda Nmap betik değerleri korunur.
 
-`avci/deep.py` Nmap `<os><osmatch>` eşleşmelerini ad, doğruluk, aile, üretici, tür ve sürü koduyla `deep_host.os` altında saklar. `os` anahtarı yalnızca Nmap OS tespiti çalıştıysa bulunur; boş liste **Tespit edilemedi** olarak gösterilir. Eski raporlarda anahtar yoksa detay bölümü açılmaz. `validate_saved_host()` eski kayıtları kabul ederken yeni `os` alanını doğrular.
+`avci/deep.py` Nmap `<os><osmatch>` eşleşmelerini ad, doğruluk, aile, üretici, tür ve nesil bilgisiyle `deep_host.os` altında saklar. `os` anahtarı yalnızca Nmap OS tespiti çalıştıysa bulunur; boş liste **Tespit edilemedi** olarak gösterilir. Eski raporlarda anahtar yoksa detay bölümü açılmaz. `validate_saved_host()` eski kayıtları kabul ederken yeni `os` alanını doğrular.
 
 `Inventory.unconfirmed` kayıtları IP filtresine uyar ve cihaz sayısına eklenmez. Filtre sonucunda yalnızca bu adresler kaldığında CSV, rapor bilgilerini tek satırda korur. Toplu Nmap sonuçları tek tek portlara dağıtılmaz.
 

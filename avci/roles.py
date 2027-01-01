@@ -44,8 +44,10 @@ def classify(device):
             if token in BY_TOKEN:
                 add(BY_TOKEN[token], f"{source} · {token}")
 
-    # Deep reports already include products next to their specific ports.
-    if device.deep_host is None:
+    # HTTPX can identify applications that Nmap only labels as HTTP.
+    for service in device.web_services:
+        match(service.tech, f"{service.port}/tcp · HTTPX")
+    if not any(s.tech for s in device.web_services):
         match(device.tech, "Teknoloji")
     if device.deep_host is None:
         candidates = device.ports

@@ -6,86 +6,16 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.10-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.11-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.10
+# Host Avcısı 3.9.11
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
-[Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
-
-### 3.9.10 sürümündeki değişiklikler
-
-- Yeni bir araç kurulumu gerekmeden Nmap NSE profilleri eklendi: `standart`, `keşif (discovery)`, `zafiyet (vuln)`, `kimlik doğrulama (auth)` ve `geniş (discovery + vuln + auth)`. Profil yalnızca derin taramada (`X`) Nmap `--script` listesine eklenir; normal `T` taraması ve Düşük Trafik Modu (`Z`) değişmez.
-- Nmap’in `VULNERABLE` bildiren NSE çıktıları cihaz detayında **NSE BULGULARI** bölümünde özetlenir; ham betik çıktıları **BETİK ÇIKTILARI** altında korunur.
-- Gelecekteki isteğe bağlı dış araç yol haritası (Nuclei, searchsploit, ffuf/gobuster, gowitness, hydra, Metasploit) [alternatif araç notları](#alternatif-yol-dış-araç-entegrasyonları-henüz-uygulanmadı) bölümüne not edildi.
-
-### 3.9.9 sürümündeki değişiklikler
-
-- Derin tarama (`X`) artık aynı oturumda HTTPX çalıştırır. Her web yanıtı URL, port, HTTP durum kodu, başlık, teknoloji ve TLS sertifika adıyla arayüzde, CSV/JSON/HTML raporlarında ve cihaz detayında korunur. Önceki raporlardaki HTTPX kayıtları kullanılmaz.
-- `A` panelindeki **İşletim sistemi tespiti** anahtarı (`X`, varsayılan kapalı) derin taramada Nmap `-O --osscan-guess` çalıştırır. Tahmin ve Nmap güven yüzdesi cihaz detayında, raporlarda ve fark ekranında gösterilir.
-- Derin taramaya tüm motor ayarları aktarılır: Naabu hız/timeout/retry, RustScan ulimit/batch/sıra, Nmap zamanlama/minimum hız ve HTTPX seçenekleri. [Ayar kapsamı](#derin-taramada-ayar-sınırları) tablosu güncellendi.
-
-### 3.9.8 sürümündeki değişiklikler
-
-- CSV, JSON ve HTML raporlarında aynı IP’deki HTTPX yanıtları URL, port ve HTTP durum koduyla ayrı ayrı gösterilir.
-- Derin tarama raporları Nmap’in bildirdiği tekil ve toplu port durumlarını korur. Doğrulanamayan adresler cihaz sayısına eklenmeden ayrıca gösterilir.
-- [Motor seçimi](#hangi-motoru-seçmeliyim) sırasında **T** ve **X** için kısa açıklamalar görünür. Naabu ve RustScan işlem süresi sınırları derin taramanın ön tarama aşamasında da geçerlidir. [Diğer ayarların kapsamına](#derin-taramada-ayar-sınırları) bakabilirsiniz.
-
-### 3.9.7 sürümündeki değişiklikler
-
-- Sağ üstte, kurulu sürümün altında son başarılı [güncelleme kontrolünün](#github-güncellemesi) sonucu görünür. Uygulama güncelse **Güncel** yazar. Güncellemeyi ertelerseniz yeni sürüm numarası veya kısa commit kimliği gösterilir.
-- Uygulama, arayüzde veya terminalde yaptığınız kontrolün sonucunu hatırlar. Yeniden açıldığında GitHub’a bağlanmadan bu bilgiyi gösterir.
-
-### 3.9.6 sürümündeki değişiklikler
-
-- [Güncellemeyi](#github-güncellemesi) ertelerseniz ana ekranın sağ altında oturum boyunca yeni sürüm numarası görünür. Daha yüksek bir sürüm doğrulanamazsa kısa commit kimliği gösterilir.
-- **Y** ile yükleme onayına dönebilir veya GitHub’da yeniden kontrol başlatabilirsiniz. **Derin tarama** seçiliyken sağ ok tuşuyla **Uygulama güncelle** seçeneğine geçebilirsiniz.
-
-### 3.9.5 sürümündeki değişiklikler
-
-- [Tek satırda kurulum](#tek-satırda-kurulum) macOS ve Linux’ta eksik bağımlılıkları listeler ve onayınızla paket yöneticisinden kurmayı dener.
-- İlk açılışta GitHub’da güncelleme kontrolü için izin istenir. Sonraki kontrolleri `Y` veya `hostavcisi --upgrade` ile başlatabilirsiniz. Yükleme için ayrıca onay gerekir.
-- [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) varsayılan olarak kapalıdır. Ayarlardan yalnızca ekranda göstermeyi veya raporlara da kaydetmeyi seçebilirsiniz. `V` ile ayrıntıları açabilirsiniz.
-
-### 3.9.4 sürümündeki değişiklikler
-
-- **Düşük Trafik Modu** yeni adıyla menüde ve yardım metinlerinde yer alıyor. `Z` kısayolu ve `--stealth` seçeneği korunuyor.
-- **D** özeti, **F4** ekranı ve CSV, JSON, HTML raporları tarama süresini ve doğrulanabilen gönderim miktarını gösteriyor.
-- Nmap’in ham paket sayaçları ve ping verisi ayrı alanlarda saklanıyor. [Ölçüm kapsamı](#tarama-süresi-ve-trafik) filtreleme ve yeniden kaydetme sırasında korunuyor.
-
-### 3.9.3 sürümündeki değişiklikler
-
-- Normal ve derin raporlar seçilen TCP profilini ve port listesini saklar. **Fark** ekranı kapsam dışı kalan portları ve kapsamı bilinmeyen eski kayıtları ayırt eder.
-- 🧭 **Well-known + yaygın** profilindeki 1.089 portun tamamı için çevrimdışı servis ipucu veya IANA kayıt durumu gösterilir.
-- **D** özeti ve HTML raporları en sık görülen 100 TCP portunu ve olası cihaz rollerini gösterir. **Enter** ile rol tahmininin dayanaklarını inceleyebilirsiniz.
-- CSV ve JSON raporlarına emojili cihaz rolleri eklendi. Tarama profillerinin port listeleri korundu.
-
-### 3.9.2 sürümündeki değişiklikler
-
-- Derin tarama artık **A** panelinde seçilen motoru kullanır.
-- Ayarların yanındaki **T** etiketi yalnızca ağ taramasında, **T+X** etiketi her iki taramada geçerli olan ayarları gösterir.
-- Ana menünün sağ alt köşesinde uygulamanın yönetici yetkisiyle çalışıp çalışmadığı görünür.
-
-### 3.9.1 sürümündeki düzeltmeler
-
-- **Fark** sekmesi iki derin raporda yalnızca servis sürümü değişen cihazları da gösterir. **Enter** ile önceki ve güncel sürümleri inceleyebilirsiniz.
-- Dosya sahipliği devredilemezse raporun okuma izinleri genişletilmez. Üretici listesi güncellenirken aynı hata oluşursa mevcut liste korunur.
-- Bash testleri uygulamanın kendi işlevlerini kullanır ve GitHub Actions üzerinde Python testleriyle birlikte çalışır.
-
-### 3.9 serisinde öne çıkanlar
-
-- **Düşük Trafik Modu:** ARP-only keşif, düşük hızlı Naabu/RustScan/Nmap profili, HTTPX eşzamanlılık tavanları, rastgele sıra ve güncelleme/yönlendirme gibi ekstra trafiğin kapatılması.
-- **Ana menüden motor ve parametre seçimi:** `A` panelinde `auto`/`naabu`/`rustscan`/`nmap`; motora göre Naabu, RustScan, Nmap ve HTTPX ayarları.
-- **Yapılandırılmış derin tarama:** `X` artık normal taramayla aynı port listesini kullanır ve seçilen motoru izler (Naabu/RustScan önce açık portları bulur, Nmap servis/sürüm ve betikleri çalıştırır); Nmap XML sonucu **Bulgular** listesine dönüşür, detayda servis/sürüm, web başlığı, TLS CN ve betik çıktıları görünür.
-- **Daha temiz raporlar:** `(incomplete)` ARP gürültüsü filtrelenir, `NSOCK ERROR` uyarıları gizlenir, sahte “Derin” etiketi yazılmaz ve sudo ile kaydedilen dosyalar kullanıcı sahipliğine geri verilir.
-- **Modern terminal arayüzü:** Dinamik sığan tablo sütunları, bölümlü cihaz detayı, sabit xterm-256 renk paleti (camgöbeği/kırmızı/yeşil) ve genişletilmiş klavye kısayolları.
-- **Port tarama modları:** Varsayılan 38 port, yaygın/kurumsal 100 port, 1089 portluk well-known + yaygın set ve özel liste; `T` ve `X` aynı seçimi kullanır.
-- **Emoji etiketler:** Port, üretici ve intel etiketleri arayüzde ve CSV/JSON raporlarında emojiyle korunur; derin tarama da aynı kategori etiketlerini üretir.
-- **Kalıcı istihbarat ve merkezi rapor:** `httpx` teknolojileri artık `TECH` sütununda saklanır; hostname akıllı etiketlemeye katılır; TUI derin taraması otomatik olarak rapor klasörüne CSV yazıp rapor geçmişine ekler.
+[Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı) · [Sürüm geçmişi](#sürüm-geçmişi)
 
 ## Özellikler
 
@@ -279,7 +209,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.10 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.11 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -471,7 +401,11 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 
 **HTTPX** normal taramada ve arayüzdeki derin taramada (`X`, `--deep-json`) isteğe bağlıdır; `A → HTTPX istihbaratı` kapatılınca iki taramada da atlanır. Derin taramada Nmap aşaması bittikten sonra yalnızca bu oturumun XML’inde açık görülen web portları ve Nmap’in HTTP/HTTPS/SSL olarak tanımladığı TCP portları HTTPX’e verilir. Önceki raporlardaki HTTPX kayıtları okunmaz; her çalıştırma güncel veriyi toplar. **Bulgular → Enter** ve HTML raporu her web yanıtını URL, port, HTTP durum kodu, başlık, sertifika adı (CN) ve teknolojilerle ayrı gösterir. Eksik durum kodu ekranda `—` görünür. CSV’de `HTTP_STATUS` port bazında özeti, `WEB_JSON` tüm web kayıtlarını içerir. JSON’da bu liste `web_services` alanındadır.
 
-**Nmap** derin taramada açık portları ve diğer durumları ayrı tutar. CSV’deki `DEEP_JSON` ve JSON’daki `deep_host` içinde `other_ports` tekil durumları, `extra_ports` toplu sonuçları ve bildirilen nedenleri saklar. Bir toplamdan tek tek port numarası çıkarılmaz. Yalnızca belirsiz sonuçları olan isimsiz ve MAC adresi bulunmayan hedefler cihaz sayısına eklenmez. Bu adresler **D** özetinde, HTML raporunda, CSV’de `NMAP_UNCONFIRMED_JSON` ve JSON’da `unconfirmed_hosts` alanında bulunur. Aktif işletim sistemi tespiti açıksa Nmap `<os>` eşleşmeleri `deep_host.os` içinde ad, aile, üretici, tür ve Nmap güven yüzdesiyle saklanır; ayrı bir CSV sütunu açılmaz, `DEEP_JSON` ve rapor HTML’i bu bilgiyi taşır. Cihaz detayında **İŞLETİM SİSTEMİ** bölümü, fark ekranında ise önceki ve güncel tahmin gösterilir. Nmap eşleşme güveni gerçek olasılık değil, parmak izi eşleşme yüzdesidir.
+**Nmap** derin taramada açık portları ve diğer durumları ayrı tutar. CSV’deki `DEEP_JSON` ve JSON’daki `deep_host` içinde `other_ports` tekil durumları, `extra_ports` toplu sonuçları ve bildirilen nedenleri saklar. Bir toplamdan tek tek port numarası çıkarılmaz. Yalnızca belirsiz sonuçları olan isimsiz ve MAC adresi bulunmayan hedefler cihaz sayısına eklenmez. Bu adresler **D** özetinde, HTML raporunda, CSV’de `NMAP_UNCONFIRMED_JSON` ve JSON’da `unconfirmed_hosts` alanında bulunur.
+
+**İşletim sistemi** ayrıntılarında ve HTML raporunda her tahmin için mevcut aile, üretici, cihaz türü, nesil ve güven yüzdesi gösterilir. Yüzde, Nmap’in parmak izi eşleşme puanıdır. CSV’de birincil tahmin `OS_NAME`, `OS_ACCURACY`, `OS_FAMILY`, `OS_VENDOR`, `OS_TYPE` ve `OS_GEN` sütunlarına yazılır. Alternatifler dahil tüm tahminler CSV’de `DEEP_JSON` içinde, JSON’da `deep_host.os` altında saklanır.
+
+**Fark** ekranı yalnızca iki raporda da işletim sistemi tahmini varsa karşılaştırma yapar. HTTP durum kodları aynı IP, port ve URL için iki raporda da mevcutsa karşılaştırılır. **Enter** ile değişen adresleri ve kodları görebilirsiniz. HTTPX teknoloji bilgileri hem normal hem derin raporlarda olası cihaz rollerine katkıda bulunur.
 
 **Nmap NSE profili** yalnızca derin taramada (`X`, `--deep-json` veya düz `--deep`) kullanılır; varsayılan `standard` profili mevcut altı betiği (`http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey`) aynen çalıştırır. Diğer profiller bu listeye Nmap NSE kategorileri ekler:
 
@@ -555,3 +489,82 @@ bash tests/test_host_avcisi.sh </dev/null
 Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugorgn/host-avcisi/issues) üzerinden paylaşabilirsiniz. Görüntüleme sorunlarında işletim sistemini, terminal boyutunu ve Host Avcısı sürümünü belirtin. Ekran görüntülerinden gerçek cihaz adlarını ve adreslerini kaldırın.
 
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
+
+## Sürüm geçmişi
+
+### 3.9.11 sürümündeki değişiklikler
+
+- Derin raporlarda olası cihaz rolleri belirlenirken Nmap servis bilgileriyle birlikte HTTPX teknolojileri de değerlendirilir.
+- **Fark** ekranı aynı IP, port ve URL için iki raporda da bulunan HTTP durum kodlarını karşılaştırır. **Enter** ile değişen adres ve kodlar görüntülenir.
+- İşletim sistemi tahmini raporlardan birinde eksikse bu durum değişiklik olarak gösterilmez.
+- Cihaz ayrıntıları ve HTML raporları her tahmin için mevcut aile, üretici, cihaz türü ve nesil bilgilerini gösterir. CSV’de birincil tahmin altı ayrı sütunda yer alır.
+
+### 3.9.10 sürümündeki değişiklikler
+
+- Yeni bir araç kurulumu gerekmeden Nmap NSE profilleri eklendi: `standart`, `keşif (discovery)`, `zafiyet (vuln)`, `kimlik doğrulama (auth)` ve `geniş (discovery + vuln + auth)`. Profil yalnızca derin taramada (`X`) Nmap `--script` listesine eklenir; normal `T` taraması ve Düşük Trafik Modu (`Z`) değişmez.
+- Nmap’in `VULNERABLE` bildiren NSE çıktıları cihaz detayında **NSE BULGULARI** bölümünde özetlenir; ham betik çıktıları **BETİK ÇIKTILARI** altında korunur.
+- Gelecekteki isteğe bağlı dış araç yol haritası (Nuclei, searchsploit, ffuf/gobuster, gowitness, hydra, Metasploit) [alternatif araç notları](#alternatif-yol-dış-araç-entegrasyonları-henüz-uygulanmadı) bölümüne not edildi.
+
+### 3.9.9 sürümündeki değişiklikler
+
+- Derin tarama (`X`) artık aynı oturumda HTTPX çalıştırır. Her web yanıtı URL, port, HTTP durum kodu, başlık, teknoloji ve TLS sertifika adıyla arayüzde, CSV/JSON/HTML raporlarında ve cihaz detayında korunur. Önceki raporlardaki HTTPX kayıtları kullanılmaz.
+- `A` panelindeki **İşletim sistemi tespiti** anahtarı (`X`, varsayılan kapalı) derin taramada Nmap `-O --osscan-guess` çalıştırır. Tahmin ve Nmap güven yüzdesi cihaz detayında, raporlarda ve fark ekranında gösterilir.
+- Derin taramaya tüm motor ayarları aktarılır: Naabu hız/timeout/retry, RustScan ulimit/batch/sıra, Nmap zamanlama/minimum hız ve HTTPX seçenekleri. [Ayar kapsamı](#derin-taramada-ayar-sınırları) tablosu güncellendi.
+
+### 3.9.8 sürümündeki değişiklikler
+
+- CSV, JSON ve HTML raporlarında aynı IP’deki HTTPX yanıtları URL, port ve HTTP durum koduyla ayrı ayrı gösterilir.
+- Derin tarama raporları Nmap’in bildirdiği tekil ve toplu port durumlarını korur. Doğrulanamayan adresler cihaz sayısına eklenmeden ayrıca gösterilir.
+- [Motor seçimi](#hangi-motoru-seçmeliyim) sırasında **T** ve **X** için kısa açıklamalar görünür. Naabu ve RustScan işlem süresi sınırları derin taramanın ön tarama aşamasında da geçerlidir. [Diğer ayarların kapsamına](#derin-taramada-ayar-sınırları) bakabilirsiniz.
+
+### 3.9.7 sürümündeki değişiklikler
+
+- Sağ üstte, kurulu sürümün altında son başarılı [güncelleme kontrolünün](#github-güncellemesi) sonucu görünür. Uygulama güncelse **Güncel** yazar. Güncellemeyi ertelerseniz yeni sürüm numarası veya kısa commit kimliği gösterilir.
+- Uygulama, arayüzde veya terminalde yaptığınız kontrolün sonucunu hatırlar. Yeniden açıldığında GitHub’a bağlanmadan bu bilgiyi gösterir.
+
+### 3.9.6 sürümündeki değişiklikler
+
+- [Güncellemeyi](#github-güncellemesi) ertelerseniz ana ekranın sağ altında oturum boyunca yeni sürüm numarası görünür. Daha yüksek bir sürüm doğrulanamazsa kısa commit kimliği gösterilir.
+- **Y** ile yükleme onayına dönebilir veya GitHub’da yeniden kontrol başlatabilirsiniz. **Derin tarama** seçiliyken sağ ok tuşuyla **Uygulama güncelle** seçeneğine geçebilirsiniz.
+
+### 3.9.5 sürümündeki değişiklikler
+
+- [Tek satırda kurulum](#tek-satırda-kurulum) macOS ve Linux’ta eksik bağımlılıkları listeler ve onayınızla paket yöneticisinden kurmayı dener.
+- İlk açılışta GitHub’da güncelleme kontrolü için izin istenir. Sonraki kontrolleri `Y` veya `hostavcisi --upgrade` ile başlatabilirsiniz. Yükleme için ayrıca onay gerekir.
+- [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) varsayılan olarak kapalıdır. Ayarlardan yalnızca ekranda göstermeyi veya raporlara da kaydetmeyi seçebilirsiniz. `V` ile ayrıntıları açabilirsiniz.
+
+### 3.9.4 sürümündeki değişiklikler
+
+- **Düşük Trafik Modu** yeni adıyla menüde ve yardım metinlerinde yer alıyor. `Z` kısayolu ve `--stealth` seçeneği korunuyor.
+- **D** özeti, **F4** ekranı ve CSV, JSON, HTML raporları tarama süresini ve doğrulanabilen gönderim miktarını gösteriyor.
+- Nmap’in ham paket sayaçları ve ping verisi ayrı alanlarda saklanıyor. [Ölçüm kapsamı](#tarama-süresi-ve-trafik) filtreleme ve yeniden kaydetme sırasında korunuyor.
+
+### 3.9.3 sürümündeki değişiklikler
+
+- Normal ve derin raporlar seçilen TCP profilini ve port listesini saklar. **Fark** ekranı kapsam dışı kalan portları ve kapsamı bilinmeyen eski kayıtları ayırt eder.
+- 🧭 **Well-known + yaygın** profilindeki 1.089 portun tamamı için çevrimdışı servis ipucu veya IANA kayıt durumu gösterilir.
+- **D** özeti ve HTML raporları en sık görülen 100 TCP portunu ve olası cihaz rollerini gösterir. **Enter** ile rol tahmininin dayanaklarını inceleyebilirsiniz.
+- CSV ve JSON raporlarına emojili cihaz rolleri eklendi. Tarama profillerinin port listeleri korundu.
+
+### 3.9.2 sürümündeki değişiklikler
+
+- Derin tarama artık **A** panelinde seçilen motoru kullanır.
+- Ayarların yanındaki **T** etiketi yalnızca ağ taramasında, **T+X** etiketi her iki taramada geçerli olan ayarları gösterir.
+- Ana menünün sağ alt köşesinde uygulamanın yönetici yetkisiyle çalışıp çalışmadığı görünür.
+
+### 3.9.1 sürümündeki düzeltmeler
+
+- **Fark** sekmesi iki derin raporda yalnızca servis sürümü değişen cihazları da gösterir. **Enter** ile önceki ve güncel sürümleri inceleyebilirsiniz.
+- Dosya sahipliği devredilemezse raporun okuma izinleri genişletilmez. Üretici listesi güncellenirken aynı hata oluşursa mevcut liste korunur.
+- Bash testleri uygulamanın kendi işlevlerini kullanır ve GitHub Actions üzerinde Python testleriyle birlikte çalışır.
+
+### 3.9 serisinde öne çıkanlar
+
+- **Düşük Trafik Modu:** ARP-only keşif, düşük hızlı Naabu/RustScan/Nmap profili, HTTPX eşzamanlılık tavanları, rastgele sıra ve güncelleme/yönlendirme gibi ekstra trafiğin kapatılması.
+- **Ana menüden motor ve parametre seçimi:** `A` panelinde `auto`/`naabu`/`rustscan`/`nmap`; motora göre Naabu, RustScan, Nmap ve HTTPX ayarları.
+- **Yapılandırılmış derin tarama:** `X` artık normal taramayla aynı port listesini kullanır ve seçilen motoru izler (Naabu/RustScan önce açık portları bulur, Nmap servis/sürüm ve betikleri çalıştırır); Nmap XML sonucu **Bulgular** listesine dönüşür, detayda servis/sürüm, web başlığı, TLS CN ve betik çıktıları görünür.
+- **Daha temiz raporlar:** `(incomplete)` ARP gürültüsü filtrelenir, `NSOCK ERROR` uyarıları gizlenir, sahte “Derin” etiketi yazılmaz ve sudo ile kaydedilen dosyalar kullanıcı sahipliğine geri verilir.
+- **Modern terminal arayüzü:** Dinamik sığan tablo sütunları, bölümlü cihaz detayı, sabit xterm-256 renk paleti (camgöbeği/kırmızı/yeşil) ve genişletilmiş klavye kısayolları.
+- **Port tarama modları:** Varsayılan 38 port, yaygın/kurumsal 100 port, 1089 portluk well-known + yaygın set ve özel liste; `T` ve `X` aynı seçimi kullanır.
+- **Emoji etiketler:** Port, üretici ve intel etiketleri arayüzde ve CSV/JSON raporlarında emojiyle korunur; derin tarama da aynı kategori etiketlerini üretir.
+- **Kalıcı istihbarat ve merkezi rapor:** `httpx` teknolojileri artık `TECH` sütununda saklanır; hostname akıllı etiketlemeye katılır; TUI derin taraması otomatik olarak rapor klasörüne CSV yazıp rapor geçmişine ekler.

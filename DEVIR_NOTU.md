@@ -24,7 +24,7 @@ Yeni bir araç kurulmadan, yalnızca Nmap’in kendi yetenekleriyle ilk saldır�
 Önceki devir notlarında ertelenen üç kapsam tamamlandı:
 
 - **Derin taramada HTTPX:** Arayüzde `X` ile başlatılan derin tarama, Nmap aşamasından sonra aynı oturumun açık web portlarında HTTPX çalıştırır. URL, port, HTTP durum kodu, başlık, teknolojiler ve TLS CN `web_services` kaydında; CSV’de `HTTP_STATUS`/`WEB_JSON`, JSON’da `web_services`, cihaz detayında ve HTML’de korunur. HTTPX ayarları `T+X` kapsamına alındı; `--no-intel` iki taramada da geçerlidir. Önceki raporlardan HTTPX verisi okunmaz.
-- **Aktif işletim sistemi tespiti:** `A → İşletim sistemi tespiti` (`X`, varsayılan kapalı) Nmap `-O --osscan-guess` çalıştırır. Tahminler ad, doğruluk, aile, üretici, tür ve sürü koduyla `deep_host.os` altında saklanır. Cihaz detayında, HTML/CSV `DEEP_JSON`/JSON `deep_host` içinde ve fark ekranında güven yüzdesiyle gösterilir; ayrı CSV sütunu eklenmedi.
+- **Aktif işletim sistemi tespiti:** `A → İşletim sistemi tespiti` (`X`, varsayılan kapalı) Nmap `-O --osscan-guess` çalıştırır. Tahminler ad, doğruluk, aile, üretici, tür ve nesil bilgisiyle `deep_host.os` altında saklanır. Cihaz detayında, HTML/CSV `DEEP_JSON`/JSON `deep_host` içinde ve fark ekranında güven yüzdesiyle gösterilir. Birincil tahmin ayrıca CSV’de altı `OS_*` sütununda yer alır.
 - **Motor ayarlarının derin taramaya aktarımı:** Naabu hız/timeout/retry, RustScan ulimit/batch/sıra ve Nmap zamanlama/minimum hız derin plana eklendi. Naabu/RustScan alanları ön taramaya, Nmap alanları seçilen motordan bağımsız olarak Nmap servis aşamasına uygulanır. Böylece `A` panelindeki motor ve HTTPX alanlarının tamamı `T+X`, OS tespiti `X`, ARP ısıtma `T` kapsamındadır.
 
 ## 3.9.8 · Aktif işletim sistemi tespiti (OS Detect)

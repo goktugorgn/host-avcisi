@@ -19,17 +19,23 @@ def clean(value):
     ).split())
 
 
-def os_guess(device):
-    """Return the primary Nmap OS guess with its confidence, if reported."""
-    host = getattr(device, "deep_host", None)
+def os_matches(host):
+    """Order named matches first, then by confidence. Keep ties stable."""
     entries = host.get("os") if isinstance(host, dict) else None
     if not isinstance(entries, list):
-        return ""
-    matches = [item for item in entries if isinstance(item, dict)]
+        return []
+    return sorted((item for item in entries if isinstance(item, dict)),
+                  key=lambda item: (bool(clean(item.get("name"))),
+                                    item["accuracy"] if type(item.get("accuracy")) is int else -1),
+                  reverse=True)
+
+
+def os_guess(device):
+    """Return the primary Nmap OS guess with its confidence, if reported."""
+    matches = os_matches(getattr(device, "deep_host", None))
     if not matches:
         return ""
-    best = max(matches, key=lambda item: (isinstance(item.get("accuracy"), int),
-                                         item.get("accuracy") if isinstance(item.get("accuracy"), int) else -1))
+    best = matches[0]
     name = clean(best.get("name") or "")
     if not name:
         return ""
@@ -122,6 +128,7 @@ class Change:
     version_changes: Tuple[Tuple[str, str, str], ...] = ()
     port_notes: Tuple[Tuple[str, str], ...] = ()
     os_changes: Tuple[Tuple[str, str], ...] = ()
+    http_changes: Tuple[Tuple[int, str, str, str], ...] = ()
 
     @property
     def ip(self):
@@ -178,9 +185,27 @@ def _version_changes(old, new):
 def _os_changes(old, new):
     before = os_guess(old) if old else ""
     after = os_guess(new) if new else ""
-    if before == after:
+    if not before or not after or before == after:
         return ()
-    return ((before or "—", after or "—"),)
+    return ((before, after),)
+
+
+def _http_changes(old, new):
+    """Compare only observed status codes for the same port and URL."""
+    if not old or not new:
+        return ()
+
+    def codes(device):
+        result = {}
+        for service in device.web_services:
+            if service.url and service.status_code is not None:
+                result.setdefault((service.port, service.url), set()).add(service.status_code)
+        return {key: ", ".join(map(str, sorted(values))) for key, values in result.items()}
+
+    before, after = codes(old), codes(new)
+    return tuple((port, url, before[port, url], after[port, url])
+                 for port, url in sorted(before.keys() & after.keys())
+                 if before[port, url] != after[port, url])
 
 
 def compare(previous, current):
@@ -191,12 +216,14 @@ def compare(previous, current):
         old, new = before.get(ip), after.get(ip)
         versions = _version_changes(old, new)
         os_changes = _os_changes(old, new)
-        if old != new or versions or os_changes:
+        http_changes = _http_changes(old, new)
+        detail_changed = versions or os_changes or http_changes
+        if old != new or detail_changed:
             status = "Eklendi" if ip not in before else "Çıktı" if ip not in after else "Değişti"
             notes = ()
             if old and new and old.ports != new.ports:
                 notes, comparable = _port_notes(old, new, previous, current)
-                if not comparable and not versions and not os_changes and replace(old, ports=new.ports) == new:
+                if not comparable and not detail_changed and replace(old, ports=new.ports) == new:
                     status = "Kapsam"
-            changes.append(Change(status, old, new, versions, notes, os_changes))
+            changes.append(Change(status, old, new, versions, notes, os_changes, http_changes))
     return changes

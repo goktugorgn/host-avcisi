@@ -14,13 +14,14 @@ from . import deep, reachability
 from .coverage import Inventory, PortScope
 from .html_report import write_html
 from .metrics import ScanMetrics
-from .model import Device, clean, parse_ports
+from .model import Device, clean, os_matches, parse_ports
 from .roles import classify
 from .routes import Route
 from .web import WebService
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
 ROUTE_FIELDS = ("ROUTE_JSON",)
+OS_FIELDS = ("OS_NAME", "OS_ACCURACY", "OS_FAMILY", "OS_VENDOR", "OS_TYPE", "OS_GEN")
 UNCONFIRMED_FIELDS = ("NMAP_UNCONFIRMED_JSON",)
 SCOPE_FIELDS = ("PORT_MODE", "TCP_SCOPE")
 METRIC_FIELDS = ("SCAN_DURATION_MS", "SCAN_TRAFFIC_BYTES", "PING_PAYLOAD_SENT_BYTES",
@@ -234,6 +235,15 @@ def load(path):
     return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route, unconfirmed=unconfirmed)
 
 
+def os_cells(device):
+    matches = os_matches(device.deep_host)
+    if not matches:
+        return [""] * len(OS_FIELDS)
+    best = matches[0]
+    return [safe_cell(clean(str(best.get(key) if best.get(key) is not None else "")))
+            for key in ("name", "accuracy", "family", "vendor", "type", "osgen")]
+
+
 def record(device):
     data = dict(ip=str(device.ip), name=device.name, mac=device.mac, vendor=device.vendor,
                 ports=list(device.ports), cf=device.confidence, title=device.title,
@@ -267,6 +277,9 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL)
                 has_details = any(d.deep_host is not None for d in devices)
                 columns = FIELDS + (("DEEP_JSON",) if has_details else ())
+                has_os = any("os" in (d.deep_host or {}) for d in devices)
+                if has_os:
+                    columns += OS_FIELDS
                 has_web = any(d.web_services for d in devices)
                 if has_web:
                     columns += ("HTTP_STATUS", "WEB_JSON")
@@ -294,6 +307,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     if has_details:
                         row.append(json.dumps(device.deep_host, ensure_ascii=False,
                                               separators=(",", ":")) if device.deep_host else "")
+                    if has_os:
+                        row.extend(os_cells(device))
                     if has_web:
                         row.append(" · ".join(f"{s.port} → {s.status_code or '—'}" for s in device.web_services))
                         row.append(json.dumps([s.record() for s in device.web_services], ensure_ascii=False,

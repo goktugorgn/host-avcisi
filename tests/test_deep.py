@@ -138,9 +138,13 @@ class DeepParseTests(unittest.TestCase):
         self.assertEqual(second["os"], [])
         devices = deep.devices_from_report(report)
         sections = deep.deep_device_sections(first, devices[0])
+        properties = [("OS ailesi", "Linux"), ("Üretici", "Linux"),
+                      ("Cihaz türü", "general purpose"), ("OS nesli", "5.X")]
         self.assertEqual(sections[1], ("İŞLETİM SİSTEMİ", [
             ("Tahmin", "Linux 5.15 · %96 güven"),
+            *properties,
             ("Alternatif", "Linux 5.4 · %4 güven"),
+            *properties,
         ]))
         self.assertEqual(deep.os_rows(second), [("Tahmin", "Tespit edilemedi")])
         self.assertEqual(deep.os_rows({"ip": "192.0.2.17"}), [])
@@ -176,10 +180,9 @@ class DeepParseTests(unittest.TestCase):
                          (("Linux 5.4 · %80 güven", "Linux 5.15 · %96 güven"),))
         self.assertEqual(os_guess(new), "Linux 5.15 · %96 güven")
         self.assertEqual(compare([new], [new]), [])
-        change, = compare([old], [device()])
-        self.assertEqual(change.os_changes, (("Linux 5.4 · %80 güven", "—"),))
-        change, = compare([device()], [old])
-        self.assertEqual(change.os_changes, (("—", "Linux 5.4 · %80 güven"),))
+        for missing in (device(), Device(address), Device(address, deep_host={"os": [], "ports": []})):
+            self.assertEqual(compare([old], [missing]), [])
+            self.assertEqual(compare([missing], [old]), [])
 
     def test_positive_nse_outputs_become_findings_without_false_positives(self):
         host = {

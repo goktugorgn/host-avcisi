@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from . import details
 from .coverage import Inventory, PortScope
 from .metrics import ScanMetrics
-from .model import Device, clean
+from .model import Device, clean, os_matches
 from .roles import detail_rows
 from .services import hint
 from .web import WebService
@@ -445,12 +445,7 @@ def os_rows(host):
         return []
     if not entries:
         return [("Tahmin", "Tespit edilemedi")]
-    ordered = sorted(
-        (item for item in entries if isinstance(item, dict)),
-        key=lambda item: (isinstance(item.get("accuracy"), int),
-                          item.get("accuracy") if isinstance(item.get("accuracy"), int) else -1),
-        reverse=True,
-    )
+    ordered = os_matches(host)
     if not ordered:
         return [("Tahmin", "Tespit edilemedi")]
     rows = []
@@ -459,6 +454,10 @@ def os_rows(host):
         accuracy = item.get("accuracy")
         value = f"{name} · %{accuracy} güven" if isinstance(accuracy, int) else name
         rows.append(("Tahmin" if index == 0 else "Alternatif", value))
+        for key, label in (("family", "OS ailesi"), ("vendor", "Üretici"),
+                           ("type", "Cihaz türü"), ("osgen", "OS nesli")):
+            if clean(item.get(key)):
+                rows.append((label, clean(item[key])))
     return rows
 
 
