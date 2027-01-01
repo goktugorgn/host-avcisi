@@ -1,7 +1,7 @@
 """Read only this session's local progress journal and completed XML records."""
 from dataclasses import dataclass
 from datetime import datetime
-from ipaddress import IPv4Network
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
@@ -39,6 +39,11 @@ class NmapTask:
                 pass
         return cls(name, percent, remaining, finish)
 
+    def timing(self, narrow):
+        if narrow:
+            return f"ETA {self.remaining} · Bitiş {self.finish}"
+        return f"Kalan süre {self.remaining} · Aşama bitişi {self.finish}"
+
 
 def outcome(host):
     if host.get("timedout", "").lower() in ("true", "1", "yes"):
@@ -54,13 +59,12 @@ class DeepProgress:
     def __init__(self, folder, target):
         self.folder = Path(folder)
         self.journal = None
-        self.offset = self.xml_offset = 0
+        self.offset = 0
         self.phase = ""
-        self.task = None
         self.addresses = IPv4Network(target, strict=False).num_addresses
         self.total = None
         self.complete = self.timeout = self.unknown = 0
-        self.xml = None
+        self.watch_xml()
         self.queue = None
         self.started = self.latest = 0
 
@@ -77,7 +81,14 @@ class DeepProgress:
             self.unknown += 1
         self.latest = now
 
-    def batch(self, now):
+    def watch_xml(self, path=None, active=None):
+        self.xml = path
+        self.active = active
+        self.task = None
+        self.xml_offset = 0
+        self.parser = ET.XMLPullParser(events=("end",)) if path else None
+
+    def read_xml(self, now):
         # The final XML tag need not exist yet. Only closed host records count.
         with self.xml.open("rb") as stream:
             stream.seek(self.xml_offset)
@@ -89,7 +100,7 @@ class DeepProgress:
         for _, element in self.parser.read_events():
             if element.tag in ("taskbegin", "taskprogress", "taskend"):
                 name = clean(element.get("task"))[:80]
-                if name and self.phase == "batch":
+                if name and (self.phase == "batch" or self.active):
                     if element.tag == "taskbegin":
                         self.task = NmapTask(name)
                     elif element.tag == "taskprogress":
@@ -97,13 +108,14 @@ class DeepProgress:
                     elif self.task and self.task.name == name:
                         self.task = None
                 element.clear()
-            elif element.tag == "host":
+            elif element.tag == "host" and not self.active:
+                # Queued devices are counted only on the final result/failed event.
                 result = outcome(element)
                 if result != "unknown" or self.addresses == 1:
                     self.record(result, now)
                 element.clear()
             elif element.tag == "nmaprun":
-                if self.addresses == 1 and not self.processed:
+                if not self.active and self.addresses == 1 and not self.processed:
                     self.record("unknown", now)
                 self.task = None
                 self.xml = None
@@ -117,10 +129,17 @@ class DeepProgress:
                 self.total = sum(1 for row in hosts if row.strip())
             self.started = now
         elif kind == "batch" and re.fullmatch(r"sh_deep\.[a-zA-Z0-9]+", value):
-            self.xml = root / value
-            self.parser = ET.XMLPullParser(events=("end",))
+            self.watch_xml(root / value)
             self.total = 1 if self.addresses == 1 else None
-        elif kind in ("result", "failed") and self.queue and self.processed < self.total:
+        elif kind == "active" and self.phase == "queue" and self.processed < self.total:
+            try:
+                address = str(IPv4Address(value[:-4])) if value.endswith(".xml") else None
+            except ValueError:
+                address = None
+            self.watch_xml(self.queue / value if address else None, address)
+            return
+        elif kind in ("result", "failed") and self.phase == "queue" and self.processed < self.total:
+            self.watch_xml()
             result = "unknown"
             if kind == "result" and re.fullmatch(r"[0-9.]+\.xml", value):
                 try:
@@ -133,6 +152,8 @@ class DeepProgress:
             return
         elif kind not in ("discovery", "web", "analyzed", "report"):
             return
+        if self.active:
+            self.watch_xml()
         self.task = None
         self.phase = kind
 
@@ -151,8 +172,11 @@ class DeepProgress:
                     self.offset = stream.tell()
                     self.consume(raw.decode("ascii", "replace").strip(), now)
             if self.xml:
-                self.batch(now)
-        except (OSError, ET.ParseError, LookupError, ValueError):
+                self.read_xml(now)
+        except (ET.ParseError, LookupError):
+            # Stop displaying an invalid stream, but keep listening for its final result.
+            self.task = self.xml = None
+        except (OSError, ValueError):
             # Cleanup may race the last redraw. Monitoring must not abort a scan.
             return
 
@@ -165,12 +189,7 @@ class DeepProgress:
         if narrow:
             counts = f"Top {total} · Biten {self.complete} · Kalan {left}"
             issues = f"Zaman aşımı {self.timeout} · ? {self.unknown}"
-        if self.task:
-            if narrow:
-                timing = f"ETA {self.task.remaining} · Bitiş {self.task.finish}"
-            else:
-                timing = f"Kalan süre {self.task.remaining} · Aşama bitişi {self.task.finish}"
-        elif self.phase == "queue" and self.total:
+        if self.phase == "queue" and self.total:
             ratio = self.processed / self.total
             filled = int(12 * ratio)
             bar = "█" * filled + "░" * (12 - filled)
@@ -183,6 +202,8 @@ class DeepProgress:
                 eta = f"~{seconds // 60:02}:{seconds % 60:02}" if seconds > 0 else "yenileniyor"
             prefix = "" if narrow else bar + " "
             timing = f"{prefix}%{int(100 * ratio)} · Analiz ETA {eta}"
+        elif self.task:
+            timing = self.task.timing(narrow)
         else:
             timing = f"{self.addresses} hedef adres · ETA —"
         return counts, issues, timing

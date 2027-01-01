@@ -8,6 +8,10 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.23 · Aktif cihazın Nmap ilerlemesi
+
+Naabu veya RustScan sonrasında `avci/deep_progress.py`, `active` olayıyla birlikte ilgili cihazın XML akışını izler. Genel sayaçlar yalnızca `result` veya `failed` olayı geldiğinde güncellenir. Böylece panel aynı cihazı iki kez saymaz. Cihaz değişiminde ve sonraki aşamalara geçişte önceki cihazın süre bilgisi temizlenir.
+
 ## 3.9.22 · Nmap aşama bilgisi
 
 Doğrudan Nmap ile derin taramada panel açıkken betik iki saniyede bir durum bilgisi ister. `avci/deep_progress.py` XML akışındaki `taskbegin`, `taskprogress` ve `taskend` kayıtlarını cihaz sayaçlarından ayrı işler. Web veya rapor aşamasına geçilince geç gelen Nmap kayıtları ekrandaki süreyi değiştirmez.

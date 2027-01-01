@@ -53,6 +53,84 @@ class LiveTests(unittest.TestCase):
         self.assertIn('Kalan 0', self.live.rows(40)[0])
         self.assertNotIn('%', self.live.rows(40)[2])
 
+    def append_event(self, text, now):
+        with self.events.open("a") as stream:
+            stream.write(text + "\n")
+        self.live.poll(now)
+
+    def test_live_host_does_not_increment_queue_until_result(self):
+        self.queue()
+        xml = self.live.queue / "192.0.2.1.xml"
+        xml.unlink()
+        self.append_event("active 192.0.2.1.xml", 1)
+        self.assertEqual(self.live.active, "192.0.2.1")
+        self.assertIsNone(self.live.task)
+        xml.write_text('<nmaprun><taskbegin task="Service Scan"/><taskprogress task="Service Scan" ')
+        self.live.poll(2)
+        self.assertEqual(self.live.task.name, "Service Scan")
+        with xml.open("a") as stream:
+            stream.write('percent="41.15" remaining="13" etc="1700000000"/>' + UP)
+        self.live.poll(3)
+        self.assertEqual(self.live.task.percent, "%41,15")
+        self.assertEqual(self.live.task.remaining, "00:13")
+        self.assertEqual(self.live.processed, 0)
+        with xml.open("a") as stream:
+            stream.write('</nmaprun>')
+        self.live.poll(4)
+        self.assertEqual(self.live.processed, 0)
+        self.assertIsNone(self.live.task)
+        self.append_event("result 192.0.2.1.xml\nactive 192.0.2.2.xml", 5)
+        self.assertEqual(self.live.complete, 1)
+        self.assertEqual(self.live.active, "192.0.2.2")
+        self.assertIsNone(self.live.task)
+        self.append_event("result 192.0.2.2.xml", 6)
+        self.assertEqual((self.live.processed, self.live.timeout), (2, 1))
+        self.assertIsNone(self.live.active)
+
+    def test_fresh_xml_after_failure_and_no_stale_task_on_web(self):
+        self.queue()
+        xml = self.live.queue / "192.0.2.1.xml"
+        xml.write_text('<nmaprun><taskprogress task="NSE" percent="50" remaining="15"/>')
+        self.append_event("active 192.0.2.1.xml", 1)
+        self.assertEqual(self.live.task.percent, "%50")
+        second = self.live.queue / "192.0.2.2.xml"
+        second.write_text('<nmaprun><taskbegin task="NSE"/>')
+        self.append_event("failed\nactive 192.0.2.2.xml", 2)
+        self.assertEqual(self.live.unknown, 1)
+        self.assertEqual(self.live.task.name, "NSE")
+        self.assertEqual(self.live.task.remaining, "—")
+        with second.open("a") as stream:
+            stream.write('<taskprogress task="NSE" percent="12"/>')
+        self.live.poll(3)
+        self.assertEqual(self.live.task.percent, "%12")
+        self.append_event("analyzed\nweb", 4)
+        self.assertIsNone(self.live.active)
+        self.assertIsNone(self.live.task)
+        self.assertIsNone(self.live.xml)
+
+    @patch("avci.widgets.curses.has_colors", return_value=False)
+    def test_active_task_and_queue_times_display_together(self, colors):
+        self.queue()
+        for i in range(1, 4):
+            self.append_event(f"result 192.0.2.{i}.xml", i * 10)
+        xml = self.live.queue / "192.0.2.4.xml"
+        xml.write_text('<nmaprun><taskprogress task="Service Scan" percent="75" '
+                       'remaining="11" etc="1700000000"/>')
+        self.append_event("active 192.0.2.4.xml", 30)
+        plan = replace(deep_plan("192.0.2.0/24"), progress_dir=str(self.folder))
+        panel = Panel(0, plan)
+        panel.analysis = self.live
+        for size in ((9, 35), (21, 68), (24, 120)):
+            screen = Mock()
+            screen.getmaxyx.return_value = size
+            screen.getch.return_value = -1
+            with patch("avci.progress.time.monotonic", return_value=30):
+                panel.scan(screen, "", None)
+            view = "\n".join(c.args[2] for c in screen.addstr.call_args_list)
+            for text in ("Kalan 2", "%60", "Analiz ETA ~00:20", "192.0.2.4",
+                         "Service Scan", "%75", "00:11", self.live.task.finish, "Esc"):
+                self.assertIn(text, view)
+
     def test_incremental_batch_and_fallback(self):
         self.events.write_text('discovery\nbatch sh_deep.abc123\n')
         xml = self.root / 'sh_deep.abc123'

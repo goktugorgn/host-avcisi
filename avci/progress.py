@@ -93,10 +93,15 @@ class Panel:
     def update(self, output, now):
         if self.analysis:
             phase, count = self.analysis.phase, self.analysis.processed
+            active = self.analysis.active
             task = self.analysis.task
             self.analysis.poll(now)
             current = self.analysis.task
-            if phase != self.analysis.phase or (current and (not task or current.name != task.name)):
+            new_device = self.analysis.active != active
+            if self.analysis.active and new_device:
+                self.event(now, "Aktif cihaz · " + self.analysis.active)
+            new_task = current and (new_device or not task or current.name != task.name)
+            if phase != self.analysis.phase or new_task:
                 self.event(now, self.phase())
             if count != self.analysis.processed or task != current:
                 self.changed = now
@@ -142,12 +147,24 @@ class Panel:
     def scan(self, screen, output, route):
         now = time.monotonic()
         self.update(output, now)
-        live = [("Çalışan · " + self.observation(), GOOD if self.tools else DIM),
-                (self.phase(), ACCENT)]
+        live = [("Çalışan · " + self.observation(), GOOD if self.tools else DIM)]
+        active = self.analysis and self.analysis.active
+        if not active:
+            live.append((self.phase(), ACCENT))
         if self.analysis:
-            counts, issues, timing = self.analysis.rows(now, screen.getmaxyx()[1] < 54)
+            height, cols = screen.getmaxyx()
+            narrow = cols < 54
+            counts, issues, timing = self.analysis.rows(now, narrow)
             live.extend([(counts, NORMAL), (issues, WARN if self.analysis.timeout or self.analysis.unknown else DIM),
                          (timing, ACCENT)])
+            if active:
+                if height >= 13:
+                    live.append(("Aktif cihaz · " + active, GOOD))
+                if self.analysis.task:
+                    live.append((self.phase(), ACCENT))
+                    live.append((self.analysis.task.timing(narrow), NORMAL))
+                else:
+                    live.append(("Nmap · Aşama bekleniyor", DIM))
         return self.draw(screen, now, self.plan.label, self.plan.target, route, live)
 
     def ping(self, screen, network, interface, total, results, route):
@@ -174,7 +191,9 @@ class Panel:
         if not compact:
             c.rule(1)
         y = 1 if compact else 2
-        if self.analysis and self.analysis.task:
+        if self.analysis and self.analysis.active and c.height < 13:
+            target = "Aktif cihaz · " + self.analysis.active
+        elif self.analysis and self.analysis.task:
             target += f" · {self.analysis.addresses} hedef adres"
         c.put(y, 0, target, NORMAL, bold=True)
         y += 1
@@ -205,9 +224,16 @@ class Panel:
         else:
             available = max(0, footer - y)
             reserve = 2 if self.help or self.log else 0
-            budget = min(available, max(6 if self.analysis else 3, available - reserve))
+            minimum = 6 if self.analysis else 3
+            if self.analysis and self.analysis.active and self.analysis.task:
+                minimum = 7
+            budget = min(available, max(minimum, available - reserve))
             if compact:
-                rows = live[:1] + [(selected[0], NORMAL)] + live[1:]
+                if budget < minimum and self.analysis and self.analysis.active:
+                    engines = f"Seçilen {self.plan.engine} · Çalışan {self.tools or '—'}"
+                    rows = [(engines, NORMAL)] + live[1:]
+                else:
+                    rows = live[:1] + [(selected[0], NORMAL)] + live[1:]
                 rows.extend((value, NORMAL) for value in selected[1:])
             else:
                 rows = [("CANLI DURUM", ACCENT)] + live

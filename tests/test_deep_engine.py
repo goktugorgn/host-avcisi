@@ -142,13 +142,13 @@ class DeepEngineScriptTests(unittest.TestCase):
             self.assert_nmap_only_open_ports(logs)
             self.assertEqual(deep.parse_payload(result.stdout)["hosts"][0]["ip"], "192.0.2.5")
 
-    def test_periodic_stats_only_for_direct_panel(self):
-        for engine, panel, expected in (("nmap", True, True), ("nmap", False, False),
-                                        ("naabu", True, False)):
-            with self.subTest(engine=engine, panel=panel), tempfile.TemporaryDirectory() as folder:
-                logs, _ = self.run_deep(engine, Path(folder), panel=panel)
-                args = (logs / "nmap.log").read_text()
-                self.assertEqual("--stats-every 2s" in args, expected)
+    def test_periodic_stats_only_when_panel_enabled(self):
+        for engine in ("nmap", "naabu", "rustscan"):
+            for panel in (True, False):
+                with self.subTest(engine=engine, panel=panel), tempfile.TemporaryDirectory() as folder:
+                    logs, _ = self.run_deep(engine, Path(folder), panel=panel)
+                    args = (logs / "nmap.log").read_text()
+                    self.assertEqual("--stats-every 2s" in args, panel)
 
     def test_direct_nmap_includes_metrics(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -669,6 +669,11 @@ deep_run_nmap() {
   fi
 }
 
+DEEP_PANEL_ARGS=()
+if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 ]]; then
+  DEEP_PANEL_ARGS=(--stats-every 2s)
+fi
+
 deep_fingerprint() {
   local ip="$1"
   if ! have nmap; then
@@ -681,12 +686,8 @@ deep_fingerprint() {
     xml_file="$(mktemp "$RUN_DIR/sh_deep.XXXXXX")"
     local err_file
     err_file="$(mktemp "$RUN_DIR/sh_deep_err.XXXXXX")"
-    local -a panel_args=()
-    if [[ "${HOST_AVCISI_PANEL:-0}" == 1 ]]; then
-      panel_args=(--stats-every 2s)
-    fi
     panel_event "batch ${xml_file##*/}"
-    if ! measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" "${panel_args[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
+    if ! measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" "${DEEP_PANEL_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
       if [[ -s "$err_file" ]]; then
         grep -v 'NSOCK ERROR' "$err_file" >&2 || true
       fi
@@ -797,7 +798,8 @@ PY
     [[ -z "$host" || -z "$ports" ]] && continue
     if [[ "$DEEP_JSON" -eq 1 ]]; then
       xml="$work_dir/${host}.xml"
-      if measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" -oX "$xml" "$host" >/dev/null 2>/dev/null; then
+      panel_event "active ${xml##*/}"
+      if measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" "${DEEP_PANEL_ARGS[@]}" -p "$ports" -oX "$xml" "$host" >/dev/null 2>/dev/null; then
         [[ -s "$xml" ]] && printf '%s\n' "$xml" >> "$xml_list"
         panel_event "result ${xml##*/}"
       else
