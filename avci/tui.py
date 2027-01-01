@@ -16,6 +16,7 @@ from .model import address_range, clean, compare, history_changes, scope, select
 from .suggestions import POSSIBLE, propose
 from .timeline import BACK, LEFT, date, timestamp
 from .options import ScanOptions, choice_label
+from .progress import Panel
 from .roles import totals as role_totals
 from .services import hint, popular_ports
 from .widgets import (ACCENT, ACTIVE, DIM, ENTER, ERROR, GOOD, HEAD, LABEL, NORMAL, PANEL,
@@ -256,22 +257,12 @@ class App:
         if route and route.kind in ("routed", "tunnel", "blocked", "missing"):
             raise ValueError("P yalnızca doğrudan bağlı yerel ağlarda çalışır. V · Rota")
 
+        panel = Panel(time.monotonic(), verbose=self.progress)
+
         def progress(interface, total, results):
             if route and route.interface and route.interface != interface:
                 raise ValueError("Ping arayüzü ve sistem rotası farklı. V · Rota")
-            c = Canvas(self.screen)
-            c.put(1, 0, "HOST AVCISI    /    Ping", ACCENT, bold=True)
-            c.rule(2)
-            c.put(4, 0, f"{network}    ·    {interface}    ·    {total} adres")
-            if self.progress:
-                filled = max(0, c.w - 2) * len(results) // total
-                c.put(6, 0, "█" * filled + "░" * (c.w - 2 - filled), ACCENT)
-                c.put(8, 0, f"{len(results)} / {total}    ·    {reachability.summary(results)}")
-            if route:
-                c.put(9, 0, route.brief, DIM)
-            c.put(10, 0, "Esc  İptal et ve önceki sonuçlara dön", DIM)
-            c.show()
-            return self.screen.getch() not in (27, ord("q"), ord("Q"))
+            return panel.ping(self.screen, network, interface, total, results, route)
 
         self.screen.timeout(0)
         try:
@@ -347,44 +338,10 @@ class App:
                 return
         self.run_plan(scanner.deep_plan(ip, password, self.options))
 
-    def mode_name(self, plan):
-        if plan.deep:
-            engine = plan.engine or "auto"
-            if engine == "nmap":
-                return "Motor: nmap · -sS -sV + betikler"
-            return f"Motor: {engine} → nmap · -sV + betikler"
-        mode = "Düşük Trafik Modu açık" if plan.stealth else "Normal"
-        engine = plan.engine or "auto"
-        return f"Motor: {engine}  ·  {mode}"
-
-    def scan_tick(self, plan, output, started):
-        c = Canvas(self.screen)
-        c.put(1, 0, f"HOST AVCISI    /    {plan.label}", ACCENT, bold=True)
-        c.rule(2)
-        elapsed = int(time.monotonic() - started)
-        if plan.deep_settings:
-            c.put(3, 0, plan.deep_settings.label, ACCENT)
-        c.put(4, 0, f"{plan.target}    ·    {self.mode_name(plan)}    ·    {elapsed} sn")
-        if self.options.route_mode != "off" and self.route_preview:
-            c.put(5, 0, "Rota örneği · " + self.route_preview.brief, DIM)
-        y = 6
-        if self.progress:
-            step = scanner.percent(output)
-            if step is None:
-                spinner = "|/-\\"[elapsed % 4]
-                waiting = "nmap çalışıyor…" if plan.deep else "Betik hazırlanıyor…"
-                c.put(6, 0, f"{spinner}  {waiting}", ACCENT)
-            else:
-                filled = max(0, c.w - 2) * step // 100
-                c.put(6, 0, "█" * filled + "░" * (c.w - 2 - filled), ACCENT)
-                c.put(7, 0, f"%{step}  ·  {scanner.last_line(output)}")
-            y = 9
-        detail = scanner.tail(output, limit=400, count=2)
-        if detail:
-            c.put(y, 0, detail, DIM, c.w)
-        c.put(y + 2, 0, "Esc  İptal et ve önceki sonuçlara dön", DIM)
-        c.show()
-        return self.screen.getch() not in (27, ord("q"), ord("Q"), 3)
+    def scan_tick(self, plan, output, started, panel=None):
+        panel = panel or Panel(started, plan, self.progress)
+        route = self.route_preview if plan.options.route_mode != "off" else None
+        return panel.scan(self.screen, output, route)
 
     def run_plan(self, plan):
         route = self.preview(scope(plan.target), refresh=True)
@@ -401,7 +358,9 @@ class App:
         started = time.monotonic()
         self.screen.timeout(0)
         try:
-            result = scanner.run(plan, lambda output: self.scan_tick(plan, output, started))
+            panel = Panel(started, plan, self.progress)
+            result = scanner.run(plan, lambda output: self.scan_tick(plan, output, started, panel),
+                                 on_start=panel.attach)
         finally:
             self.screen.timeout(-1)
         if result.cancelled:
@@ -411,7 +370,7 @@ class App:
             detail = scanner.tail(result.output) or "Betik çıktı vermedi."
             self.notice(f"{plan.label} başarısız. Önceki sonuçlar korundu.", True)
             dialogs.details(self.screen, f"{plan.label}   /   Başarısız", [
-                ("Hedef", plan.target), ("Mod", self.mode_name(plan)),
+                ("Hedef", plan.target), ("Mod", plan.label), ("Seçilen motor", plan.engine or "auto"),
                 ("Çıkış kodu", str(result.returncode)), ("Çıktı", detail)])
             return
         if plan.deep:
@@ -607,7 +566,7 @@ class App:
 
     def toggle_progress(self):
         self.progress = not self.progress
-        self.notice("İşlem durumu " + ("gösterilecek" if self.progress else "gizlenecek"))
+        self.notice("İşlem durumu ayrıntıları " + ("gösterilecek" if self.progress else "gizlenecek"))
 
     def actions(self):
         return [

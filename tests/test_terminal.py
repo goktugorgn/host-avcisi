@@ -55,7 +55,7 @@ sys.path.insert(0, str(root))
 from avci import cli, deep, reports, scanner
 from avci.model import Device
 
-def fake_run(plan, tick=None, interval=0.05):
+def fake_run(plan, tick=None, interval=0.05, *, on_start=None):
     (folder / "plan.txt").write_text("\\n".join(plan.args) + "\\n")
     if plan.deep:
         report = {"target": plan.target, "hosts": [{"ip": "192.0.2.15", "hostname": "", "mac": "",

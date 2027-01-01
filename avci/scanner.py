@@ -33,6 +33,7 @@ class Plan:
     report_route: str = ""
     history_policy: str = ""
     deep_settings: Optional[DeepSettings] = None
+    options: ScanOptions = ScanOptions()
 
     @property
     def argv(self):
@@ -59,7 +60,7 @@ def scan_plan(network, stealth=False, options=None):
     if stealth:
         args += ["--stealth"]
     args += option_args(opts, stealth=stealth)
-    return Plan(str(network), tuple(args), stealth=bool(stealth), engine=opts.engine,
+    return Plan(str(network), tuple(args), stealth=bool(stealth), engine=opts.engine, options=opts,
                 history_policy=json.dumps({k: getattr(opts, k) for k in (
                     "workspace", "track_history", "history_misses", "history_hours",
                     "identity_suggestions", "report_suggestions", "recall_approvals")}))
@@ -92,7 +93,7 @@ def deep_plan(ip, password=None, options=None):
             args.append("--timeout-limits")
     args.append("--deep-json")
     settings = DeepSettings(opts.speed_profile, opts.timeout_limits)
-    return Plan(target, tuple(args), deep=True, password=password, engine=engine, deep_settings=settings)
+    return Plan(target, tuple(args), deep=True, password=password, engine=engine, deep_settings=settings, options=opts)
 
 
 def needs_password():
@@ -185,7 +186,7 @@ def _stop(process):
             pass
 
 
-def run(plan, tick=None, interval=0.05):
+def run(plan, tick=None, interval=0.05, *, on_start=None):
     """Run a plan in its own process group.
 
     ``tick`` receives the output so far and returns False to cancel. The child
@@ -236,6 +237,8 @@ def run(plan, tick=None, interval=0.05):
             buffer.extend(chunk)
 
     try:
+        if on_start is not None:
+            on_start(process.pid)
         while True:
             drain()
             output = buffer.decode("utf-8", errors="replace")

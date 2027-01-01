@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.19-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.20-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.19
+# Host Avcısı 3.9.20
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -78,6 +78,8 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 ### 3.9 terminal arayüzü
 
 - **Betik** sekmesi yerel adres seçimini, otomatik maske önerisini, ping kontrolünü ve rapor filtrelerini bir araya getirir.
+- **Canlı durum paneli** geniş terminalde çalışan araçları ve seçilen ayarları yan yana, dar terminalde alt alta gösterir. **D** ayar ayrıntılarını, **L** son olayları, **H** yardımı açıp kapatır. **Esc** veya **Q** işlemi iptal eder. Ana ekranda **I** kapalıysa panel sade görünümle açılır.
+- **Seçilen motor** tarama başlatılırken istenen tercihtir. **Çalışan** satırı yalnızca bu betiğin alt süreçlerinde gözlenen araçları gösterir. Yerel süreçler saniyede bir örneklendiğinden çok kısa süren veya erişilemeyen araçlar görünmeyebilir. Ping tamamlanan adresleri, normal ve düşük trafik taramaları betiğin bildirdiği aşamayı gösterir. Derin taramada gözlenen araca göre aşama gösterilir. Aşama numarası kalan süreyi ölçmez.
 - **T Ağ tara** betiğin keşif, port, HTTP/TLS ve raporlama akışını çalıştırır. **Z Düşük Trafik Modu** açıkken bu tarama `--stealth --warm-arp` ile başlar. Sonuç CSV'si Betik raporu olarak kaydedilir ve **Bulgular** sekmesinde açılır.
 - **A Tarama ayarları**: Ana menüden açılan panelde motor ve **Port modu** seçilir. Seçime göre yalnızca ilgili ayarlar gösterilir: **Naabu** hızı/timeout/retry/üst süre, **RustScan** süre/ulimit/batch/sıra, **Nmap** zamanlama/min hız, **HTTPX** istihbaratı/timeout/thread/hız limiti/yönlendirme. Motor ayarları ve HTTPX seçenekleri **T+X** etiketiyle iki taramada da geçerlidir; **İşletim sistemi tespiti** **X** etiketiyle yalnızca derin taramada Nmap `-O --osscan-guess` çalıştırır ve varsayılan kapalıdır. **Nmap NSE profili** de yalnızca derin taramada geçerlidir; varsayılan **Standart** mevcut altı betiği korur, diğer profiller Nmap `discovery`, `vuln` ve `auth` kategorilerini ekler. **Tarama hız profili** yalnızca derin taramada geçerlidir: **Dengeli** mevcut Nmap hız ayarlarınızı kullanır, **Agresif** daha hızlıdır, **Düşük iz** daha az probe gönderir. **Zaman aşımı sınırı** varsayılan kapalıdır; açıldığında seçili hız profiline göre script/host süre sınırı uygular. ARP ısıtma **T** kapsamındadır. Port modu `Özel liste` iken port/aralık alanı görünür; diğer modlarda gizlenir. `↑↓` alan seçer, `←→`/`Enter`/boşluk değeri değiştirir, yazı alanlarına doğrudan yazılır, `^R` varsayılanlara döndürür, `Esc` doğrulayıp kaydeder. Motor seçimi `auto` iken zincirdeki tüm araçların ayarları görünür.
 - **X Derin tarama** bir IP veya CIDR alt ağı üzerinde betiğin `--deep --deep-json` akışını çalıştırır. **Betik** sekmesinde IP/CIDR girerek (örnek `192.168.2.15/32` veya `192.168.2.0/24`) ya da **Bulgular/Fark** sekmesinde bir kaydı seçerek kullanabilirsiniz. Derin tarama `T` ile seçilen **aynı motoru ve port modunu/listesini** kullanır: `rustscan` veya `naabu` seçiliyse önce o motor açık portları bulur, Nmap yalnızca bulunan portlarda `-sV` ve `http-title`, `http-headers`, `http-server-header`, `ssl-cert`, `banner`, `ssh-hostkey` betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap derin taraması yapılır; `auto` aynı Naabu → RustScan → Nmap zincirini izler. **Nmap NSE profili** seçimi bu betik listesine Nmap kategorileri ekler. **Tarama hız profili** derin Nmap aşamasının hız/iz dengesini belirler; süre sınırı varsayılan kapalıdır ve açılmadıkça tarama kesilmez. Tüm motor ayarları ve HTTPX seçenekleri de derin plana aktarılır. Nmap aşaması bittikten sonra aynı oturumun açık web portları HTTPX’e verilir ve her web yanıtı URL, port, HTTP durum kodu, başlık, teknoloji ve TLS CN ile `web_services` kaydına eklenir; `İşletim sistemi tespiti` açıksa Nmap OS tahminleri güven yüzdesiyle `deep_host.os` altında toplanır. Nmap XML sonucu ayrıştırılır ve normal taramadaki gibi **Bulgular** tablosu açılır: IP, MAC/üretici, açık portlar ve emoji servis etiketleri. Bir cihazda **Enter** ile detayda servis/sürüm (örnek `OpenSSH 9.6`), işletim sistemi tahmini, HTTPX web servisleri (URL, port, HTTP durum kodu, başlık, teknoloji, TLS CN), web başlığı, TLS sertifikası (CN), teknolojiler, NSE bulguları ve betik çıktıları görünür. Nmap'in zararsız `NSOCK ERROR` bind uyarıları listede gösterilmez; servisi olmayan cihazlarda sahte “Derin” etiketi yazılmaz. TUI derin taraması tamamlanınca sonuçlar merkezi rapor klasörüne CSV olarak otomatik kaydedilir ve rapor geçmişine eklenir; `F4` ile ayrıca CSV/JSON/HTML dışa aktarılabilir.
@@ -210,7 +212,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.19 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.20 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -543,6 +545,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.20 sürümündeki değişiklikler
+
+- Canlı durum paneli ping, normal tarama, düşük trafik ve derin tarama için ilgili ayarları ve ilerleme bilgisini gösterir.
+- Seçilen motor ile tarama sırasında gözlenen araçlar ayrı gösterilir. Panel, terminal genişliğine göre tek veya çift sütuna geçer.
+- **D** ile ayar ayrıntılarını, **L** ile son olayları, **H** ile yardımı açıp kapatabilirsiniz.
 
 ### 3.9.19 sürümündeki değişiklikler
 

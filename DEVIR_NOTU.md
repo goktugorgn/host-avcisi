@@ -8,6 +8,10 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.20 · Canlı durum paneli
+
+`avci/progress.py` seçilen ayarları tarama planından alır. Panel, betiğin alt süreçlerini saniyede bir `ps` ile kontrol eder. Kısa süren veya erişilemeyen işlemler görünmeyebilir. Normal taramada ve düşük trafik modunda aşama bilgisi betiğin çıktısından, ping ilerlemesi tamamlanan adres sayısından gelir.
+
 ## 3.9.19 · Çalışma ortamları ve kimlik onayları
 
 Kullanıcı onayları ayarların yanındaki `identity.db` dosyasında saklanabilir. **A** ile ortamı seçin, **C** ile kayıtları yönetin. **F3 → J** tekil eşleşmeyi onaylar. Çelişkilerde kullanıcı yeniden karar verene kadar kayıtlı geçmiş ayrı tutulur. Önceki sürümlerdeki oturum onayları otomatik aktarılmaz. [Kullanım ayrıntıları](README.md#çalışma-ortamları-ve-kalıcı-onaylar).
