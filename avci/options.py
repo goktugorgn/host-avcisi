@@ -57,6 +57,11 @@ class ScanOptions:
     nse_profile: str = "standard"
     speed_profile: str = "balanced"
     timeout_limits: bool = False
+    workspace: str = "Varsayılan"
+    save_approvals: bool = True
+    recall_approvals: bool = True
+    approval_days: str = "90"
+    permanent_approvals: bool = False
     track_history: bool = True
     identity_suggestions: bool = True
     show_suggestions: bool = True
@@ -93,6 +98,11 @@ FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
     "identity_suggestions": ("Alternatif kimlik eşleme", "toggle", (), ""),
     "show_suggestions": ("Adayları göster", "toggle", (), ""),
     "report_suggestions": ("Gerekçeleri raporla", "toggle", (), ""),
+    "workspace": ("Çalışma ortamı", "text", (), "Varsayılan"),
+    "save_approvals": ("Onayları kalıcı sakla", "toggle", (), ""),
+    "recall_approvals": ("Onayları hatırla", "toggle", (), ""),
+    "approval_days": ("Onay süresi (gün)", "text", (), "90"),
+    "permanent_approvals": ("Süresiz hatırla", "toggle", (), ""),
     "track_history": ("Cihaz geçmişi takibi", "toggle", (), ""),
     "history_misses": ("Ardışık kayıp eşiği", "text", (), "3"),
     "history_hours": ("Süre eşiği (saat)", "text", (), "24"),
@@ -108,6 +118,7 @@ HTTPX_FIELDS = ("httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_re
 # Fields whose values apply to both the normal scan (T) and the deep scan (X).
 # ``os_detect`` is the exception: it only changes the deep scan and is labelled X.
 SHARED_FIELDS = {
+    "workspace", "save_approvals", "recall_approvals", "approval_days", "permanent_approvals",
     "identity_suggestions", "show_suggestions", "report_suggestions",
     "track_history", "history_misses", "history_hours",
     "engine", "port_mode", "ports",
@@ -179,7 +190,9 @@ def sections_for(engine, port_mode="default", intel=True):
     groups.append(("HTTPX / WEB İSTİHBARATI", ("intel",) + (HTTPX_FIELDS if intel else ())))
     groups.append(("DERİN TARAMA", ("speed_profile", "timeout_limits", "nse_profile", "os_detect")))
     groups.append(("AĞ VE RAPORLAMA", ("track_history", "history_misses", "history_hours",
-                                         "identity_suggestions", "show_suggestions", "report_suggestions", "route_mode")))
+                                         "identity_suggestions", "show_suggestions", "report_suggestions",
+                                         "workspace", "save_approvals", "recall_approvals", "approval_days",
+                                         "permanent_approvals", "route_mode")))
     return groups
 
 
@@ -217,6 +230,12 @@ def _parse_ports(value):
 
 class OptionsError(ValueError):
     pass
+
+
+def workspace_name(name):
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 40 or not name.isprintable():
+        raise ValueError("Çalışma ortamı 1–40 karakter olmalı.")
+    return name.strip()
 
 
 def validate_options(options):
@@ -277,6 +296,11 @@ def validate_options(options):
             nse_profile=nse_profile,
             speed_profile=speed_profile,
             timeout_limits=bool(options.timeout_limits),
+            workspace=workspace_name(options.workspace),
+            save_approvals=bool(options.save_approvals),
+            recall_approvals=bool(options.recall_approvals),
+            approval_days=_parse_number(options.approval_days, "Onay süresi", 1, 3650),
+            permanent_approvals=bool(options.permanent_approvals),
             track_history=bool(options.track_history),
             identity_suggestions=bool(options.identity_suggestions),
             show_suggestions=bool(options.show_suggestions),

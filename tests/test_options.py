@@ -181,6 +181,8 @@ class SettingsDialogTests(unittest.TestCase):
                 label = value.strip()
                 shared_labels = (
                     "Alternatif kimlik eşleme", "Adayları göster", "Gerekçeleri raporla",
+                    "Çalışma ortamı", "Onayları kalıcı sakla", "Onayları hatırla",
+                    "Onay süresi (gün)", "Süresiz hatırla",
                     "Cihaz geçmişi takibi", "Ardışık kayıp eşiği", "Süre eşiği (saat)",
                     "Motor", "Port modu", "Portlar", "Naabu hızı (pk/sn)",
                     "Naabu timeout (ms)", "Naabu retry", "Naabu üst süre (sn)",

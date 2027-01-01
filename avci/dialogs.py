@@ -297,6 +297,12 @@ def scan_settings(screen, options):
                 c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
         if message:
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
+        elif focus == "workspace":
+            c.put(c.height - 4, 2, "Her kurum veya VPN için farklı bir ad girin.", ACCENT, c.w - 4)
+        elif focus in ("approval_days", "permanent_approvals"):
+            c.put(c.height - 4, 2, "Yeni ve yenilenen onaylar · 1–3650 gün veya süresiz", ACCENT, c.w - 4)
+        elif focus in ("save_approvals", "recall_approvals"):
+            c.put(c.height - 4, 2, "Çelişki varsa otomatik birleştirme durur. C · Yönet", ACCENT, c.w - 4)
         elif focus == "identity_suggestions":
             c.put(c.height - 4, 2, "MAC eksikse yerel raporlardan aday önerir.", ACCENT, c.w - 4)
         elif focus == "show_suggestions":
@@ -398,3 +404,26 @@ def mac_lookup(screen, initial, lookup):
                 message, color = clean(exc), ERROR
         elif editor.key(key):
             message = ""
+
+
+def identities(screen, workspace, labels):
+    index = 0
+    while True:
+        c = frame(screen, "Cihaz kimlikleri · " + workspace,
+                  "↑↓ Seç  Enter Detay  Y Yenile  D Sil  Esc Geri")
+        if not c:
+            return None
+        page = max(1, c.height - 7)
+        start = index // page * page
+        c.put(1, 2, f"{len(labels)} kayıt · Ad / Son IP / Durum", DIM, c.w - 4)
+        for i in range(start, min(start + page, len(labels))):
+            c.put(3 + i - start, 1, labels[i], SELECT if i == index else DIM, c.w - 2)
+        if not labels:
+            c.put(3, 2, "Bu ortamda onaylanmış kimlik yok.", DIM, c.w - 4)
+        c.show()
+        key = screen.get_wch()
+        if key in ("\x1b", "q"):
+            return None
+        if labels and (key in ENTER or key in ("d", "D", "y", "Y")):
+            return index, "detail" if key in ENTER else key.lower()
+        index = move(key, index, max(1, len(labels)), page)

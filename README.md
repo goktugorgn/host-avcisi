@@ -365,7 +365,20 @@ IP;MAC;VENDOR;OPEN_PORTS;CF;TITLE;SSL/TLS;LABELS;TECH
 - **Yüksek**, **Orta** ve **Düşük** seviyeleri gözlemlerin uyumunu anlatır. Benzersiz hostname tek başına düşük güven verir. Destekleyici bilgiler arasında işletim sistemi tahmini, servis sürümleri, HTTP başlığı, teknolojiler ve açık portlar bulunur. Seviyeler istatistiksel olasılık belirtmez.
 - **Belirsiz** birden fazla olası eşleşmeyi, **Çelişkili** ise uyuşmayan bilgileri belirtir. Bu adaylar birleştirilemez.
 
-**Geçmiş birleştirme** her aday için ayrı onay gerektirir. Tek aday ve çakışmayan iki geçmiş varsa **J** ile inceleyin. İlk seçenek **Ayrı tut** olur. Birleştirmeyi seçerseniz değişiklik yalnızca açık oturumda uygulanır. **F4** ile yeni rapora kaydedebilirsiniz. Kaynak raporlar değişmez ve yeni dışa aktarım sonraki otomatik taramalara kendiliğinden aktarılmaz.
+**F3 → J** ile tek aday ve çakışmayan iki geçmiş için karar verebilirsiniz. İlk seçenek **Ayrı tut** olur. **Birleştir ve hatır** seçerseniz onay yerel kimlik veritabanına kaydedilir. Mevcut rapor dosyaları değişmez. **F4** ile onaylanmış görünümü ayrıca kaydedebilirsiniz.
+
+### Çalışma ortamları ve kalıcı onaylar
+
+1. **A → Ağ ve raporlama → Çalışma ortamı** alanına her kurum veya VPN için farklı bir ad girin. **Ctrl+U** alanı temizler. **Esc** ayarları kaydeder. Uygulama VPN değişimini otomatik algılamaz. Tarama öncesinde ana ekrandaki ortam adını kontrol edin.
+2. **Cihaz geçmişi takibi**, **Onayları kalıcı sakla** ve **Onayları hatırla** varsayılan olarak açıktır. Saklamayı kapatmak yeni onayları oturumla sınırlar. Hatırlamayı kapatmak kayıtlı onayların yeni taramalarda kullanılmasını durdurur.
+3. **Onay süresi** varsayılan olarak 90 gündür. 1–3650 gün seçebilir veya **Süresiz hatırla** seçeneğini açabilirsiniz. Değişiklikler yeni ve yenilenen onaylara uygulanır. Tarama yapmak süreyi uzatmaz.
+4. Ana menüde **C → Cihaz kimlikleri** ile etkin ortamın kayıtlarını açın. **Enter** ayrıntıları gösterir. **Y** süreyi yeniler, **D** onayı siler. İki işlem de onay ister. Silmek eski raporları değiştirmez.
+
+Hatırlama aynı çalışma ortamı, hedef ağ, port kümesi ve tarama türündeki yeni raporlarda uygulanır. Daha önce onayladığınız kimlik doğrulanırsa IP değişse bile geçmiş sürdürülür. Kimlik kaynağı cihaz ayrıntılarında ve CSV, JSON, HTML raporlarında gösterilir. IP adresi tek başına kayıtlı onayı kullanmaya yetmez.
+
+**Yeniden onay gerekli** uyarısında **F3 → Enter** ile gerekçeye bakın. **J** ile önceki ve güncel bilgileri inceleyip yeniden karar verin. Birden fazla eşleşme, farklı geçerli MAC adresleri veya eksik rapor varsa birleştirme engellenir. Süreyi yenilemek kimlik çelişkisini kaldırmaz.
+
+Kayıtlar ayar dosyasının yanında, varsayılan olarak `~/.config/host-avcisi/identity.db` içinde tutulur. SQLite dosyası kullanıcıya özeldir ve şifrelenmez. Ortam adları raporlara da yazılır. Eski raporlar **Varsayılan** ortamına aittir. **S** ve **G** etkin ortamın raporlarını listeler. **O** ile farklı bir raporu açabilirsiniz. Farklı ortamlardaki raporlar karşılaştırılmaz. Önceki sürümde oturumda verilen onaylar geriye dönük olarak kaydedilmez.
 
 ### Cihaz geçmişi
 
@@ -506,19 +519,6 @@ Sahipliği `root` olarak kalmış bir raporu açmak için aşağıdaki örnekte 
 sudo chown "$USER" ~/Desktop/host-avcisi-08-03-2026-12-00.csv
 ```
 
-## Alternatif yol: dış araç entegrasyonları (henüz uygulanmadı)
-
-Bu sürümde yeni bir araç kurulmaz ve zorunlu dış bağımlılık eklenmez; ilk paket yalnızca Nmap ve NSE kullanır. Aşağıdaki araçlar ileride isteğe bağlı adaptörler olarak değerlendirilebilir; şu an uygulanmamışlardır ve araç kurulu değilse ilgili özellik pasif kalacak şekilde tasarlanmalıdır:
-
-| Araç | Olası katkı | Durum |
-| --- | --- | --- |
-| Nuclei | Şablon tabanlı web/CVE/misconfiguration taraması, severity ve JSONL bulguları | Not edildi, henüz uygulanmadı |
-| searchsploit | Nmap ürün/sürüm bilgisinden yerel Exploit-DB eşlemesi | Not edildi, henüz uygulanmadı |
-| ffuf / gobuster | Web dizin, dosya ve sanal host keşfi | Not edildi, henüz uygulanmadı |
-| gowitness | Web arayüzü ekran görüntüsü | Not edildi, henüz uygulanmadı |
-| hydra | İsteğe bağlı, düşük hızlı kimlik bilgisi denemeleri (hesap kilidi riski) | Not edildi, henüz uygulanmadı |
-| Metasploit (`msfrpcd`/`msfvenom`) | Sömürü modülü önerisi/çalıştırma, payload ve dinleyici | Not edildi, henüz uygulanmadı |
-
 ## Örnek çıktı
 
 Klasik Bash betiğinin tablo görünümü aşağıdadır. Yeni terminal arayüzünün [başlangıç ekranı](#terminal-görünümü) yukarıda yer alır.
@@ -596,7 +596,6 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 
 - Yeni bir araç kurulumu gerekmeden Nmap NSE profilleri eklendi: `standart`, `keşif (discovery)`, `zafiyet (vuln)`, `kimlik doğrulama (auth)` ve `geniş (discovery + vuln + auth)`. Profil yalnızca derin taramada (`X`) Nmap `--script` listesine eklenir; normal `T` taraması ve Düşük Trafik Modu (`Z`) değişmez.
 - Nmap’in `VULNERABLE` bildiren NSE çıktıları cihaz detayında **NSE BULGULARI** bölümünde özetlenir; ham betik çıktıları **BETİK ÇIKTILARI** altında korunur.
-- Gelecekteki isteğe bağlı dış araç yol haritası (Nuclei, searchsploit, ffuf/gobuster, gowitness, hydra, Metasploit) [alternatif araç notları](#alternatif-yol-dış-araç-entegrasyonları-henüz-uygulanmadı) bölümüne not edildi.
 
 ### 3.9.9 sürümündeki değişiklikler
 

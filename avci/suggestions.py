@@ -77,6 +77,8 @@ def evidence(device):
 def propose(previous, current):
     """Index name anchors once. Never use port or OS similarity alone."""
     prior_info, info = Integrity.of(previous), Integrity.of(current)
+    if prior_info.workspace != info.workspace:
+        return {}
     if prior_info.target and info.target and prior_info.target != info.target:
         return {}
     before, after = ({d.ip: d for d in rows} for rows in (previous, current))

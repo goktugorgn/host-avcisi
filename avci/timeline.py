@@ -27,7 +27,7 @@ def scope_key(rows):
     if (not info.history_enabled or not info.target or info.state == "unknown" or info.empty or not ports
             or (info.selection and not info.target.subnet_of(info.selection))):
         return None
-    return (info.target, ports.numbers, getattr(rows, "deep_settings", None), info.low_traffic)
+    return (info.workspace, info.target, ports.numbers, getattr(rows, "deep_settings", None), info.low_traffic)
 
 
 def date(value):

@@ -19,6 +19,7 @@ from .model import Device, clean, os_matches, parse_ports
 from .roles import classify
 from .routes import Route
 from .suggestions import Suggestion
+from .approvals import SOURCES
 from .timeline import Timeline, previous_addresses
 from .web import WebService
 
@@ -130,12 +131,16 @@ def from_row(row, is_csv):
     if host is not None:
         deep.validate_saved_host(host, ip, ports)
     web = json.loads(data.get("WEB_JSON") or "[]") if is_csv else data.get("WEB_SERVICES", [])
+    source = field("IDENTITY_SOURCE")
+    if source not in SOURCES:
+        raise ValueError("Geçersiz kimlik kaynağı.")
     hint = json.loads(data.get("IDENTITY_SUGGESTION_JSON") or "null") if is_csv else data.get("IDENTITY_SUGGESTION")
     return Device(ip, match[2] or field("NAME"), mac, vendor, ports,
                   field("CF"), field("TITLE"), field("SSL/TLS") or field("TLS"), field("LABELS"),
                   field("TECH") or field("TECHNOLOGIES") or field("TECHNOLOGY"), deep_host=host,
                   web_services=WebService.read_many(web),
-                  suggestion=Suggestion.read(hint),
+                  suggestion=Suggestion.read(hint), identity_source=source,
+                  identity_id=field("IDENTITY_ID"), identity_reason=field("IDENTITY_REASON"),
                   previous_ip=IPv4Address(data["PREVIOUS_IP"]) if data.get("PREVIOUS_IP") else None)
 
 
@@ -156,6 +161,19 @@ def csv_rows(stream):
         if None in row.values():
             raise ValueError(f"CSV satırı {reader.line_num} eksik sütun içeriyor.")
         yield {k.upper(): v for k, v in row.items()}
+
+
+def csv_workspace(path):
+    """Only inspect first-row metadata for the automatic report picker."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        old_limit = csv.field_size_limit(sys.maxsize)
+        try:
+            raw = next(csv_rows(stream), {}).get("SCAN_INTEGRITY_JSON")
+            return Integrity.read(json.loads(raw) if raw else None).workspace
+        except csv.Error as exc:
+            raise ValueError("CSV okunamadı.") from exc
+        finally:
+            csv.field_size_limit(old_limit)
 
 
 def load(path):
@@ -281,6 +299,9 @@ def record(device):
     data = dict(ip=str(device.ip), name=device.name, mac=device.mac, vendor=device.vendor,
                 ports=list(device.ports), cf=device.confidence, title=device.title,
                 tls=device.tls, labels=device.labels, tech=device.tech)
+    if device.identity_source:
+        data.update(identity_source=device.identity_source, identity_id=device.identity_id,
+                    identity_reason=device.identity_reason)
     if device.suggestion:
         data["identity_suggestion"] = device.suggestion.record()
     if device.deep_host is not None:
@@ -330,6 +351,9 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 has_hints = any(d.suggestion for d in devices)
                 if has_hints:
                     columns += ("IDENTITY_SUGGESTION_JSON",)
+                has_identity = any(d.identity_source for d in devices)
+                if has_identity:
+                    columns += ("IDENTITY_SOURCE", "IDENTITY_ID", "IDENTITY_REASON")
                 metadata = []
                 if route:
                     metadata.append(json.dumps(route.record(), separators=(",", ":")))
@@ -374,6 +398,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     if has_hints:
                         row.append(json.dumps(device.suggestion.record(), ensure_ascii=False,
                                               separators=(",", ":")) if device.suggestion else "")
+                    if has_identity:
+                        row.extend(map(safe_cell, (device.identity_source, device.identity_id, device.identity_reason)))
                     writer.writerow(row + metadata)
                     metadata[repeated:] = [""] * (len(metadata) - repeated)
             elif fmt == "JSON":

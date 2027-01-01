@@ -8,6 +8,10 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## Çalışma ortamları ve kimlik onayları
+
+Yeni sürümde kullanıcı onayları ayarların yanındaki `identity.db` dosyasında saklanabilir. **A** ile ortamı seçin, **C** ile kayıtları yönetin. **F3 → J** tekil eşleşmeyi onaylar. Çelişkilerde kullanıcı yeniden karar verene kadar kayıtlı geçmiş ayrı tutulur. Önceki sürümlerdeki oturum onayları otomatik aktarılmaz. [Kullanım ayrıntıları](README.md#çalışma-ortamları-ve-kalıcı-onaylar).
+
 ## 3.9.18 · Alternatif kimlik önerileri
 
 - `avci/suggestions.py` MAC bilgisi eksik olduğunda yerel raporlardan adayları ve gerekçeleri çıkarır. Güven seviyeleri istatistiksel olasılık belirtmez.
@@ -64,7 +68,7 @@ Yeni bir araç kurulmadan, yalnızca Nmap’in kendi yetenekleriyle ilk saldır�
 - Cihaz detayında `VULNERABLE`, `State: VULNERABLE` veya `State: LIKELY VULNERABLE` bildiren NSE çıktıları **NSE BULGULARI** bölümünde özetlenir; `NOT VULNERABLE` satırları ve temel altı betik özet dışında kalır. Ham çıktılar **BETİK ÇIKTILARI** ve `deep_host.scripts` içinde korunur; HTML ve JSON/CSV raporlarına yansır.
 - `discovery`/`vuln`/`auth`/`full` kategorileri daha yavaş veya daha gürültülü betikler içerebilir; bu yüzden varsayılan `standard` korunur.
 
-**Uygulanmayan alternatif yol.** Nuclei, searchsploit, ffuf/gobuster, gowitness, hydra ve Metasploit entegrasyonları bu sürümde uygulanmadı; yeni araç kurulumu gerekmez. README’de [alternatif dış araç notları](README.md#alternatif-yol-dış-araç-entegrasyonları-henüz-uygulanmadı) altında isteğe bağlı gelecek yolu olarak kayıtlıdır.
+İleride değerlendirilebilecek araçlar [dış araç entegrasyonları notunda](docs/dis-arac-entegrasyonlari.md) listelenir. Bu araçlar henüz uygulamaya eklenmedi ve kurulum için gerekli değildir.
 
 ## 3.9.9 · Devir kapsamı tamamlandı
 

@@ -4,9 +4,11 @@ from dataclasses import replace
 from pathlib import Path
 import re
 import subprocess
+import sqlite3
 
 from .model import clean
-from .reports import cells, load, save
+from . import approvals, preferences
+from .reports import cells, csv_workspace, load, save
 from .suggestions import propose
 from .timeline import Timeline, scope_key, timestamp
 
@@ -22,26 +24,27 @@ def default_folder():
     return desktop if desktop.is_dir() else Path.home()
 
 
-def history(folder=None):
+def history(folder=None, *, workspace=None):
     folder = folder or default_folder()
     entries = []
     for path in folder.glob("host-avcisi-*.csv"):
         if not REPORT.fullmatch(path.name) or path.is_symlink():
             continue
         try:
-            if path.is_file():
+            if path.is_file() and (workspace is None or csv_workspace(path) == workspace):
                 entries.append((path.stat().st_mtime_ns, path))
-        except FileNotFoundError:
+        except (OSError, ValueError, RecursionError):
             continue
     return [path for _, path in sorted(entries, reverse=True)]
 
 
-def capture_history(rows, options, folder, at=None, *, hints_only=False):
+def capture_history(rows, options, folder, at=None, *, hints_only=False, approval_file=None):
     """Replay only earlier automatic reports, stopping at the latest snapshot."""
     key = scope_key(rows)
     if not options.track_history or key is None:
         return None
-    if at is None:
+    fresh = at is None
+    if fresh:
         at = int(datetime.now().timestamp())
     try:
         paths = history(folder)
@@ -76,8 +79,16 @@ def capture_history(rows, options, folder, at=None, *, hints_only=False):
     if latest is not None and options.identity_suggestions:
         hints = propose(latest, rows)
         rows[:] = [replace(d, suggestion=hints.get(d.ip)) for d in rows]
-    if not hints_only:
-        return Timeline.advance(previous, rows, at, options)
+    if hints_only:
+        return None
+    result = Timeline.advance(previous, rows, at, options)
+    if fresh and options.recall_approvals:
+        path = approval_file or preferences.settings_path().with_name("identity.db")
+        try:
+            result = approvals.recall(path, options, rows, result)
+        except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, AttributeError):
+            rows.identity_warning = "Kimlik hafızası okunamadı. Onaylar uygulanmadı."
+    return result
 
 
 def database_info():
@@ -107,7 +118,7 @@ def export_csv(folder, devices):
             or getattr(devices, "route", None) or getattr(devices, "unconfirmed", ())
             or getattr(devices, "deep_settings", None) or getattr(devices, "integrity", None)
             or getattr(devices, "timeline", None)
-            or any(device.deep_host is not None or device.web_services or device.previous_ip or device.suggestion for device in devices)):
+            or any(device.deep_host is not None or device.web_services or device.previous_ip or device.suggestion or device.identity_source for device in devices)):
         return save(folder, "CSV", devices)
     payload = "".join(value + "\0" for device in devices for value in cells(device))
     result = _call("--report-output", str(folder.absolute()), timeout=30, payload=payload)

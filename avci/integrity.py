@@ -3,6 +3,8 @@ from dataclasses import dataclass, replace
 from ipaddress import IPv4Network
 from typing import Optional
 
+from .options import workspace_name
+
 STATES = {"completed": "Tamamlandı", "partial": "Kısmi", "unknown": "Bilinmiyor"}
 
 
@@ -14,6 +16,7 @@ class Integrity:
     empty: bool = False
     low_traffic: bool = False
     history_enabled: bool = True
+    workspace: str = "Varsayılan"
 
     @classmethod
     def finished(cls, target, partial=False):
@@ -36,7 +39,8 @@ class Integrity:
             raise ValueError("Geçersiz tarama modu.")
         return cls(IPv4Network(target) if target is not None else None, data["state"],
                    IPv4Network(selection) if selection not in (None, "empty") else None,
-                   selection == "empty", data.get("low_traffic", False), data.get("history_enabled", True))
+                   selection == "empty", data.get("low_traffic", False), data.get("history_enabled", True),
+                   workspace_name(data.get("workspace", "Varsayılan")))
 
     def filtered(self, network):
         if network is None or self.empty:
@@ -61,14 +65,14 @@ class Integrity:
     def record(self, rows):
         hosts = getattr(rows, "unconfirmed", ())
         timeouts = sum(bool(host.get("timed_out")) for host in hosts)
-        return dict(state=self.state, low_traffic=self.low_traffic, history_enabled=self.history_enabled,
+        return dict(state=self.state, workspace=self.workspace, low_traffic=self.low_traffic, history_enabled=self.history_enabled,
                     target=str(self.target) if self.target else None,
                     filter="empty" if self.empty else str(self.selection) if self.selection else None,
                     confirmed=len(rows), timed_out=timeouts, unconfirmed=len(hosts) - timeouts)
 
     def details(self, rows):
         data = self.record(rows)
-        lines = [("Tarama bütünlüğü", STATES[self.state]), ("Başlangıç kapsamı", data["target"] or "Bilinmiyor")]
+        lines = [("Çalışma ortamı", self.workspace), ("Tarama bütünlüğü", STATES[self.state]), ("Başlangıç kapsamı", data["target"] or "Bilinmiyor")]
         if data["filter"]:
             lines.append(("Rapor filtresi", "Boş kesişim" if self.empty else data["filter"]))
         return lines + [("Doğrulanan cihaz", str(data["confirmed"])), ("Zaman aşımı", str(data["timed_out"])),

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
 import os
+import json
 from pathlib import Path
 import re
 import shutil
@@ -59,8 +60,9 @@ def scan_plan(network, stealth=False, options=None):
         args += ["--stealth"]
     args += option_args(opts, stealth=stealth)
     return Plan(str(network), tuple(args), stealth=bool(stealth), engine=opts.engine,
-                history_policy=f"{int(opts.track_history)},{opts.history_misses},{opts.history_hours},"
-                               f"{int(opts.identity_suggestions)},{int(opts.report_suggestions)}")
+                history_policy=json.dumps({k: getattr(opts, k) for k in (
+                    "workspace", "track_history", "history_misses", "history_hours",
+                    "identity_suggestions", "report_suggestions", "recall_approvals")}))
 
 
 def deep_plan(ip, password=None, options=None):

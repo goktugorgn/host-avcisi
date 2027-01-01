@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from .coverage import Inventory
+from .approvals import RECALLED, REVIEW
 from .identity import AMBIGUOUS, MOVED, REPLACED, mac_key, match
 from .integrity import Integrity
 from .suggestions import POSSIBLE, Suggestion, propose
@@ -114,6 +115,9 @@ class Device:
     # Compare service versions separately so raw script output doesn't affect equality.
     deep_host: Optional[dict] = field(default=None, compare=False, repr=False)
     web_services: Tuple["WebService", ...] = field(default=(), compare=False, repr=False)
+    identity_id: str = field(default="", compare=False)
+    identity_source: str = field(default="", compare=False)
+    identity_reason: str = field(default="", compare=False)
     previous_ip: Optional[IPv4Address] = field(default=None, compare=False)
     suggestion: Optional[Suggestion] = field(default=None, compare=False)
 
@@ -227,6 +231,8 @@ def _http_changes(old, new):
 
 
 def compare(previous, current, *, suggestions=None, confirmed=None):
+    if Integrity.of(previous).workspace != Integrity.of(current).workspace:
+        raise ValueError("Farklı çalışma ortamları karşılaştırılamaz.")
     before = {d.ip: d for d in previous}
     after = {d.ip: d for d in current}
     def missing(report):
@@ -237,7 +243,15 @@ def compare(previous, current, *, suggestions=None, confirmed=None):
     prior_missing, now_missing = missing(previous), missing(current)
     changes = []
     pairs, ambiguous = match(before, after)
-    for ip, source in (confirmed or {}).items():
+    decisions = {}
+    for d in current:
+        old = before.get(d.previous_ip)
+        if (d.identity_source == RECALLED and d.identity_id and old and old.ip not in after
+                and (old.identity_id == d.identity_id or
+                     (not old.identity_id and old.name and old.name.casefold() == d.name.casefold()))):
+            decisions[d.ip] = old.ip
+    decisions.update(confirmed or {})
+    for ip, source in decisions.items():
         if ip in after and source in before and ip not in pairs and source not in pairs.values():
             pairs[ip] = source
     unmatched = before.keys() - set(pairs.values()) - after.keys()
@@ -293,8 +307,13 @@ def history_changes(current, changes=(), previous=None):
     timeline = getattr(current, "timeline", None)
     prior_timeline = getattr(previous, "timeline", None)
     indexed = {c.ip: c for c in changes}
+    for device in current:
+        if device.identity_source == REVIEW:
+            indexed[device.ip] = Change(REVIEW, None, device)
     if previous is None:
         for device in current:
+            if device.identity_source == REVIEW:
+                continue
             if device.suggestion and not device.previous_ip:
                 indexed[device.ip] = Change(POSSIBLE, None, device)
             if device.previous_ip:
@@ -309,7 +328,7 @@ def history_changes(current, changes=(), previous=None):
         item = indexed.get(ip)
         if item:
             indexed[ip] = replace(item, history=entry)
-        if item and item.status in (MOVED, REPLACED, AMBIGUOUS):
+        if item and item.status in (MOVED, REPLACED, AMBIGUOUS, REVIEW):
             continue
         if status in (MOVED, AMBIGUOUS):
             if ip in live and (previous is None or (item and item.status == "Eklendi")):

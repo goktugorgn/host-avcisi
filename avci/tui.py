@@ -1,11 +1,14 @@
 """Terminal interface for the Host Avcısı script and its saved reports."""
 from dataclasses import replace
 import curses
+import sqlite3
 import json
 import os
 import time
 
 from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner, upgrade
+from . import approvals
+from .approvals import APPROVED, REVIEW
 from .integrity import Integrity
 from .identity import AMBIGUOUS, MOVED, REPLACED
 from .details import device_sections
@@ -62,6 +65,8 @@ def _fit_widths(natural, minimum, table_width, gap=2):
 
 
 def _display_change(item, ping_change):
+    if item.status == REVIEW:
+        return item.new.identity_reason
     if item.status == POSSIBLE:
         hint = item.new.suggestion
         return f"{hint.level} · {hint.sources[0]} → {item.ip} · {hint.reasons[0]}"
@@ -162,6 +167,7 @@ class App:
         self.notifications, self.progress = False, True
         self.stealth = False
         self.settings_path = settings_path
+        self.approval_file = (settings_path or preferences.settings_path()).with_name("identity.db")
         self.update_checked = False
         self.pending_update = None
         self.restart_required = False
@@ -303,7 +309,11 @@ class App:
                 self.inputs[1] = Editor(limit=15)
                 self.auto_mask = False
             self.route_preview = None
+            changed_workspace = self.options.workspace != result.workspace
             self.options = result
+            if changed_workspace:
+                self.reference, self.baseline = None, []
+                self.confirmed.clear()
             self.refresh()
             if self.settings_path is not None:
                 try:
@@ -411,9 +421,10 @@ class App:
                 devices.deep_settings = plan.deep_settings
                 partial = bool(devices.unconfirmed) or report.get("incomplete")
                 devices.integrity = replace(Integrity.finished(plan.target, partial),
-                                            history_enabled=self.options.track_history)
+                                            history_enabled=self.options.track_history, workspace=self.options.workspace)
                 devices.route = route
-                devices.timeline = integration.capture_history(devices, self.options, integration.default_folder())
+                devices.timeline = integration.capture_history(devices, self.options, integration.default_folder(),
+                                                               approval_file=self.approval_file)
             except ValueError as exc:
                 self.notice(f"Derin tarama çıktısı okunamadı: {exc}", True)
                 dialogs.details(self.screen, f"Derin tarama   /   {plan.target}", [
@@ -443,6 +454,7 @@ class App:
                     outcome += f" · {timeouts} zaman aşımı"
                 self.notice(f"{outcome}  ·  {len(self.rows)} cihaz  ·  "
                             f"{self.total} açık port  ·  {clean(self.source.name)}")
+                self.review_notice()
             return
         path = scanner.saved_report(result.output)
         if path is None:
@@ -459,6 +471,14 @@ class App:
             self.notice(f"Tarama raporu okunamadı: {exc}", True)
             return
         self.notice(f"{plan.label} tamamlandı  ·  {len(self.rows)} kayıt  ·  {clean(path.name)}")
+        self.review_notice()
+
+    def review_notice(self):
+        count = sum(d.identity_source == REVIEW for d in self.devices)
+        if getattr(self.devices, "identity_warning", ""):
+            self.notice(self.devices.identity_warning, True)
+        elif count:
+            self.notice(f"{count} kimlik için yeniden onay gerekli · F3 → Enter / J", True)
 
     def busy(self, message):
         if self.progress and hasattr(self, "screen"):
@@ -470,7 +490,7 @@ class App:
     def saved_reports(self, latest=False):
         if self.tab == 0:
             self.apply()
-        paths = integration.history()
+        paths = integration.history(workspace=self.options.workspace)
         if not paths:
             self.notice(f"Betik CSV'si bulunamadı · {integration.default_folder()} · O Dosya aç", True)
             return
@@ -602,6 +622,7 @@ class App:
             ("z", "Düşük Trafik Modu " + ("Açık" if self.stealth else "Kapalı"), self.toggle_stealth),
             ("x", "Derin tarama", self.deep_scan),
             ("y", "Güncelle", self.upgrade_app),
+            ("c", "Cihaz kimlikleri", self.identities),
         ]
 
     def refresh(self):
@@ -634,7 +655,75 @@ class App:
                             if self.reference or c.status != POSSIBLE]
         self.row = 0
 
+    def identities(self):
+        try:
+            while True:
+                records = approvals.records(self.approval_file, self.options.workspace)
+                labels, details = [], []
+                for row in records:
+                    ip, entry, sig = approvals.unpack(row)
+                    name = clean(sig["host"] or sig["tls"])
+                    expires = date(row["expires"]) if row["expires"] else "Süresiz"
+                    state = REVIEW if row["review"] else (
+                        "Süresi doldu" if row["expires"] and row["expires"] <= time.time() else "Aktif")
+                    labels.append(f"{name} · {ip} · {state}")
+                    details.append([("Ortam", self.options.workspace), ("Kimlik", row["id"]),
+                                    ("Ad", name), ("Son IP", str(ip)), ("Durum", state),
+                                    ("Onay", date(row["approved"])), ("Bitiş", expires),
+                                    ("Uyarı", clean(row["review"]) or "—"), *entry.details()])
+                action = dialogs.identities(self.screen, self.options.workspace, labels)
+                if action is None:
+                    return
+                index, operation = action
+                if operation == "detail":
+                    dialogs.details(self.screen, "Cihaz kimliği", details[index])
+                    continue
+                delete = operation == "d"
+                label = "Kalıcı onayı sil" if delete else "Onay süresini yenile"
+                if dialogs.choose(self.screen, labels[index], ["Vazgeç", label]) == 1:
+                    approvals.manage(self.approval_file, self.options, records[index]["id"], delete)
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as exc:
+            self.notice(f"Kimlik hafızası açılamadı · {exc}", True)
+
+    def review_identity(self, item):
+        device = item.new
+        if (not device.identity_id or not self.options.save_approvals or not self.rows.timeline
+                or Integrity.of(self.devices).workspace != self.options.workspace):
+            self.notice("Tek kimlik ve aynı çalışma ortamı gerekli. C ile inceleyin.")
+            return
+        try:
+            saved = next((r for r in approvals.records(self.approval_file, self.options.workspace)
+                          if r["id"] == device.identity_id), None)
+            if not saved:
+                self.notice("Onay kaydı bulunamadı.", True)
+                return
+            previous_ip, _, old = approvals.unpack(saved)
+            current = approvals.signature(device)
+            fields = {"host": "Hostname", "mac": "MAC", "tls": "TLS adı", "os": "İşletim sistemi"}
+            changes = [(label, f"{clean(old[k]) or '—'} → {clean(current[k]) or '—'}")
+                       for k, label in fields.items() if old[k] or current[k]]
+            dialogs.details(self.screen, "Yeniden onay · " + self.options.workspace,
+                            [("Önceki → Şimdi", f"{previous_ip} → {device.ip}"),
+                             ("Gerekçe", device.identity_reason), *changes])
+            if dialogs.choose(self.screen, f"{self.options.workspace} · {device.ip}",
+                              ["Ayrı tut", "Bu kimliği yeniden onayla ve geçmişi bağla"]) != 1:
+                return
+            updated, old_ip = approvals.reapprove(self.approval_file, self.options, self.devices, device)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            self.notice(f"Onay uygulanmadı · {exc}", True)
+            return
+        self.devices.timeline = updated
+        self.devices[:] = [replace(d, identity_source=APPROVED, identity_reason="", suggestion=None,
+                                   previous_ip=old_ip if old_ip != d.ip else None) if d.ip == item.ip else d
+                           for d in self.devices]
+        if old_ip != item.ip:
+            self.confirmed[item.ip] = old_ip
+        self.refresh()
+        self.notice("Kimlik yeniden onaylandı. F4 ile yeni kopya kaydedebilirsiniz.")
+
     def confirm_identity(self):
+        if self.changes and self.changes[self.row].status == REVIEW:
+            return self.review_identity(self.changes[self.row])
         if not self.changes or self.changes[self.row].status != POSSIBLE:
             return
         item = self.changes[self.row]
@@ -647,25 +736,36 @@ class App:
                 or any(h["ip"] == str(origin) for h in self.devices.unconfirmed)):
             self.notice("Önceki IP için de güncel kayıt var. Geçmişler ayrı kaldı.")
             return
-        choice = dialogs.choose(self.screen, f"{origin} → {item.ip} · Güven {hint.level}",
-                                ["Ayrı tut", "Bu iki geçmişi birleştir · F4 ile yeni kopya kaydet"])
+        if Integrity.of(self.devices).workspace != self.options.workspace:
+            self.notice("Önce A ile raporun çalışma ortamını seçin.", True)
+            return
+        persist = self.options.save_approvals and self.settings_path is not None
+        duration = "süresiz" if self.options.permanent_approvals else f"{self.options.approval_days} gün"
+        label = f"Birleştir ve hatır · {duration}" if persist else "Yalnız bu oturumda birleştir"
+        choice = dialogs.choose(self.screen, f"{origin} → {item.ip} · {self.options.workspace}",
+                                ["Ayrı tut", label])
         if choice != 1:
             self.notice("Geçmişler ayrı kaldı.")
             return
         try:
-            self.devices.timeline = self.devices.timeline.join_confirmed(origin, item.ip)
-        except ValueError as exc:
+            updated = self.devices.timeline.join_confirmed(origin, item.ip)
+            key = approvals.save(self.approval_file, self.options, self.devices, item.new, updated) if persist else ""
+        except (ValueError, sqlite3.Error, OSError) as exc:
             self.notice(str(exc), True)
             return
+        self.devices.timeline = updated
         self.confirmed[item.ip] = origin
-        self.devices[:] = [replace(d, suggestion=None, previous_ip=origin) if d.ip == item.ip else d
+        self.devices[:] = [replace(d, suggestion=None, previous_ip=origin, identity_source=APPROVED, identity_id=key) if d.ip == item.ip else d
                            for d in self.devices]
         self.refresh()
-        self.notice("Geçmişler bu oturumda birleşti. F4 ile yeni rapora kaydedin.")
+        self.notice(f"Onay kaydedildi · {self.options.workspace} · {duration}" if persist else
+                    "Geçmişler bu oturumda birleşti. F4 ile yeni rapora kaydedin.")
 
     def open_file(self, path, reference=False):
         self.busy("Rapor okunuyor…")
         devices = reports.load(path)
+        if reference and Integrity.of(devices).workspace != Integrity.of(self.devices).workspace:
+            raise ValueError("Farklı çalışma ortamları karşılaştırılamaz.")
         self.confirmed.clear()
         if reference:
             self.reference, self.baseline = path, devices
@@ -676,6 +776,8 @@ class App:
                 elif self.options.identity_suggestions and not self.options.report_suggestions:
                     # Keep on-screen suggestions available when the saved CSV omits them.
                     integration.capture_history(devices, self.options, path.parent, timestamp(path), hints_only=True)
+            if self.reference and Integrity.of(devices).workspace != Integrity.of(self.baseline).workspace:
+                self.reference, self.baseline = None, []
             self.source, self.devices = path, devices
             self.checked = None
             self.deep_target = None
@@ -819,8 +921,8 @@ class App:
         c.put(c.height - 4, 0, status, ERROR if self.error else ACCENT)
         if self.tab in (1, 2):
             hint = "↑↓ Seç  Enter Detay  D Özet  M MAC  B Önceki  R Çıktı  Esc Geri"
-            if self.tab == 2 and self.changes and self.changes[self.row].status == POSSIBLE:
-                hint = "Enter Gerekçeler   J Birleştirmeyi incele   Esc Geri"
+            if self.tab == 2 and self.changes and self.changes[self.row].status in (POSSIBLE, REVIEW):
+                hint = "Enter Gerekçeler   J Onayı incele   C Kimlikler   Esc Geri"
         elif self.tab == 0:
             c.put(c.height - 3, 0,
                   "P Ping  T Tara  Z Düşük trafik  X Derin  A Ayarlar  L Ağ  Q Çık", DIM)
@@ -859,6 +961,7 @@ class App:
             c.button(12 + i // 2, x + 2, label, self.focus == i + 2)
         x = right
         c.put(7, x + 2, "Betik işlemleri", ACCENT, bold=True)
+        c.put(6, x + 14, " " + self.options.workspace + " ", ACCENT, c.w - x - 16)
         action_width = max(12, (c.w - x - 6) // 2)
         for i, (key, label, _) in enumerate(self.actions()):
             active = self.focus == i + 6
@@ -867,6 +970,9 @@ class App:
                 c.put(8 + row, x + 2 + column * action_width,
                       f" {key.upper()}  {label}", ACTIVE if active else PANEL,
                       action_width, active)
+            elif key == "c":
+                c.put(7, x + 18, " C Kimlikler" if c.w - x < 40 else " C Cihaz kimlikleri",
+                      ACTIVE if active else PANEL, c.w - x - 19, active)
             elif key == "z":
                 color = ACTIVE if active else ACCENT if self.stealth else PANEL
                 c.put(12, x + 2, f" Z {label}", color, c.w - x - 4, active)
@@ -957,7 +1063,7 @@ class App:
                     if diff:
                         value = item.status
                         ink = SELECT if selected else {
-                            POSSIBLE: WARN, MOVED: ACCENT, AMBIGUOUS: WARN, REPLACED: WARN,
+                            REVIEW: WARN, POSSIBLE: WARN, MOVED: ACCENT, AMBIGUOUS: WARN, REPLACED: WARN,
                             LEFT: WARN, BACK: GOOD, "Eklendi": GOOD, "Kapsam dışı": DIM, "Değişti": WARN,
                             "Zaman aşımı": WARN, "Doğrulanamadı": WARN}.get(item.status, NORMAL)
                     else:
@@ -993,6 +1099,9 @@ class App:
                 if getattr(self.rows, "timeline", None) and item.ip in self.rows.timeline.entries:
                     entry = self.rows.timeline.entries[item.ip]
                     sections.append(("CİHAZ GEÇMİŞİ", [("Durum", self.rows.timeline.status(entry)), *entry.details()]))
+                if item.identity_source:
+                    sections.append(("KİMLİK", [("Kaynak", item.identity_source), ("Kimlik", item.identity_id),
+                                                 ("Uyarı", item.identity_reason)]))
                 profile = getattr(self.rows, "port_scope", None)
                 if getattr(self.rows, "deep_settings", None):
                     sections.append(("DERİN TARAMA", [("Ayarlar", self.rows.deep_settings.label)]))
@@ -1002,6 +1111,11 @@ class App:
                 dialogs.sections(self.screen, "Cihaz   /   " + str(item.ip), sections)
         elif self.tab == 2 and self.changes:
             item = self.changes[self.row]
+            if item.status == REVIEW:
+                dialogs.details(self.screen, REVIEW, [("IP", str(item.ip)), ("Neden", item.new.identity_reason),
+                                ("İşlem", "J ile yeniden onaylayın." if item.new.identity_id else
+                                 "Birden fazla aday var. C ile inceleyin.")])
+                return
             if item.status == POSSIBLE:
                 hint = item.new.suggestion
                 lines = [("Güncel IP", str(item.ip)), *hint.details()]
@@ -1023,6 +1137,8 @@ class App:
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)
             lines = item.history.details() if item.history else []
+            if item.new and item.new.identity_source:
+                lines.insert(0, ("Kimlik kaynağı", item.new.identity_source))
             if item.status == MOVED:
                 lines.insert(0, ("IP değişti", _display_change(item, False)))
                 lines.insert(1, ("MAC", item.new.mac))

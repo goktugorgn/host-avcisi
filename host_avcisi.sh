@@ -67,7 +67,8 @@
 set -eo pipefail
 # Keep optional report metadata out of the engine subprocesses.
 _report_route="${HOST_AVCISI_REPORT_ROUTE:-}"
-unset HOST_AVCISI_REPORT_ROUTE
+_history_policy="${HOST_AVCISI_HISTORY_POLICY:-}"
+unset HOST_AVCISI_REPORT_ROUTE HOST_AVCISI_HISTORY_POLICY
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${1:-}" == "--ui" ]]; then
   shift
@@ -1697,7 +1698,7 @@ done
 # Transfer completed fields without interpreting pipes or exposing them in argv.
 report_output="$(
   if (( ${#REPORT_FIELDS[@]} )); then printf '%s\0' "${REPORT_FIELDS[@]}"; fi |
-    HOST_AVCISI_REPORT_LOW="$STEALTH" HOST_AVCISI_REPORT_TARGET="$SUBNET" HOST_AVCISI_REPORT_ROUTE="$_report_route" finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS" "$INTEL_TSV"
+    HOST_AVCISI_HISTORY_POLICY="$_history_policy" HOST_AVCISI_REPORT_LOW="$STEALTH" HOST_AVCISI_REPORT_TARGET="$SUBNET" HOST_AVCISI_REPORT_ROUTE="$_report_route" finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS" "$INTEL_TSV"
 )"
 read -r H_COUNT P_COUNT ENT_COUNT IOT_COUNT VIRT_COUNT STOR_COUNT NET_COUNT APPLE_COUNT <<< "$report_output"
 

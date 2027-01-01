@@ -67,7 +67,9 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
         if save and folder is None:
             try:
                 policy = os.environ.get("HOST_AVCISI_HISTORY_POLICY")
-                if policy:
+                if policy and policy.startswith("{"):
+                    options = validate_options(ScanOptions(**json.loads(policy)))
+                elif policy:
                     enabled, misses, hours, *flags = policy.split(",")
                     options = validate_options(ScanOptions(track_history=enabled == "1", history_misses=misses,
                                                            history_hours=hours,
@@ -75,9 +77,9 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
                                                            report_suggestions=not flags or flags[-1] == "1"))
                 else:
                     options = preferences.load(preferences.settings_path())
-            except (ValueError, OSError):
+            except (ValueError, OSError, TypeError):
                 options = ScanOptions(track_history=False)
-            devices.integrity = replace(devices.integrity, history_enabled=options.track_history)
+            devices.integrity = replace(devices.integrity, history_enabled=options.track_history, workspace=options.workspace)
             if not options.report_suggestions:
                 options = replace(options, identity_suggestions=False)
             devices.timeline = integration.capture_history(devices, options, integration.default_folder())
