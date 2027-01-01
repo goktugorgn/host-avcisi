@@ -8,9 +8,9 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
-## Çalışma ortamları ve kimlik onayları
+## 3.9.19 · Çalışma ortamları ve kimlik onayları
 
-Yeni sürümde kullanıcı onayları ayarların yanındaki `identity.db` dosyasında saklanabilir. **A** ile ortamı seçin, **C** ile kayıtları yönetin. **F3 → J** tekil eşleşmeyi onaylar. Çelişkilerde kullanıcı yeniden karar verene kadar kayıtlı geçmiş ayrı tutulur. Önceki sürümlerdeki oturum onayları otomatik aktarılmaz. [Kullanım ayrıntıları](README.md#çalışma-ortamları-ve-kalıcı-onaylar).
+Kullanıcı onayları ayarların yanındaki `identity.db` dosyasında saklanabilir. **A** ile ortamı seçin, **C** ile kayıtları yönetin. **F3 → J** tekil eşleşmeyi onaylar. Çelişkilerde kullanıcı yeniden karar verene kadar kayıtlı geçmiş ayrı tutulur. Önceki sürümlerdeki oturum onayları otomatik aktarılmaz. [Kullanım ayrıntıları](README.md#çalışma-ortamları-ve-kalıcı-onaylar).
 
 ## 3.9.18 · Alternatif kimlik önerileri
 
