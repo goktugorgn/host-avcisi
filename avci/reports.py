@@ -11,7 +11,7 @@ import tempfile
 import os
 
 from . import deep, reachability
-from .coverage import Inventory, PortScope
+from .coverage import DeepSettings, Inventory, PortScope
 from .html_report import write_html
 from .metrics import ScanMetrics
 from .model import Device, clean, os_matches, parse_ports
@@ -23,6 +23,7 @@ FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS
 ROUTE_FIELDS = ("ROUTE_JSON",)
 OS_FIELDS = ("OS_NAME", "OS_ACCURACY", "OS_FAMILY", "OS_VENDOR", "OS_TYPE", "OS_GEN")
 UNCONFIRMED_FIELDS = ("NMAP_UNCONFIRMED_JSON",)
+DEEP_FIELDS = ("SPEED_PROFILE", "TIMEOUT_LIMITS")
 SCOPE_FIELDS = ("PORT_MODE", "TCP_SCOPE")
 METRIC_FIELDS = ("SCAN_DURATION_MS", "SCAN_TRAFFIC_BYTES", "PING_PAYLOAD_SENT_BYTES",
                  "NMAP_RAW_SENT_PACKETS", "NMAP_RAW_SENT_BYTES")
@@ -161,6 +162,7 @@ def load(path):
     metrics = None
     route = None
     unconfirmed = []
+    settings = None
     try:
         stream = path.open(encoding="utf-8-sig", newline="")
     except PermissionError:
@@ -178,12 +180,22 @@ def load(path):
                 metrics = ScanMetrics.read(rows.get("scan_metrics"))
                 route = Route.read(rows.get("route"))
                 unconfirmed = rows.get("unconfirmed_hosts", [])
+                if "speed_profile" in rows or "timeout_limits" in rows:
+                    settings = DeepSettings(rows.get("speed_profile"), rows.get("timeout_limits"))
                 rows = rows.get("devices")
             if not isinstance(rows, list):
                 raise ValueError("JSON içinde cihaz listesi gerekli.")
         try:
             for index, row in enumerate(rows, 1):
                 try:
+                    if is_csv and any(k in row for k in DEEP_FIELDS):
+                        flag = row.get("TIMEOUT_LIMITS")
+                        if flag not in ("0", "1"):
+                            raise ValueError("Geçersiz süre sınırı.")
+                        current = DeepSettings(row.get("SPEED_PROFILE"), flag == "1")
+                        if settings and settings != current:
+                            raise ValueError("Raporda farklı derin tarama ayarları var.")
+                        settings = current
                     if is_csv and row.get("NMAP_UNCONFIRMED_JSON"):
                         if index != 1:
                             raise ValueError("Yinelenen Nmap durum özeti.")
@@ -209,9 +221,9 @@ def load(path):
                         elif (mode, ports) != (profile.mode, profile.ports):
                             raise ValueError("Raporda farklı TCP kapsamları var.")
                     # Empty inventories have a single metadata-only row.
-                    if (is_csv and index == 1 and (profile or metrics or route or unconfirmed)
+                    if (is_csv and index == 1 and (profile or metrics or route or unconfirmed or settings)
                             and not any(v for k, v in row.items()
-                                        if k not in SCOPE_FIELDS + METRIC_FIELDS + ROUTE_FIELDS + UNCONFIRMED_FIELDS)):
+                                        if k not in SCOPE_FIELDS + METRIC_FIELDS + ROUTE_FIELDS + UNCONFIRMED_FIELDS + DEEP_FIELDS)):
                         continue
                     device = from_row(row, is_csv)
                     if is_noise(row, device):
@@ -231,8 +243,9 @@ def load(path):
     for host in unconfirmed:
         if not isinstance(host, dict) or not isinstance(host.get("ip"), str):
             raise ValueError("Geçersiz Nmap adresi.")
-        deep.validate_saved_host(host, IPv4Address(host["ip"]), ())
-    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route, unconfirmed=unconfirmed)
+        deep.validate_saved_host(host, IPv4Address(host["ip"]), None if host.get("timed_out") else ())
+    return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route,
+                     unconfirmed=unconfirmed, deep_settings=settings)
 
 
 def os_cells(device):
@@ -266,6 +279,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
     metrics = getattr(devices, "metrics", None)
     route = getattr(devices, "route", None)
     unconfirmed = getattr(devices, "unconfirmed", ())
+    settings = getattr(devices, "deep_settings", None)
     total = sum(len(d.ports) for d in devices)
     prefix = ("host-avcisi-betik-" if script else "host-avcisi-") + datetime.now().strftime("%Y%m%d-%H%M%S-")
     encoding = "utf-8-sig" if fmt == "CSV" else "utf-8"
@@ -296,10 +310,13 @@ def save(folder, fmt, devices, network=None, *, script=False):
                                      metrics.nmap_raw_sent_bytes])
                 if profile:
                     metadata.extend([profile.mode, profile.ports])
+                if settings:
+                    metadata.extend([settings.speed_profile, int(settings.timeout_limits)])
                 if unconfirmed:
                     metadata.append(json.dumps(unconfirmed, ensure_ascii=False, separators=(",", ":")))
                 writer.writerow(columns + (ROUTE_FIELDS if route else ()) + (METRIC_FIELDS if metrics else ())
-                                + (SCOPE_FIELDS if profile else ()) + (UNCONFIRMED_FIELDS if unconfirmed else ()))
+                                + (SCOPE_FIELDS if profile else ()) + (DEEP_FIELDS if settings else ())
+                                + (UNCONFIRMED_FIELDS if unconfirmed else ()))
                 if metadata and not devices:
                     writer.writerow([""] * len(columns) + metadata)
                 for device in devices:
@@ -320,6 +337,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                         metadata[-1] = ""
             elif fmt == "JSON":
                 data = dict(scope=label, devices=[record(d) for d in devices])
+                if settings:
+                    data.update(speed_profile=settings.speed_profile, timeout_limits=settings.timeout_limits)
                 if unconfirmed:
                     data["unconfirmed_hosts"] = unconfirmed
                 if route:

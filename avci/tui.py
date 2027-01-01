@@ -59,6 +59,9 @@ def _fit_widths(natural, minimum, table_width, gap=2):
 
 
 def _display_change(item, ping_change):
+    if item.unavailable:
+        return f"{item.unavailable} · Sonuç eksik"
+
     def value(device):
         if not device:
             return "—"
@@ -211,7 +214,8 @@ class App:
     def export_inventory(self, devices):
         if self.options.route_mode == "report" or not getattr(devices, "route", None):
             return devices
-        return Inventory(devices, devices.port_scope, devices.metrics, unconfirmed=devices.unconfirmed)
+        return Inventory(devices, devices.port_scope, devices.metrics, unconfirmed=devices.unconfirmed,
+                         deep_settings=devices.deep_settings)
 
     def ping(self):
         network = self.draft()
@@ -319,6 +323,8 @@ class App:
         c.put(1, 0, f"HOST AVCISI    /    {plan.label}", ACCENT, bold=True)
         c.rule(2)
         elapsed = int(time.monotonic() - started)
+        if plan.deep_settings:
+            c.put(3, 0, plan.deep_settings.label, ACCENT)
         c.put(4, 0, f"{plan.target}    ·    {self.mode_name(plan)}    ·    {elapsed} sn")
         if self.options.route_mode != "off" and self.route_preview:
             c.put(5, 0, "Rota örneği · " + self.route_preview.brief, DIM)
@@ -373,6 +379,7 @@ class App:
             try:
                 report = deep.parse_payload(result.output)
                 devices = deep.devices_from_report(report)
+                devices.deep_settings = plan.deep_settings
                 devices.route = route
             except ValueError as exc:
                 self.notice(f"Derin tarama çıktısı okunamadı: {exc}", True)
@@ -396,7 +403,9 @@ class App:
             if save_error is not None:
                 self.notice(f"F4 ile yeniden kaydedin · {save_error}", True)
             else:
-                self.notice(f"Derin tarama tamamlandı  ·  {len(self.rows)} cihaz  ·  "
+                timeouts = sum(1 for host in devices.unconfirmed if host.get("timed_out"))
+                outcome = f"Kısmi sonuç · {timeouts} zaman aşımı" if timeouts else "Derin tarama tamamlandı"
+                self.notice(f"{outcome}  ·  {len(self.rows)} cihaz  ·  "
                             f"{self.total} açık port  ·  {clean(self.source.name)}")
             return
         path = scanner.saved_report(result.output)
@@ -443,6 +452,8 @@ class App:
                 return
         metrics = getattr(self.rows, "metrics", None)
         measurements = metrics.details() if metrics else []
+        if getattr(self.rows, "deep_settings", None):
+            measurements.append(("Derin tarama", self.rows.deep_settings.label))
         if self.options.route_mode != "off" and getattr(self.rows, "route", None):
             measurements.extend(self.rows.route.details())
         if self.ping_report:
@@ -837,7 +848,8 @@ class App:
                     if diff:
                         value = item.status
                         ink = SELECT if selected else {
-                            "Eklendi": GOOD, "Çıktı": ERROR, "Değişti": WARN}.get(item.status, NORMAL)
+                            "Eklendi": GOOD, "Çıktı": ERROR, "Değişti": WARN,
+                            "Zaman aşımı": WARN, "Doğrulanamadı": WARN}.get(item.status, NORMAL)
                     else:
                         value = item.labels.removeprefix("Ping · ")
                         ink = SELECT if selected else {
@@ -869,12 +881,18 @@ class App:
                 sections = (deep.deep_device_sections(host, item) if host is not None
                             else device_sections(item))
                 profile = getattr(self.rows, "port_scope", None)
+                if getattr(self.rows, "deep_settings", None):
+                    sections.append(("DERİN TARAMA", [("Ayarlar", self.rows.deep_settings.label)]))
                 if profile:
                     sections.append(("TARAMA KAPSAMI", [("Profil", profile.label),
                                                        ("Seçilen TCP", profile.ports)]))
                 dialogs.sections(self.screen, "Cihaz   /   " + str(item.ip), sections)
         elif self.tab == 2 and self.changes:
             item = self.changes[self.row]
+            if item.unavailable:
+                dialogs.details(self.screen, f"{item.ip}   /   {item.status}", [
+                    (item.unavailable, "Sonuç eksik. Cihaz ve port değişiklikleri karşılaştırılamadı.")])
+                return
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)
             lines = [("Portlar", f"{reason} · {ports}") for reason, ports in item.port_notes]
@@ -891,6 +909,8 @@ class App:
             lines.extend((f"HTTP {port}", f"{a}  →  {b}  ·  {url}")
                          for port, url, a, b in item.http_changes)
             for label, report in (("Önceki kapsam", self.baseline), ("Güncel kapsam", self.devices)):
+                if getattr(report, "deep_settings", None):
+                    lines.append((label, report.deep_settings.label))
                 profile = getattr(report, "port_scope", None)
                 if profile:
                     lines.append((label, f"{profile.label} · {profile.ports}"))

@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.13-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.14-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.13
+# Host Avcısı 3.9.14
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -210,7 +210,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.13 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.14 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -436,6 +436,10 @@ NSE çıktıları cihaz detayında **BETİK ÇIKTILARI** bölümünde ham olarak
 
 **Zaman aşımı sınırı** (`A → Zaman aşımı sınırı`) varsayılan olarak **kapalıdır**; bu durumda Nmap’e `--script-timeout` veya `--host-timeout` gönderilmez ve tarama işlem kendiliğinden bitene kadar sürer. Anahtar açıldığında seçili hız profiline göre `--script-timeout` tek bir script’in, `--host-timeout` bir host’un Nmap aşamasındaki toplam süresini sınırlar: `balanced`/`low_trace` için 60 sn ve 300 sn, `aggressive` için 20 sn ve 120 sn. Süre dolduğunda Nmap kısmi sonuç bırakabilir; veri kaybı olmaması için kapalı tutulabilir. `--timeout-limits` CLI bayrağıyla da açılabilir.
 
+Arayüz, derin tarama başlarken seçilen hız profilini ve süre sınırının açık olup olmadığını ilerleme ekranında gösterir. CSV, JSON ve HTML raporları bu bilgiyi saklar. Eski raporlarda bulunmayan ayarlar için tahmin yapılmaz.
+
+Nmap bir cihazı açıkça zaman aşımına uğramış olarak işaretlerse **D** özetinde kısmi sonuç olarak görünür. Diğer raporda doğrulanan aynı IP için **Fark** ekranı **Zaman aşımı** yazar ve eksik raporu belirtir. Bu durumda cihazın ağdan çıktığı veya portlarının kapandığı varsayılmaz. Hiç kaydı olmayan IP için zaman aşımı tespit edilemez.
+
 Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık port çıktısıyla sınırlıdır. Naabu veya RustScan ile ön tarama yapıldığında Nmap yalnızca kendisine aktarılan portları inceler. Raporda yer almayan bir portun kapalı olduğu sonucuna varılamaz.
 
 ### Derin taramada ayar sınırları
@@ -445,11 +449,11 @@ Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık p
 | İşaret | Geçerli olduğu tarama | Ayarlar |
 | --- | --- | --- |
 | **PTX** | Ping, ağ taraması ve derin tarama | [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) |
-| **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi; Naabu hız/timeout/retry/üst süre; RustScan süre/ulimit/batch/sıra; Nmap zamanlama/min hız; HTTPX istihbaratı ve timeout/thread/hız limiti/yönlendirme |
-| **X** | Yalnızca derin tarama | Tarama hız profili (`balanced`/`aggressive`/`low_trace`), Nmap NSE profili (varsayılan `standard`) ve işletim sistemi tespiti (Nmap `-O --osscan-guess`, varsayılan kapalı) |
-| **T** | Yalnızca ağ taraması | ARP önbelleği ısıtma |
+| **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi; Naabu hız/timeout/retry/üst süre; RustScan süre/ulimit/batch/sıra; Nmap zamanlama/min hız (Dengeli profilde); HTTPX istihbaratı ve timeout/thread/hız limiti/yönlendirme |
+| **X** | Yalnızca derin tarama | Tarama hız profili (`balanced`/`aggressive`/`low_trace`), zaman aşımı sınırı, Nmap NSE profili (varsayılan `standard`) ve işletim sistemi tespiti (Nmap `-O --osscan-guess`, varsayılan kapalı) |
+| **T** | Yalnızca ağ taraması | ARP önbelleği ısıtma, Agresif ve Düşük iz profillerinde Nmap zamanlaması ve minimum hızı |
 
-**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. Naabu hız/timeout/retry ayarları ile Naabu üst süresi, RustScan ulimit/batch/sıra ayarları ile RustScan süresi yalnızca ilgili motorun ön tarama aşamasına uygulanır. Ardından Nmap servis ayrıntılarını toplar. Bu süreler Nmap aşamasını veya toplam çalışma süresini sınırlamaz. Nmap zamanlaması ve minimum hızı, seçilen motor ne olursa olsun **X** taramasındaki Nmap aşamasına uygulanır; `naabu` veya `rustscan` motoru seçildiğinde Nmap alanları `A` panelinde görünmediği için bu aşama kaydedilmiş varsayılan değerleri kullanır.
+**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. Naabu hız/timeout/retry ayarları ile Naabu üst süresi, RustScan ulimit/batch/sıra ayarları ile RustScan süresi yalnızca ilgili motorun ön tarama aşamasına uygulanır. Ardından Nmap servis ayrıntılarını toplar. Bu süreler Nmap aşamasını veya toplam çalışma süresini sınırlamaz. **Dengeli** profilde Nmap zamanlaması ve minimum hızı **T+X** olarak görünür. **Agresif** ve **Düşük iz** profillerinde bu alanlar **T** olarak görünür çünkü **X** kendi profil değerlerini kullanır.
 
 HTTPX ayarları da iki taramada geçerlidir. `X` taramasında HTTPX, Nmap aşaması tamamlandıktan sonra aynı oturumun açık portları üzerinde çalışır. Arayüz `--deep-json` kullanır; düz CLI `--deep` insan çıktısı yalnızca Nmap’i gösterir. HTTPX kurulu değilse derin tarama Nmap bilgisiyle devam eder. Önceki raporlardan HTTPX kaydı aktarılmaz.
 
@@ -506,6 +510,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.14 sürümündeki değişiklikler
+
+- **Fark** ekranı, Nmap’in zaman aşımı bildirdiği cihazları **Zaman aşımı** olarak gösterir. Bu kayıtlar için cihazın ağdan çıktığı veya portların kapandığı sonucu çıkarılmaz.
+- Derin tarama ilerleme ekranı ile CSV, JSON ve HTML raporları hız profilini ve süre sınırının durumunu gösterir.
+- Ayarlar panelindeki Nmap alanlarının **T** ve **T+X** etiketleri seçilen profile göre değişir. Süre sınırı açıklaması dar ekranlara da sığar.
 
 ### 3.9.13 sürümündeki değişiklikler
 

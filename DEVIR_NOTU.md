@@ -8,6 +8,11 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.14 · Kısmi sonuçlar ve rapor ayarları
+
+- Nmap’in açıkça zaman aşımı bildirdiği adresler `Inventory.unconfirmed` içinde `timed_out` işaretiyle saklanır. Fark ekranı hangi raporda sonuç eksik olduğunu belirtir. Hiç kaydı olmayan adresler için zaman aşımı varsayılmaz.
+- Arayüzde başlatılan derin taramanın hız profili ve süre sınırı tercihi `Inventory.deep_settings` ile korunur. Bu alan eski raporlarda boş kalır.
+
 ## 3.9.13 · Süre sınırları isteğe bağlı
 
 Kullanıcı, taramanın zaman aşımıyla kesilip veri kaybetmemesi için 3.9.12’de eklenen süre sınırlarının varsayılan kapalı olmasını istedi:

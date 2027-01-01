@@ -2,7 +2,22 @@
 from dataclasses import dataclass, field
 import re
 
-from .options import PORT_MODES, choice_label
+from .options import PORT_MODES, SPEED_PROFILES, choice_label
+
+
+@dataclass(frozen=True)
+class DeepSettings:
+    speed_profile: str
+    timeout_limits: bool
+
+    def __post_init__(self):
+        if self.speed_profile not in SPEED_PROFILES or type(self.timeout_limits) is not bool:
+            raise ValueError("Geçersiz derin tarama ayarları.")
+
+    @property
+    def label(self):
+        name = choice_label("speed_profile", self.speed_profile)
+        return f"Hız profili · {name} · Süre sınırı {'açık' if self.timeout_limits else 'kapalı'}"
 
 
 @dataclass(frozen=True)
@@ -54,9 +69,10 @@ class PortScope:
 class Inventory(list):
     """Keep the report scope even for an empty list or a filtered export."""
 
-    def __init__(self, devices=(), port_scope=None, metrics=None, route=None, *, unconfirmed=()):
+    def __init__(self, devices=(), port_scope=None, metrics=None, route=None, *, unconfirmed=(), deep_settings=None):
         super().__init__(devices)
         self.port_scope = port_scope
         self.metrics = metrics
         self.route = route
         self.unconfirmed = tuple(unconfirmed)
+        self.deep_settings = deep_settings

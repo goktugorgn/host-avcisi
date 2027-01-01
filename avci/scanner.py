@@ -11,6 +11,7 @@ import time
 from typing import Optional, Tuple
 
 from . import integration
+from .coverage import DeepSettings
 from .model import clean
 from .options import ScanOptions, httpx_args, option_args, shared_args, validate_options
 
@@ -29,6 +30,7 @@ class Plan:
     password: Optional[str] = None
     engine: str = ""
     report_route: str = ""
+    deep_settings: Optional[DeepSettings] = None
 
     @property
     def argv(self):
@@ -70,8 +72,8 @@ def deep_plan(ip, password=None, options=None):
         raise ValueError("Geçersiz IPv4 adresi veya CIDR. Örnek 192.168.1.50 veya 192.168.1.0/24") from None
     args = ["--deep", target]
     engine = "auto"
+    opts = validate_options(options) if options is not None else ScanOptions()
     if options is not None:
-        opts = validate_options(options)
         engine = opts.engine
         args += shared_args(opts, deep=True)
         args += httpx_args(opts)
@@ -84,7 +86,8 @@ def deep_plan(ip, password=None, options=None):
         if opts.timeout_limits:
             args.append("--timeout-limits")
     args.append("--deep-json")
-    return Plan(target, tuple(args), deep=True, password=password, engine=engine)
+    settings = DeepSettings(opts.speed_profile, opts.timeout_limits)
+    return Plan(target, tuple(args), deep=True, password=password, engine=engine, deep_settings=settings)
 
 
 def needs_password():

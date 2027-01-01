@@ -129,6 +129,7 @@ class Change:
     port_notes: Tuple[Tuple[str, str], ...] = ()
     os_changes: Tuple[Tuple[str, str], ...] = ()
     http_changes: Tuple[Tuple[int, str, str, str], ...] = ()
+    unavailable: str = ""
 
     @property
     def ip(self):
@@ -139,7 +140,8 @@ def select(devices, network):
     rows = sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
     unconfirmed = (h for h in getattr(devices, "unconfirmed", ()) if network is None or IPv4Address(h["ip"]) in network)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
-                     getattr(devices, "route", None), unconfirmed=unconfirmed)
+                     getattr(devices, "route", None), unconfirmed=unconfirmed,
+                     deep_settings=getattr(devices, "deep_settings", None))
 
 
 def _port_notes(old, new, previous, current):
@@ -211,9 +213,20 @@ def _http_changes(old, new):
 def compare(previous, current):
     before = {d.ip: d for d in previous}
     after = {d.ip: d for d in current}
+    def missing(report):
+        return {IPv4Address(h["ip"]): "Zaman aşımı" if h.get("timed_out") else "Doğrulanamadı"
+                for h in getattr(report, "unconfirmed", ())}
+
+    prior_missing, now_missing = missing(previous), missing(current)
     changes = []
     for ip in sorted(before.keys() | after.keys()):
         old, new = before.get(ip), after.get(ip)
+        if old is None and ip in prior_missing:
+            changes.append(Change(prior_missing[ip], old, new, unavailable="Önceki rapor"))
+            continue
+        if new is None and ip in now_missing:
+            changes.append(Change(now_missing[ip], old, new, unavailable="Güncel rapor"))
+            continue
         versions = _version_changes(old, new)
         os_changes = _os_changes(old, new)
         http_changes = _http_changes(old, new)

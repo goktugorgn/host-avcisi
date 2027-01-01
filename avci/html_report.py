@@ -87,6 +87,8 @@ def write_html(out, devices, network, services):
         for key, value in route.details():
             out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
         out.write("</dl></section>")
+    if getattr(devices, "deep_settings", None):
+        out.write(f'<p class="hint">{escape(devices.deep_settings.label)}</p>')
     profile = getattr(devices, "port_scope", None)
     if profile:
         out.write(f'<p class="hint">Port profili · {escape(profile.label)}</p>'

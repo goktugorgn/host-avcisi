@@ -4,7 +4,7 @@ from pathlib import Path
 import textwrap
 
 from .model import clean
-from .options import (DEEP_ONLY_FIELDS, FIELD_SPECS, SHARED_FIELDS, ScanOptions, choice_label,
+from .options import (DEEP_ONLY_FIELDS, FIELD_SPECS, NMAP_FIELDS, SHARED_FIELDS, ScanOptions, choice_label,
                       sections_for, validate_options)
 from .widgets import (ACCENT, DIM, ENTER, ERROR, FIELD, NORMAL, PANEL, PORT, SELECT,
                       Canvas, Editor)
@@ -278,6 +278,7 @@ def scan_settings(screen, options):
             focused = key == focus
             applies = ("PTX" if key == "route_mode" else
                        "X" if key in DEEP_ONLY_FIELDS else
+                       "T" if key in NMAP_FIELDS and values["speed_profile"] != "balanced" else
                        "T+X" if key in SHARED_FIELDS else "T")
             c.put(y, 2, applies, ACCENT if applies != "T" else DIM, 3, focused)
             c.put(y, 7, label, ACCENT if focused else DIM, value_x - 8)
@@ -301,8 +302,10 @@ def scan_settings(screen, options):
         elif focus == "speed_profile":
             c.put(c.height - 4, 2, SPEED_HINTS[values["speed_profile"]], ACCENT, c.w - 4)
         elif focus == "timeout_limits":
-            c.put(c.height - 4, 2, "X · Kapalı: süre sınırı yok. Açık: profile göre script/host sınırı.",
+            c.put(c.height - 4, 2, "X · Açıkken profil, betik ve cihaz sürelerini sınırlar.",
                   ACCENT, c.w - 4)
+        elif focus in NMAP_FIELDS and values["speed_profile"] != "balanced":
+            c.put(c.height - 4, 2, "Yalnız T · X için seçilen hız profili geçerli.", ACCENT, c.w - 4)
         elif focus == "nse_profile":
             c.put(c.height - 4, 2, NSE_HINTS[values["nse_profile"]], ACCENT, c.w - 4)
         elif values["port_mode"] == "well_known":

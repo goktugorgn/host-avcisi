@@ -38,7 +38,8 @@ def parse_xml(xml_text, target):
     hosts = []
     for host in root.findall("host"):
         status = host.find("status")
-        if status is not None and status.get("state") not in (None, "up"):
+        timed_out = host.get("timedout", "").lower() in ("true", "1", "yes")
+        if not timed_out and status is not None and status.get("state") not in (None, "up"):
             continue
         addresses = host.findall("address")
         ip = next((address.get("addr") for address in addresses
@@ -116,6 +117,8 @@ def parse_xml(xml_text, target):
             "extra_ports": groups,
             "scripts": host_scripts,
         }
+        if timed_out:
+            entry["timed_out"] = True
         # The key is present only when Nmap actually ran OS detection, so an
         # older report without OS data is distinguishable from "no match".
         if os_node is not None:
@@ -140,7 +143,8 @@ def merge_reports(xml_paths, target):
         raw = Path(path).read_text(encoding="utf-8", errors="replace")
         for host in parse_xml(raw, target)["hosts"]:
             previous = by_ip.get(host["ip"])
-            if previous is None or len(host.get("ports", [])) > len(previous.get("ports", [])):
+            if previous is None or (not host.get("timed_out"), len(host["ports"])) > (
+                    not previous.get("timed_out"), len(previous["ports"])):
                 by_ip[host["ip"]] = host
     hosts = sorted(by_ip.values(), key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
     return {"target": str(target), "hosts": hosts}
@@ -256,6 +260,9 @@ def devices_from_report(report):
             ip = IPv4Address(str(host.get("ip", "")))
         except ValueError:
             continue
+        if host.get("timed_out"):
+            unconfirmed.append(host)
+            continue
         ports = tuple(sorted({int(port["port"]) for port in host.get("ports", [])
                               if int(port.get("port", 0)) > 0}))
         name = clean(host.get("hostname") or "")
@@ -312,6 +319,7 @@ def validate_saved_host(host, ip, ports):
         return isinstance(scripts, dict) and all(isinstance(v, str) for v in scripts.values())
 
     if (not isinstance(host, dict) or host.get("ip") != str(ip)
+            or not isinstance(host.get("timed_out", False), bool)
             or not isinstance(host.get("ports"), list)
             or not valid_scripts(host.get("scripts", {}))):
         raise ValueError("Derin raporun cihaz bilgisi geçersiz.")
@@ -325,7 +333,7 @@ def validate_saved_host(host, ip, ports):
         if item.get("state", "open") != "open":
             raise ValueError("Açık port listesinde farklı bir durum var.")
         numbers.add(item["port"])
-    if numbers != set(ports):
+    if ports is not None and numbers != set(ports):
         raise ValueError("Derin rapor ile cihazın port listesi uyuşmuyor.")
     other, groups = host.get("other_ports", []), host.get("extra_ports", [])
     if not isinstance(other, list) or not isinstance(groups, list):
@@ -476,5 +484,7 @@ def state_rows(host):
 
 def unconfirmed_rows(devices):
     for host in getattr(devices, "unconfirmed", ()):
+        if host.get("timed_out"):
+            yield host["ip"], "Zaman aşımı · Sonuç eksik"
         for port, state in state_rows(host):
             yield host["ip"], f"{port} · {state}"
