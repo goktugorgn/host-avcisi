@@ -93,6 +93,7 @@ class Panel:
     def update(self, output, now):
         if self.analysis:
             phase, count = self.analysis.phase, self.analysis.processed
+            discovery = self.analysis.discovery
             active = self.analysis.active
             task = self.analysis.task
             self.analysis.poll(now)
@@ -101,8 +102,10 @@ class Panel:
             if self.analysis.active and new_device:
                 self.event(now, "Aktif cihaz · " + self.analysis.active)
             new_task = current and (new_device or not task or current.name != task.name)
-            if phase != self.analysis.phase or new_task:
+            if phase != self.analysis.phase or new_task or discovery is not self.analysis.discovery:
                 self.event(now, self.phase())
+            if self.analysis.discovery:
+                self.changed = max(self.changed, self.analysis.discovery.changed)
             if count != self.analysis.processed or task != current:
                 self.changed = now
         if self.pid and now >= self.sample_at:
@@ -128,6 +131,8 @@ class Panel:
         return self.tools or "Motor doğrulanamadı"
 
     def phase(self):
+        if self.analysis and self.analysis.discovery:
+            return "Ön keşif · " + self.analysis.discovery.engine
         if self.analysis and self.analysis.task:
             task = self.analysis.task
             return f"Nmap · {task.percent} · {task.name}"
@@ -154,9 +159,9 @@ class Panel:
         if self.analysis:
             height, cols = screen.getmaxyx()
             narrow = cols < 54
-            counts, issues, timing = self.analysis.rows(now, narrow)
-            live.extend([(counts, NORMAL), (issues, WARN if self.analysis.timeout or self.analysis.unknown else DIM),
-                         (timing, ACCENT)])
+            first, second, third = self.analysis.rows(now, narrow)
+            warning = self.analysis.timeout or self.analysis.unknown
+            live.extend([(first, NORMAL), (second, WARN if warning else DIM), (third, ACCENT)])
             if active:
                 if height >= 13:
                     live.append(("Aktif cihaz · " + active, GOOD))

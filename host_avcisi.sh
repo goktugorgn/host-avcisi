@@ -715,7 +715,6 @@ deep_with_engine() {
     exit 1
   fi
   local work_dir raw map xml_list host ports xml rc
-  panel_event discovery
   work_dir="$(mktemp -d "$RUN_DIR/deep.XXXXXX")"
   raw="$work_dir/ports.txt"
   map="$work_dir/hosts.tsv"
@@ -736,6 +735,7 @@ deep_with_engine() {
     if [[ "$(uname -s)" == "Linux" && "$EUID" -eq 0 ]]; then
       rs_args+=(--scan-type syn)
     fi
+    panel_event "discovery rustscan ${work_dir##*/}"
     set +e
     run_with_timeout_capture "$RUSTSCAN_HARD_TIMEOUT" "$raw" rustscan "${rs_args[@]}" 2>/dev/null
     rc=$?
@@ -751,9 +751,19 @@ deep_with_engine() {
       exit 1
     fi
     local -a naabu_args=(-host "$target" -p "$PORTS" -rate "$RATE"
-                         -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json -silent)
+                         -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json)
+    local status_log=/dev/null
+    if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 && "$NAABU_PROGRESS" == 1 ]] &&
+       [[ "$(naabu -h 2>&1)" == *"-metrics-port"* ]]; then
+      # Naabu announces the actual loopback port on stderr, including port conflicts.
+      naabu_args+=(-metrics-port 63636)
+      status_log="$work_dir/naabu.log"
+    else
+      naabu_args+=(-silent)
+    fi
+    panel_event "discovery naabu ${work_dir##*/}"
     set +e
-    run_with_timeout_capture "${NAABU_HARD_TIMEOUT:-450}" "$raw" naabu "${naabu_args[@]}" 2>/dev/null
+    run_with_timeout_capture "${NAABU_HARD_TIMEOUT:-450}" "$raw" naabu "${naabu_args[@]}" 2>"$status_log"
     rc=$?
     set -e
     if [[ "$rc" -ne 0 && ! -s "$raw" ]]; then

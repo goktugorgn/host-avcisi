@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.23-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.24-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.23
+# Host Avcısı 3.9.24
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -80,6 +80,8 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 - **Betik** sekmesi yerel adres seçimini, otomatik maske önerisini, ping kontrolünü ve rapor filtrelerini bir araya getirir.
 - **Canlı durum paneli** geniş terminalde çalışan araçları ve seçilen ayarları yan yana, dar terminalde alt alta gösterir. **D** ayar ayrıntılarını, **L** son olayları, **H** yardımı açıp kapatır. **Esc** veya **Q** işlemi iptal eder. Ana ekranda **I** kapalıysa panel sade görünümle açılır.
 - **Seçilen motor** tarama başlatılırken istenen tercihtir. **Çalışan** satırı yalnızca bu betiğin alt süreçlerinde gözlenen araçları gösterir. Yerel süreçler saniyede bir örneklendiğinden çok kısa süren veya erişilemeyen araçlar görünmeyebilir. Ping tamamlanan adresleri, normal ve düşük trafik taramaları betiğin bildirdiği aşamayı gösterir. Derin taramada gözlenen araca göre aşama gösterilir. Aşama numarası kalan süreyi ölçmez.
+- **Naabu ön keşfi** sırasında **I** açıkken desteklenen Naabu sürümleri geçici bir yerel metrik servisi açar. Panel yalnızca o çalıştırmanın duyurduğu yerel adresten saniyede bir sayaç okur. Yüzde, Naabu’nun paket sayacının bildirdiği toplama oranıdır. **ETA** son ölçümlerin hızına göre hesaplanan ön keşif süresidir. Sonraki cihaz analizini kapsamaz. Sayaçlar alınamazsa veya yeterli ilerleme yoksa süre alanında **—** görünür.
+- **RustScan ön keşfi** sırasında panel geçen süreyi, açık port bildirilen cihaz sayısını ve benzersiz IP–port çifti sayısını gösterir. Bu sonuçlar toplam iş miktarını göstermediği için yüzde ve süre tahmini verilmez.
 - **Derin tarama sayaçları** işlem durumu açıkken görünür. Ön keşif tamamlanınca toplam, analize alınan cihaz sayısıdır. Kalan sayıdan başarılı sonuçlar, açıkça bildirilen zaman aşımları ve belirsiz sonuçlar düşülür. Yüzde, işlenen kuyruk payıdır. En az üç işlem ve bir saniyelik ölçümden sonra ortalama işlem süresine göre **Analiz ETA** (dakika:saniye) gösterilir. Web ve rapor aşamaları bu tahmine dahil değildir.
 - **Nmap aşama ilerlemesi** derin taramada **I** açıkken görünür. Naabu veya RustScan sonrasında **Analiz ETA** tüm cihaz kuyruğunun kalan süresini gösterir. **Aktif cihaz** bölümünde ise yalnızca o IP için çalışan Nmap aşamasının yüzdesi ve süre tahmini yer alır. Uygulama iki saniyede bir durum bilgisi ister. Panel, Nmap’in son bildirdiği aşama adını, yüzdesini, kalan süreyi ve yerel bitiş saatini gösterir. Bu değerler yalnızca ilgili aşamayı kapsar. Yeni aşamada yüzde baştan başlayabilir. Bildirilmeyen değerler **—** olarak görünür.
 - **Toplu Nmap analizinde** panel tamamlanmış XML kayıtlarını geldikçe sayar. Adres sayısı cihaz sayısından ayrı gösterilir. Bilinmeyen toplam ve kalan için **?**, süre tahmini yapılamayan aşamalar için **—** görünür. Çıktı toplu yazılırsa sayaçlar da toplu güncellenir.
@@ -215,7 +217,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.23 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.24 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -548,6 +550,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.24 sürümündeki değişiklikler
+
+- Derin taramada **İşlem durumu** açıkken panel, Naabu’nun yerel paket sayaçlarından ön keşif yüzdesini hesaplar. Yeterli ölçüm varsa bu aşamanın tahmini kalan süresini de gösterir.
+- RustScan ön keşfinde geçen süre, açık port bildirilen cihaz sayısı ve benzersiz IP–port çifti sayısı canlı gösterilir.
+- Cihaz analizine geçildiğinde ön keşif bilgileri yerini genel kuyruk ve aktif cihazın Nmap ilerlemesine bırakır.
 
 ### 3.9.23 sürümündeki değişiklikler
 

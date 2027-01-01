@@ -36,7 +36,8 @@ class DeepEngineScriptTests(unittest.TestCase):
                      "exec \"$@\"\n")
         tool("rustscan", 'printf "%s\\n" "$*" >> "@LOG@"\n'
                           'echo "192.0.2.5:22"\necho "192.0.2.5:443"\n')
-        tool("naabu", 'printf "%s\\n" "$*" >> "@LOG@"\n'
+        tool("naabu", 'if [[ "$1" == "-h" ]]; then echo "-metrics-port"; exit 0; fi\n'
+                       'printf "%s\\n" "$*" >> "@LOG@"\n'
                        'echo \'{"ip":"192.0.2.5","port":22}\'\n'
                        'echo \'{"ip":"192.0.2.5","port":443}\'\n')
         tool("nmap", 'printf "%s\\n" "$*" >> "@LOG@"\n'
@@ -141,6 +142,16 @@ class DeepEngineScriptTests(unittest.TestCase):
             self.assertTrue(logs.joinpath("naabu.log").exists())
             self.assert_nmap_only_open_ports(logs)
             self.assertEqual(deep.parse_payload(result.stdout)["hosts"][0]["ip"], "192.0.2.5")
+
+    def test_naabu_progress_is_optional(self):
+        for panel, extra, metrics in ((True, (), True), (False, (), False),
+                                      (True, ("--no-progress",), False)):
+            with self.subTest(panel=panel, extra=extra), tempfile.TemporaryDirectory() as folder:
+                logs, _ = self.run_deep("naabu", Path(folder), extra, panel=panel)
+                args = (logs / "naabu.log").read_text().split()
+                self.assertEqual("-metrics-port" in args, metrics)
+                self.assertEqual("-silent" in args, not metrics)
+                self.assertIn("-json", args)
 
     def test_periodic_stats_only_when_panel_enabled(self):
         for engine in ("nmap", "naabu", "rustscan"):

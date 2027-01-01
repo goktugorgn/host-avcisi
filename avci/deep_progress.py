@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
+from .discovery_progress import DiscoveryProgress
 from .model import clean
 
 PHASES = {"discovery": "Ön keşif", "queue": "Cihaz analizi", "batch": "Toplu analiz",
@@ -61,6 +62,7 @@ class DeepProgress:
         self.journal = None
         self.offset = 0
         self.phase = ""
+        self.discovery = None
         self.addresses = IPv4Network(target, strict=False).num_addresses
         self.total = None
         self.complete = self.timeout = self.unknown = 0
@@ -152,6 +154,11 @@ class DeepProgress:
             return
         elif kind not in ("discovery", "web", "analyzed", "report"):
             return
+        self.discovery = None
+        if kind == "discovery":
+            engine, _, directory = value.partition(" ")
+            if engine in ("rustscan", "naabu") and re.fullmatch(r"deep\.[a-zA-Z0-9]+", directory):
+                self.discovery = DiscoveryProgress(engine, root / directory, now)
         if self.active:
             self.watch_xml()
         self.task = None
@@ -171,7 +178,9 @@ class DeepProgress:
                         break
                     self.offset = stream.tell()
                     self.consume(raw.decode("ascii", "replace").strip(), now)
-            if self.xml:
+            if self.discovery:
+                self.discovery.poll(now)
+            elif self.xml:
                 self.read_xml(now)
         except (ET.ParseError, LookupError):
             # Stop displaying an invalid stream, but keep listening for its final result.
@@ -181,6 +190,8 @@ class DeepProgress:
             return
 
     def rows(self, now, narrow=False):
+        if self.discovery:
+            return self.discovery.rows(now, narrow)
         remaining = None if self.total is None else max(0, self.total - self.processed)
         total = "?" if self.total is None else self.total
         left = "?" if remaining is None else remaining

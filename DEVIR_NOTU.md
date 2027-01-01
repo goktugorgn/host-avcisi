@@ -8,6 +8,10 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.24 · Ön keşif ilerlemesi
+
+`avci/discovery_progress.py` Naabu’nun o çalıştırma için duyurduğu yerel metrik adresini okur. Panel, paket sayaçlarından ilerleme yüzdesini ve son ölçümlerden süre tahminini hesaplar. RustScan için yalnızca tamamlanmış çıktı satırlarındaki benzersiz cihazları ve IP–port çiftlerini sayar. Motor veya aşama değiştiğinde önceki ölçümler temizlenir.
+
 ## 3.9.23 · Aktif cihazın Nmap ilerlemesi
 
 Naabu veya RustScan sonrasında `avci/deep_progress.py`, `active` olayıyla birlikte ilgili cihazın XML akışını izler. Genel sayaçlar yalnızca `result` veya `failed` olayı geldiğinde güncellenir. Böylece panel aynı cihazı iki kez saymaz. Cihaz değişiminde ve sonraki aşamalara geçişte önceki cihazın süre bilgisi temizlenir.
