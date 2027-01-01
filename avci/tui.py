@@ -75,6 +75,9 @@ def _display_change(item, ping_change):
         port, old, new = item.version_changes[0]
         extra = len(item.version_changes) - 1
         return f"{port}  {old or '—'} → {new or '—'}" + (f"  (+{extra})" if extra else "")
+    if item.os_changes and item.old and item.new and item.old.ports == item.new.ports:
+        old, new = item.os_changes[0]
+        return f"İşletim sistemi  {old} → {new}"
     return f"{value(item.old)} → {value(item.new)}"
 
 
@@ -879,6 +882,8 @@ class App:
                     lines.append(("Önce açık" if item.old else "Şimdi açık", device.services))
             lines.extend((port, f"Sürüm  {a or '—'}  →  {b or '—'}")
                          for port, a, b in item.version_changes)
+            lines.extend(("İşletim sistemi", f"{a}  →  {b}")
+                         for a, b in item.os_changes)
             for label, report in (("Önceki kapsam", self.baseline), ("Güncel kapsam", self.devices)):
                 profile = getattr(report, "port_scope", None)
                 if profile:

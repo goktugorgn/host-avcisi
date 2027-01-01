@@ -1,4 +1,5 @@
 """Exercise completed tool outputs only, without network access."""
+from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
@@ -55,6 +56,60 @@ class ReportDetailsTests(unittest.TestCase):
         for item in (True, {"port": 80, "url": "test", "status_code": "bad"}, {"port": 90000, "url": ""}):
             with self.assertRaises(ValueError):
                 reports.from_row({"ip": "192.0.2.1", "web_services": [item]}, False)
+
+    def test_deep_report_keeps_same_session_httpx_services(self):
+        xml = """<nmaprun><host><status state="up"/>
+        <address addr="192.0.2.1" addrtype="ipv4"/><ports>
+        <port protocol="tcp" portid="8080"><state state="open"/>
+        <service name="http" product="Apache httpd" version="2.4"/>
+        <script id="http-title" output="Nmap Baslik"/></port>
+        <port protocol="tcp" portid="8443"><state state="open"/>
+        <service name="https" tunnel="ssl"/>
+        <script id="ssl-cert" output="Subject: commonName=nmap.invalid"/></port>
+        </ports></host></nmaprun>"""
+        rows = [
+            {"input": "http://192.0.2.1:8080", "url": "http://192.0.2.1:8080",
+             "status_code": 200, "title": "Uygulama", "tech": ["React"]},
+            {"input": "https://192.0.2.1:8443", "url": "https://192.0.2.1:8443/login",
+             "status_code": 403, "title": "Yönetim", "tech": ["nginx"],
+             "tls": {"subject_cn": "portal.invalid"}},
+        ]
+        tsv = self.folder / "deep-web.tsv"
+        with tsv.open("w") as stream:
+            web.write_summary(io.StringIO("\n".join(json.dumps(row) for row in rows)), stream)
+        xml_path = self.folder / "deep.xml"
+        xml_path.write_text(xml)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            bridge.deep_finish(str(xml_path), "192.0.2.1", web_path=str(tsv))
+        payload = deep.parse_payload(output.getvalue())
+        services = payload["hosts"][0]["web_services"]
+        self.assertEqual([(item["port"], item["status_code"]) for item in services],
+                         [(8080, 200), (8443, 403)])
+        device = deep.devices_from_report(payload)[0]
+        self.assertEqual(device.title, "Uygulama · Yönetim")
+        self.assertEqual(device.tls, "portal.invalid")
+        self.assertEqual(device.tech, "React · nginx")
+        self.assertEqual(len(device.web_services), 2)
+        self.assertNotIn("web_services", device.deep_host)
+        web_section = deep.deep_device_sections(device.deep_host, device)[-1]
+        self.assertEqual(web_section[0], "WEB SERVİSLERİ · HTTPX")
+        web_rows = dict(web_section[1])
+        self.assertEqual(web_rows["8443 · HTTP 403"],
+                         "https://192.0.2.1:8443/login  ·  Yönetim  ·  nginx  ·  TLS · portal.invalid")
+        for fmt in ("CSV", "JSON"):
+            loaded = reports.load(reports.save(self.folder, fmt, [device]))
+            self.assertEqual(loaded[0].web_services, device.web_services)
+            self.assertEqual(loaded[0].deep_host, device.deep_host)
+        html = reports.save(self.folder, "HTML", [device]).read_text()
+        for text in ("HTTP 403", "portal.invalid", "Yönetim", "Uygulama"):
+            self.assertIn(text, html)
+        fallback = json.loads(json.dumps(payload))
+        fallback["hosts"][0]["web_services"] = [
+            {"url": "http://192.0.2.1:8080", "port": 8080, "status_code": 200}]
+        device = deep.devices_from_report(fallback)[0]
+        self.assertEqual(device.title, "Nmap Baslik")
+        self.assertEqual(device.tls, "nmap.invalid")
 
     def test_open_closed_and_grouped_states_are_separate(self):
         xml = """<nmaprun><host><address addrtype="ipv4" addr="192.0.2.1"/><ports>

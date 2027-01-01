@@ -16,7 +16,7 @@ XML = """<?xml version="1.0"?>
 
 
 class DeepEngineScriptTests(unittest.TestCase):
-    def run_deep(self, engine, folder):
+    def run_deep(self, engine, folder, extra_args=()):
         binary = folder / "bin"
         binary.mkdir(exist_ok=True)
         logs = folder / "logs"
@@ -48,10 +48,31 @@ class DeepEngineScriptTests(unittest.TestCase):
                       '  printf \'%s\\n\' \'<nmaprun><host><status state="up"/><address addr="192.0.2.5" addrtype="ipv4"/><ports>\' >> "$xml"\n'
                       '  printf \'%s\\n\' \'<port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="9.6"/></port>\' >> "$xml"\n'
                       '  printf \'%s\\n\' \'<port protocol="tcp" portid="443"><state state="open"/><service name="https" product="nginx" version="1.25"/></port>\' >> "$xml"\n'
-                      '  printf \'%s\\n\' \'</ports></host></nmaprun>\' >> "$xml"\n'
+                      '  printf \'%s\\n\' \'</ports>\' >> "$xml"\n'
+                      '  os_flag=0\n'
+                      '  for arg in "$@"; do if [[ "$arg" == "-O" ]]; then os_flag=1; fi; done\n'
+                      '  if [[ "$os_flag" -eq 1 ]]; then\n'
+                      '    printf \'%s\\n\' \'<os><osmatch name="Linux 5.15" accuracy="96" line="1"><osclass type="general purpose" vendor="Linux" osfamily="Linux" osgen="5.X" accuracy="96"/></osmatch></os>\' >> "$xml"\n'
+                      '  fi\n'
+                      '  printf \'%s\\n\' \'</host></nmaprun>\' >> "$xml"\n'
                       'fi\n'
                       'echo "Nmap done: 1 IP address (1 host up) scanned in 0.30 seconds"\n'
                       'echo "           Raw packets sent: 35 (1.540KB) | Rcvd: 22 (880B)"\n')
+        httpx_body = (
+            'printf "%s\\n" "$*" >> "@LOG@"\n'
+            'urls=""\n'
+            'prev=""\n'
+            'for arg in "$@"; do if [[ "$prev" == "-l" ]]; then urls="$arg"; fi; prev="$arg"; done\n'
+            'if [[ -n "$urls" ]]; then\n'
+            '  while IFS= read -r url; do\n'
+            '    case "$url" in\n'
+            '      https://192.0.2.5) printf \'%s\\n\' \'{"input":"https://192.0.2.5","url":"https://192.0.2.5","status_code":200,"title":"Portal","tech":["nginx"],"tls":{"subject_cn":"portal.example"}}\' ;;\n'
+            '    esac\n'
+            '  done < "$urls"\n'
+            'fi\n'
+        )
+        tool("httpx", httpx_body)
+        tool("httpx-toolkit", httpx_body)
         tool("osascript", "exit 0\n")
         scratch = folder / "temporary files"
         scratch.mkdir()
@@ -59,7 +80,8 @@ class DeepEngineScriptTests(unittest.TestCase):
                    PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
                    HOST_AVCISI_SUDO_STDIN="1")
         result = subprocess.run(
-            [str(integration.SCRIPT), "--deep", "192.0.2.5", "--deep-json", "--engine", engine],
+            [str(integration.SCRIPT), "--deep", "192.0.2.5", "--deep-json", "--engine", engine,
+             *extra_args],
             cwd=str(integration.ROOT), env=env, input="pw\n", capture_output=True,
             text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -71,12 +93,22 @@ class DeepEngineScriptTests(unittest.TestCase):
         self.assertEqual(metrics.nmap_raw_sent_bytes, 1540)
         return logs, result
 
+    def httpx_log(self, logs):
+        for name in ("httpx-toolkit.log", "httpx.log"):
+            path = logs / name
+            if path.exists():
+                return path.read_text()
+        self.fail("HTTPX was not invoked")
+
     def assert_nmap_only_open_ports(self, logs):
         nmap_lines = logs.joinpath("nmap.log").read_text().splitlines()
         deep_line = next(line for line in nmap_lines if "-oX" in line)
         self.assertIn("-p 22,443", deep_line)
         self.assertIn("-sV", deep_line)
         self.assertIn("--script", deep_line)
+        self.assertIn("-T4", deep_line)
+        self.assertIn("--min-rate 500", deep_line)
+        self.assertNotIn("-O", deep_line.split())
 
     def test_rustscan_engine_pre_scans_then_nmap_enriches(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -111,6 +143,77 @@ class DeepEngineScriptTests(unittest.TestCase):
     def test_direct_nmap_includes_metrics(self):
         with tempfile.TemporaryDirectory() as temp:
             self.run_deep("nmap", Path(temp))
+
+    def test_deep_runs_httpx_on_this_sessions_open_web_ports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logs, result = self.run_deep("rustscan", Path(temp))
+            httpx_args = self.httpx_log(logs).splitlines()[-1]
+            self.assertIn("-silent", httpx_args)
+            self.assertIn("-json", httpx_args)
+            self.assertIn("-title", httpx_args)
+            self.assertIn("-status-code", httpx_args)
+            self.assertIn("-tech-detect", httpx_args)
+            self.assertIn("-tls-grab", httpx_args)
+            self.assertIn("-l ", httpx_args)
+            payload = deep.parse_payload(result.stdout)
+            services = payload["hosts"][0]["web_services"]
+            self.assertEqual(services[0]["url"], "https://192.0.2.5")
+            self.assertEqual(services[0]["port"], 443)
+            self.assertEqual(services[0]["status_code"], 200)
+            self.assertEqual(services[0]["title"], "Portal")
+            self.assertEqual(services[0]["tech"], "nginx")
+            self.assertEqual(services[0]["tls"], "portal.example")
+            devices = deep.devices_from_report(payload)
+            self.assertEqual(devices[0].title, "Portal")
+            self.assertEqual(devices[0].tech, "nginx")
+            self.assertEqual(devices[0].tls, "portal.example")
+            self.assertNotIn("web_services", devices[0].deep_host)
+
+    def test_deep_no_intel_skips_httpx(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logs, result = self.run_deep("rustscan", Path(temp), extra_args=["--no-intel"])
+            self.assertFalse((logs / "httpx.log").exists())
+            self.assertFalse((logs / "httpx-toolkit.log").exists())
+            self.assertNotIn("web_services", deep.parse_payload(result.stdout)["hosts"][0])
+
+    def test_deep_forwards_naabu_tuning_and_nmap_timing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logs, result = self.run_deep("naabu", Path(temp), extra_args=[
+                "--rate", "111", "--naabu-timeout", "456", "--naabu-retries", "2",
+                "--nmap-timing", "3", "--nmap-min-rate", "250"])
+            naabu_args = logs.joinpath("naabu.log").read_text().splitlines()[-1]
+            for token in ("-rate 111", "-timeout 456", "-retries 2"):
+                self.assertIn(token, naabu_args)
+            nmap_line = next(line for line in logs.joinpath("nmap.log").read_text().splitlines()
+                             if "-oX" in line)
+            self.assertIn("-T3", nmap_line)
+            self.assertIn("--min-rate 250", nmap_line)
+            self.assertEqual(result.returncode, 0)
+
+    def test_deep_forwards_rustscan_tuning(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logs, result = self.run_deep("rustscan", Path(temp), extra_args=[
+                "--rustscan-ulimit", "3000", "--rustscan-batch-size", "64",
+                "--rustscan-scan-order", "random"])
+            rustscan_args = logs.joinpath("rustscan.log").read_text().splitlines()[-1]
+            for token in ("--ulimit 3000", "-b 64", "--scan-order random"):
+                self.assertIn(token, rustscan_args)
+            self.assertEqual(result.returncode, 0)
+
+    def test_os_detect_flag_adds_nmap_o_and_structured_guess(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logs, result = self.run_deep("nmap", Path(temp), extra_args=["--os-detect"])
+            nmap_line = next(line for line in logs.joinpath("nmap.log").read_text().splitlines()
+                             if "-oX" in line)
+            self.assertIn(" -O ", f" {nmap_line} ")
+            self.assertIn("--osscan-guess", nmap_line)
+            payload = deep.parse_payload(result.stdout)
+            self.assertEqual(payload["hosts"][0]["os"][0]["name"], "Linux 5.15")
+            self.assertEqual(payload["hosts"][0]["os"][0]["accuracy"], 96)
+            devices = deep.devices_from_report(payload)
+            sections = deep.deep_device_sections(deep.hosts_by_ip(payload)["192.0.2.5"],
+                                                 devices[0])
+            self.assertEqual(dict(sections[1][1])["Tahmin"], "Linux 5.15 · %96 güven")
 
 
 if __name__ == "__main__":

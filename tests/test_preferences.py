@@ -51,3 +51,12 @@ class PreferenceTests(unittest.TestCase):
         self.assertFalse(app.options.intel)
         self.assertEqual(preferences.load(self.path), ScanOptions())
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_older_settings_without_os_detect_load_with_it_off(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps({"engine": "nmap", "intel": False, "rate": "500"}))
+        options = preferences.load(self.path)
+        self.assertEqual(options.engine, "nmap")
+        self.assertFalse(options.intel)
+        self.assertEqual(options.rate, "500")
+        self.assertFalse(options.os_detect)

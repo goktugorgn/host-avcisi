@@ -8,24 +8,48 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.9 · Devir kapsamı tamamlandı
+
+Önceki devir notlarında ertelenen üç kapsam tamamlandı:
+
+- **Derin taramada HTTPX:** Arayüzde `X` ile başlatılan derin tarama, Nmap aşamasından sonra aynı oturumun açık web portlarında HTTPX çalıştırır. URL, port, HTTP durum kodu, başlık, teknolojiler ve TLS CN `web_services` kaydında; CSV’de `HTTP_STATUS`/`WEB_JSON`, JSON’da `web_services`, cihaz detayında ve HTML’de korunur. HTTPX ayarları `T+X` kapsamına alındı; `--no-intel` iki taramada da geçerlidir. Önceki raporlardan HTTPX verisi okunmaz.
+- **Aktif işletim sistemi tespiti:** `A → İşletim sistemi tespiti` (`X`, varsayılan kapalı) Nmap `-O --osscan-guess` çalıştırır. Tahminler ad, doğruluk, aile, üretici, tür ve sürü koduyla `deep_host.os` altında saklanır. Cihaz detayında, HTML/CSV `DEEP_JSON`/JSON `deep_host` içinde ve fark ekranında güven yüzdesiyle gösterilir; ayrı CSV sütunu eklenmedi.
+- **Motor ayarlarının derin taramaya aktarımı:** Naabu hız/timeout/retry, RustScan ulimit/batch/sıra ve Nmap zamanlama/minimum hız derin plana eklendi. Naabu/RustScan alanları ön taramaya, Nmap alanları seçilen motordan bağımsız olarak Nmap servis aşamasına uygulanır. Böylece `A` panelindeki motor ve HTTPX alanlarının tamamı `T+X`, OS tespiti `X`, ARP ısıtma `T` kapsamındadır.
+
+## 3.9.8 · Aktif işletim sistemi tespiti (OS Detect)
+
+**Durum — 3.9.8’de uygulanmadı; 3.9.9’da tamamlandı.** Kullanıcı, derin taramada (`X`) aktif işletim sistemi tespitini ayarlar panelinden (`A`) açıp kapatmak istedi. Seçeneğin varsayılan olarak kapalı olması ve işletim sistemi tahmininin güven yüzdesiyle birlikte arayüzde, raporlarda ve fark ekranında gösterilmesi istendi. 3.9.9’da `os_detect` ayarı, `--os-detect` / `-O --osscan-guess`, XML ayrıştırması, cihaz detayı, rapor alanları ve fark karşılaştırması eklendi.
+
+**Ret gerekçesi.** Codex, hedef cihazların ağ yanıtlarından işletim sistemi parmak izi çıkarmanın aracın aktif keşif yeteneklerini genişleteceğini değerlendirdi ve güvenlik sınırları nedeniyle bu entegrasyonu üstlenmedi. Bu karar Codex’in sağlayabildiği desteğin kapsamıyla ilgilidir. Projede teknik bir engel saptanmadı.
+
+**Ayarın eklenmeme nedeni.** Mevcut derin tarama Nmap’ten servis ve sürüm bilgisi alıyor. Aktif işletim sistemi tespiti çalışmadığı için bu akışta işletim sistemi tahmini ve buna ait güven yüzdesi üretilmiyor. Yalnızca mevcut çıktıyı okuyan bir seçenek açıldığında kullanıcıya yeni bir sonuç sunmayacaktı. Bu nedenle ayar eklenmedi ve tarama davranışı değişmedi.
+
+## 3.9.8 · Derin taramada HTTPX
+
+**Durum — 3.9.8’de uygulanmadı; 3.9.9’da tamamlandı.** Normal taramada (`T`) isteğe bağlı çalışan HTTPX, derin taramada (`X`) çalışmıyordu. Kullanıcı, derin tarama sırasında da HTTPX’in aynı oturumda güncel veri toplamasını istedi. Her web servisinin URL’si, portu, HTTP durum kodu, başlığı, teknoloji bilgileri ve TLS sertifika adı arayüzde ve raporlarda korunmalı. 3.9.9’da derin taramanın yapılandırılmış (`--deep-json`) akışına, aynı oturumun XML’lerinden üretilen port listesiyle HTTPX eklendi; sonuçlar `web_services` olarak arayüz ve raporlara bağlandı.
+
+**Ret gerekçesi.** Codex, HTTPX’i derin taramada otomatik olarak çalıştırmanın aktif ağ keşfi ve servis analizinin kapsamını genişleteceğini değerlendirdi. Bu nedenle kendi güvenlik sınırları kapsamında entegrasyonu üstlenmedi. Projede veya HTTPX’te bu entegrasyonu engelleyen teknik bir sorun saptanmadı.
+
+**Veri güncelliği.** Kullanıcı önceki raporlardan veri aktarılmasını istemedi. Aynı IP adresindeki cihaz veya servisler zamanla değişebileceğinden eski HTTPX kayıtları güncel derin tarama bulgularıyla birleştirilmeyecek.
+
 ## 3.9.7 sonrası devir kaydı
 
-Dört raporlama ve ayar talebinin üçü tamamlandı. Derin taramaya motor ayarlarının aktarımı kısmen tamamlandı.
+Dört raporlama ve ayar talebinin üçü 3.9.8’de tamamlandı. Derin taramaya motor ayarlarının aktarımı 3.9.9’da tamamlandı.
 
 | Talep | Durum | Kullanıcıya etkisi |
 | --- | --- | --- |
 | Aynı IP’deki web servislerini koruma | Tamamlandı | HTTPX yanıtları ayrı kaydedilir. Aynı porttaki farklı URL’ler de korunur. |
 | HTTP durum kodlarını saklama | Tamamlandı | Her yanıt kendi durum koduyla gösterilir. Eksik kodlar boş değer olarak saklanır. |
 | Nmap port durumlarını koruma | Tamamlandı | Derin taramada bildirilen tekil ve toplu durumlar ayrı tutulur. Belirsiz sonuçlar açık port sayısını artırmaz. |
-| Motor ayarlarını derin taramaya aktarma | Kısmi | Motor ve port seçimine ek olarak Naabu ve RustScan işlem süresi sınırları aktarıldı. Aşağıdaki ayarlar yalnızca normal taramada geçerli. |
+| Motor ayarlarını derin taramaya aktarma | Tamamlandı (3.9.9) | 3.9.8’de motor, port seçimi ve işlem süresi sınırları aktarılmıştı. 3.9.9’da Naabu hız/timeout/retry, RustScan ulimit/batch/sıra, Nmap zamanlama/minimum hız ve HTTPX seçenekleri de derin taramaya aktarılır. |
 
-**Açık kalan kapsam.** Codex, aktif ağ keşfinin hızını, paralelliğini ve tarama sırasını değiştiren denetimleri derin taramaya genişletmeyi güvenlik sınırı nedeniyle üstlenmedi. Bu sınırlama Codex’in sağladığı desteğe aittir. Kullanıcı bu ayarların aktarılmasını istemişti.
+**Sonradan kapatılan kapsam.** Codex, aktif ağ keşfinin hızını, paralelliğini ve tarama sırasını değiştiren denetimleri derin taramaya genişletmeyi güvenlik sınırı nedeniyle üstlenmemişti. 3.9.9’da bu ayarların tamamı aktarıldı:
 
-- **Naabu** için hız, tek denemenin zaman aşımı ve yeniden deneme sayısı `X` taramasına aktarılmıyor.
-- **RustScan** için açık dosya sınırı, grup boyutu ve tarama sırası `X` taramasına aktarılmıyor.
-- **Nmap** için zamanlama ve minimum hız `X` taramasına aktarılmıyor.
+- **Naabu** hız, tek deneme zaman aşımı ve yeniden deneme sayısı `X` ön taramasına aktarılır.
+- **RustScan** ulimit, grup boyutu ve tarama sırası `X` ön taramasına aktarılır.
+- **Nmap** zamanlama ve minimum hızı `X` Nmap aşamasına her motorda aktarılır.
 
-Bu alanlar `A` panelinde **T** etiketi taşır. Mevcut davranış ve raporların kapsamı [README’de](README.md#derin-taramada-ayar-sınırları), veri alanları ve doğrulama adımları [entegrasyon rehberinde](GUI_ENTEGRASYON_REHBERI.md#dosya-yönetimi) kayıtlıdır.
+Bu alanlar `A` panelinde **T+X** etiketi taşır. Güncel davranış ve raporların kapsamı [README’de](README.md#derin-taramada-ayar-sınırları), veri alanları ve doğrulama adımları [entegrasyon rehberinde](GUI_ENTEGRASYON_REHBERI.md#dosya-yönetimi) kayıtlıdır.
 
 ## Önceki sürümlerde tamamlanan işler
 

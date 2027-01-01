@@ -11,6 +11,7 @@ from .metrics import ScanMetrics
 from .model import Device, clean
 from .roles import detail_rows
 from .services import hint
+from .web import WebService
 
 DEEP_MARKER = "__HOST_AVCISI_DEEP_JSON__"
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -85,7 +86,27 @@ def parse_xml(xml_text, target):
                                "reasons": [dict(reason.attrib) for reason in group.findall("extrareasons")]})
         host_scripts = {script.get("id") or "script": _script_text(script)
                         for script in host.findall("./hostscript/script")}
-        hosts.append({
+        os_node = host.find("os")
+        os_matches = []
+        if os_node is not None:
+            for match in os_node.findall("osmatch"):
+                name = clean(match.get("name") or "")
+                raw_accuracy = match.get("accuracy")
+                try:
+                    accuracy = int(raw_accuracy) if raw_accuracy not in (None, "") else None
+                except (TypeError, ValueError):
+                    accuracy = None
+                if accuracy is not None:
+                    accuracy = max(0, min(100, accuracy))
+                first_class = match.find("osclass")
+                properties = {}
+                for key, attribute in (("family", "osfamily"), ("vendor", "vendor"),
+                                       ("type", "type"), ("osgen", "osgen")):
+                    value = first_class.get(attribute) if first_class is not None else ""
+                    properties[key] = clean(value or "")
+                if name or any(properties.values()):
+                    os_matches.append({"name": name, "accuracy": accuracy, **properties})
+        entry = {
             "ip": ip,
             "hostname": hostname,
             "mac": mac_address.get("addr") if mac_address is not None else "",
@@ -94,7 +115,12 @@ def parse_xml(xml_text, target):
             "other_ports": other_ports,
             "extra_ports": groups,
             "scripts": host_scripts,
-        })
+        }
+        # The key is present only when Nmap actually ran OS detection, so an
+        # older report without OS data is distinguishable from "no match".
+        if os_node is not None:
+            entry["os"] = os_matches
+        hosts.append(entry)
     hosts.sort(key=lambda item: tuple(int(part) for part in item["ip"].split(".")))
     return {"target": str(target), "hosts": hosts}
 
@@ -192,6 +218,20 @@ def devices_from_report(report):
             if not states:
                 continue
         labels = details.port_labels(ports, name)
+        web_services = WebService.read_many(host.get("web_services", []))
+        title = http_title(host)
+        tls_name = certificate_cn(host)
+        tech = technology(host)
+        if web_services:
+            web_title = " · ".join(dict.fromkeys(s.title for s in web_services if s.title))
+            web_tls = " · ".join(dict.fromkeys(s.tls for s in web_services if s.tls))
+            web_tech = " · ".join(dict.fromkeys(s.tech for s in web_services if s.tech))
+            title = web_title or title
+            tls_name = web_tls or tls_name
+            tech = web_tech or tech
+        # web_services lives in its dedicated Device field and WEB_JSON column;
+        # keep DEEP_JSON focused on Nmap's observations.
+        deep_host = {key: value for key, value in host.items() if key != "web_services"}
         devices.append(Device(
             ip,
             name,
@@ -199,11 +239,12 @@ def devices_from_report(report):
             vendor,
             ports,
             "",
-            http_title(host),
-            certificate_cn(host),
+            title,
+            tls_name,
             labels,
-            technology(host),
-            deep_host=host,
+            tech,
+            deep_host=deep_host,
+            web_services=web_services,
         ))
     return Inventory(sorted(devices, key=lambda device: device.ip), PortScope.read(report.get("tcp_scope")),
                      ScanMetrics.read(report.get("scan_metrics")), unconfirmed=unconfirmed)
@@ -249,6 +290,18 @@ def validate_saved_host(host, ip, ports):
                 or any(not isinstance(r, dict) or not all(isinstance(v, str) for v in r.values())
                        for r in group["reasons"])):
             raise ValueError("Geçersiz Nmap durum özeti.")
+    if "os" in host:
+        entries = host["os"]
+        if not isinstance(entries, list):
+            raise ValueError("Geçersiz işletim sistemi tahmini.")
+        for item in entries:
+            if (not isinstance(item, dict) or not isinstance(item.get("name", ""), str)
+                    or any(not isinstance(item.get(key, ""), str)
+                           for key in ("family", "vendor", "type", "osgen"))):
+                raise ValueError("Geçersiz işletim sistemi tahmini.")
+            accuracy = item.get("accuracy")
+            if accuracy is not None and (type(accuracy) is not int or not 0 <= accuracy <= 100):
+                raise ValueError("Geçersiz işletim sistemi güven yüzdesi.")
     return host
 
 
@@ -318,6 +371,9 @@ def deep_device_sections(host, device, *, full_scripts=False):
         (f"AÇIK PORTLAR / SERVİSLER  ·  {len(device.ports)}", ports),
         ("WEB & TLS", web),
     ]
+    os_info = os_rows(host)
+    if os_info:
+        sections.insert(1, ("İŞLETİM SİSTEMİ", os_info))
     if scripts:
         sections.append(("BETİK ÇIKTILARI", scripts))
     states = state_rows(host)
@@ -325,6 +381,30 @@ def deep_device_sections(host, device, *, full_scripts=False):
         sections.append(("DİĞER PORT DURUMLARI · NMAP", states))
     sections.extend(details.web_sections(device))
     return sections
+
+
+def os_rows(host):
+    """Render Nmap OS guesses; an absent ``os`` key means detection was not run."""
+    entries = host.get("os") if isinstance(host, dict) else None
+    if entries is None:
+        return []
+    if not entries:
+        return [("Tahmin", "Tespit edilemedi")]
+    ordered = sorted(
+        (item for item in entries if isinstance(item, dict)),
+        key=lambda item: (isinstance(item.get("accuracy"), int),
+                          item.get("accuracy") if isinstance(item.get("accuracy"), int) else -1),
+        reverse=True,
+    )
+    if not ordered:
+        return [("Tahmin", "Tespit edilemedi")]
+    rows = []
+    for index, item in enumerate(ordered):
+        name = clean(item.get("name") or "") or "Bilinmeyen işletim sistemi"
+        accuracy = item.get("accuracy")
+        value = f"{name} · %{accuracy} güven" if isinstance(accuracy, int) else name
+        rows.append(("Tahmin" if index == 0 else "Alternatif", value))
+    return rows
 
 
 def state_rows(host):

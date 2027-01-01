@@ -36,7 +36,7 @@
 #    --port-mode <mode>         default|top100|well_known|custom
 #    --ports <list>             Custom ports (e.g. 22,80,443 or 8000-8100)
 #    --rate <num>               Naabu packet rate (default 3000)
-#    --no-intel                 Skip httpx title/tech discovery
+#    --no-intel                 Skip httpx discovery in normal and deep scans
 #    --save                     Export Excel-friendly CSV to Desktop
 #    --deep <ip|cidr>           Intense nmap version scan + script discovery
 #    --update-oui               Update local MAC Vendor OUI database
@@ -55,6 +55,7 @@
 #    --rustscan-scan-order <o>  rustscan order: serial|random (default serial)
 #    --nmap-timing <0-5>        Nmap normal-scan timing template (default 4)
 #    --nmap-min-rate <num>      Nmap minimum packet rate (default 500)
+#    --os-detect                Active OS detection in deep scan (Nmap -O)
 #    --no-progress              Disable scan progress bars
 #
 # ==============================================================
@@ -305,6 +306,7 @@ NAABU_PROGRESS=1         # show naabu stats/progress (disable with --no-progress
 
 DEEP_IP=""
 DEEP_JSON=0
+OS_DETECT=0
 
 # ---------------- Arg parsing (order-independent) ----------------
 while [[ $# -gt 0 ]]; do
@@ -334,6 +336,7 @@ while [[ $# -gt 0 ]]; do
     --save) SAVE_CSV=1; shift ;;
     --deep) DEEP_IP="${2:-}"; shift 2 ;;
     --deep-json) DEEP_JSON=1; shift ;;
+    --os-detect) OS_DETECT=1; shift ;;
     --update-oui) update_oui_database; exit 0 ;;
     --) shift; break ;;
     -*) echo "Unknown option: $1"; echo; print_help; exit 1 ;;
@@ -510,8 +513,99 @@ measured_nmap() {
 
 # ---------------- Deep confirm ----------------
 DEEP_SUDO_PW=""
-DEEP_NMAP_ARGS=(-sS -sV -Pn
+DEEP_NMAP_ARGS=(-sS -sV -Pn -T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE"
                 --script http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey)
+if [[ "$OS_DETECT" -eq 1 ]]; then
+  DEEP_NMAP_ARGS+=(-O --osscan-guess)
+fi
+
+# Shared HTTPX argument builder for the normal and deep intel phases.
+HTTPX_ARGS=()
+build_httpx_args() {
+  HTTPX_ARGS=( -silent -json -title -status-code -tech-detect -tls-grab
+               -threads "$HTTPX_THREADS" -timeout "$HTTPX_TIMEOUT" )
+  if [[ -n "$HTTPX_RATE_LIMIT" ]]; then
+    HTTPX_ARGS+=( -rl "$HTTPX_RATE_LIMIT" )
+  fi
+  if [[ "$HTTPX_FOLLOW_REDIRECTS" -eq 1 ]]; then
+    HTTPX_ARGS+=( -follow-redirects )
+  fi
+}
+
+# Normalize the current deep scan's HTTPX responses into the same TSV format
+# the normal scan consumes. Only ports observed in this run's Nmap XML files
+# are sent to HTTPX; older reports are never read.
+DEEP_WEB_TSV=""
+deep_httpx_run() {
+  DEEP_WEB_TSV=""
+  if [[ "$NO_INTEL" -eq 1 ]]; then
+    return 0
+  fi
+  if ! have "$HTTPX_BIN"; then
+    echo "${YLW}[!] httpx not found; deep scan continues without HTTPX intel.${RST}" >&2
+    return 0
+  fi
+  local urls_file json_file tsv_file
+  urls_file="$(mktemp "$RUN_DIR/sh_deep_urls.XXXXXX")"
+  json_file="$(mktemp "$RUN_DIR/sh_deep_httpxjson.XXXXXX")"
+  tsv_file="$(mktemp "$RUN_DIR/sh_deep_httpx.XXXXXX")"
+  : > "$urls_file"
+  python3 - "$urls_file" "$@" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+out_path, paths = sys.argv[1], sys.argv[2:]
+# Keep the same scheme choice as the normal scan for its web port set.
+known = {80: "http", 443: "https", 3000: "http", 5000: "http", 5001: "https",
+         5480: "https", 5986: "http", 8006: "http", 8080: "http", 8081: "http",
+         8443: "https", 9443: "https", 10000: "http", 17988: "https", 17990: "https"}
+urls = set()
+for path in paths:
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError):
+        continue
+    for host in root.findall("host"):
+        status = host.find("status")
+        if status is not None and status.get("state") not in (None, "up"):
+            continue
+        ip = next((address.get("addr") for address in host.findall("address")
+                   if address.get("addrtype") == "ipv4"), None)
+        if not ip:
+            continue
+        for port in host.findall("./ports/port"):
+            state = port.find("state")
+            if state is None or state.get("state") != "open":
+                continue
+            if (port.get("protocol") or "tcp").lower() != "tcp":
+                continue
+            try:
+                number = int(port.get("portid") or 0)
+            except ValueError:
+                continue
+            if not 1 <= number <= 65535:
+                continue
+            service = port.find("service")
+            name = ((service.get("name") if service is not None else "") or "").lower()
+            tunnel = ((service.get("tunnel") if service is not None else "") or "").lower()
+            if number not in known and "http" not in name and tunnel != "ssl":
+                continue
+            scheme = known.get(number) or ("https" if tunnel == "ssl" else "http")
+            hostport = ip if (scheme == "http" and number == 80) or (scheme == "https" and number == 443) else f"{ip}:{number}"
+            urls.add(f"{scheme}://{hostport}")
+with open(out_path, "w", encoding="utf-8") as stream:
+    for url in sorted(urls):
+        stream.write(url + "\n")
+PY
+  if [[ -s "$urls_file" ]]; then
+    echo "${BLU}[*] Intel scan (httpx) on $(wc -l < "$urls_file" | tr -d ' ') url(s)...${RST}" >&2
+    build_httpx_args
+    "$HTTPX_BIN" "${HTTPX_ARGS[@]}" -l "$urls_file" > "$json_file" 2>/dev/null || true
+    python3 -I "$SCRIPT_DIR/avci/bridge.py" web < "$json_file" > "$tsv_file"
+  fi
+  rm -f "$urls_file" "$json_file" || true
+  DEEP_WEB_TSV="$tsv_file"
+}
 
 deep_run_nmap() {
   if [[ "$EUID" -ne 0 ]] && have sudo; then
@@ -545,7 +639,8 @@ deep_fingerprint() {
       rm -f "$xml_file" "$err_file" || true
       exit 1
     fi
-    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
+    deep_httpx_run "$xml_file"
+    HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
     rm -f "$xml_file" "$err_file" || true
     return 0
   fi
@@ -652,7 +747,17 @@ PY
     fi
   done < "$map"
   if [[ "$DEEP_JSON" -eq 1 ]]; then
-    python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
+    local -a xml_files=()
+    if [[ -s "$xml_list" ]]; then
+      while IFS= read -r xml; do
+        [[ -n "$xml" ]] && xml_files+=("$xml")
+      done < "$xml_list"
+    fi
+    DEEP_WEB_TSV=""
+    if [[ ${#xml_files[@]} -gt 0 ]]; then
+      deep_httpx_run "${xml_files[@]}"
+    fi
+    HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
   fi
 }
 
@@ -1308,14 +1413,7 @@ if [[ "$NO_INTEL" -eq 0 ]]; then
     HTTPX_JSON="$(mktemp "$RUN_DIR/sh_httpxjson.XXXXXX")"
     
     # Build httpx arguments
-    HTTPX_ARGS=( -silent -json -title -status-code -tech-detect -tls-grab 
-                 -threads "$HTTPX_THREADS" -timeout "$HTTPX_TIMEOUT" )
-    if [[ -n "$HTTPX_RATE_LIMIT" ]]; then
-      HTTPX_ARGS+=( -rl "$HTTPX_RATE_LIMIT" )
-    fi
-    if [[ "$HTTPX_FOLLOW_REDIRECTS" -eq 1 ]]; then
-      HTTPX_ARGS+=( -follow-redirects )
-    fi
+    build_httpx_args
     
     if [[ "$STEALTH" -eq 1 ]]; then
       # Ultimate HTTP stealth mask

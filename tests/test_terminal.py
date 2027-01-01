@@ -210,7 +210,10 @@ with patch.object(scanner, "run", fake_run), \\
         self.expect("Bulgular", "\r")
         plan = (self.folder / "plan.txt").read_text().splitlines()
         self.assertEqual(plan, ["--deep", "192.0.2.15", "--engine", "naabu",
-                                "--port-mode", "default", "--deep-json"])
+                                "--port-mode", "default", "--rate", "3000",
+                                "--naabu-timeout", "300", "--naabu-retries", "1",
+                                "--nmap-timing", "4", "--nmap-min-rate", "500",
+                                "--httpx-timeout", "3", "--httpx-threads", "50", "--deep-json"])
         self.quit()
 
     def test_compare_service_version_in_table_and_details(self):

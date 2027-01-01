@@ -49,22 +49,58 @@ class PlanTests(unittest.TestCase):
         plan = scanner.deep_plan("192.0.2.0/24", options=ScanOptions(ports="22,8000-8100"))
         self.assertEqual(plan.args, ("--deep", "192.0.2.0/24", "--engine", "auto",
                                      "--port-mode", "custom", "--ports", "22,8000-8100",
-                                     "--rustscan-timeout", "60", "--deep-json"))
+                                     "--rate", "3000", "--naabu-timeout", "300",
+                                     "--naabu-retries", "1", "--rustscan-timeout", "60",
+                                     "--rustscan-ulimit", "2000", "--rustscan-scan-order", "serial",
+                                     "--nmap-timing", "4", "--nmap-min-rate", "500",
+                                     "--httpx-timeout", "3", "--httpx-threads", "50", "--deep-json"))
 
-    def test_deep_plan_only_forwards_shared_settings(self):
+    def test_deep_plan_forwards_engine_tuning_and_http_settings(self):
         for engine in ENGINES:
             with self.subTest(engine=engine):
                 options = ScanOptions(engine=engine, port_mode="top100", warm_arp=True, intel=False,
-                                      naabu_hard_timeout="30", rustscan_timeout="20")
-                plan = scanner.deep_plan("192.0.2.15", options=options)
-                self.assertEqual(plan.engine, engine)
-                limits = ()
+                                      rate="111", naabu_timeout="222", naabu_retries="3",
+                                      naabu_hard_timeout="30", rustscan_timeout="20",
+                                      rustscan_ulimit="3000", rustscan_batch_size="64",
+                                      rustscan_scan_order="random", nmap_timing="3",
+                                      nmap_min_rate="250", httpx_timeout="9", httpx_threads="7")
+                args = scanner.deep_plan("192.0.2.15", options=options).args
+                pairs = list(zip(args, args[1:]))
+                self.assertIn(("--engine", engine), pairs)
+                self.assertNotIn("--warm-arp", args)
                 if engine in ("auto", "naabu"):
-                    limits += ("--naabu-hard-timeout", "30")
+                    for pair in (("--naabu-hard-timeout", "30"), ("--rate", "111"),
+                                 ("--naabu-timeout", "222"), ("--naabu-retries", "3")):
+                        self.assertIn(pair, pairs)
+                else:
+                    self.assertNotIn("--rate", args)
+                    self.assertNotIn("--naabu-hard-timeout", args)
                 if engine in ("auto", "rustscan"):
-                    limits += ("--rustscan-timeout", "20")
-                self.assertEqual(plan.args, ("--deep", plan.target, "--engine", engine,
-                                             "--port-mode", "top100", *limits, "--deep-json"))
+                    for pair in (("--rustscan-timeout", "20"), ("--rustscan-ulimit", "3000"),
+                                 ("--rustscan-batch-size", "64"), ("--rustscan-scan-order", "random")):
+                        self.assertIn(pair, pairs)
+                else:
+                    self.assertNotIn("--rustscan-ulimit", args)
+                    self.assertNotIn("--rustscan-batch-size", args)
+                # Deep scans always enrich with Nmap, so Nmap tuning applies for every engine.
+                self.assertIn(("--nmap-timing", "3"), pairs)
+                self.assertIn(("--nmap-min-rate", "250"), pairs)
+                self.assertIn("--no-intel", args)
+                self.assertNotIn("--httpx-timeout", args)
+                self.assertNotIn("--os-detect", args)
+                self.assertEqual(args[-1], "--deep-json")
+
+    def test_deep_plan_forwards_httpx_and_os_detection_options(self):
+        options = ScanOptions(engine="nmap", intel=True, httpx_timeout="9", httpx_threads="7",
+                              httpx_rate_limit="12", follow_redirects=True, os_detect=True)
+        args = scanner.deep_plan("192.0.2.15", options=options).args
+        pairs = list(zip(args, args[1:]))
+        for pair in (("--httpx-timeout", "9"), ("--httpx-threads", "7"),
+                     ("--httpx-rate-limit", "12")):
+            self.assertIn(pair, pairs)
+        self.assertIn("--httpx-follow-redirects", args)
+        self.assertIn("--os-detect", args)
+        self.assertEqual(args[-1], "--deep-json")
 
 
 class OutputTests(unittest.TestCase):

@@ -97,13 +97,14 @@ class OptionTests(unittest.TestCase):
 
     def test_engine_settings_are_visible_by_selection(self):
         self.assertEqual([heading for heading, _keys in sections_for("naabu")],
-                         ["MOTOR", "NAABU", "HTTPX / WEB İSTİHBARATI", "AĞ VE RAPORLAMA"])
+                         ["MOTOR", "NAABU", "HTTPX / WEB İSTİHBARATI", "DERİN TARAMA", "AĞ VE RAPORLAMA"])
         self.assertEqual([heading for heading, _keys in sections_for("rustscan")],
-                         ["MOTOR", "RUSTSCAN", "HTTPX / WEB İSTİHBARATI", "AĞ VE RAPORLAMA"])
+                         ["MOTOR", "RUSTSCAN", "HTTPX / WEB İSTİHBARATI", "DERİN TARAMA", "AĞ VE RAPORLAMA"])
         self.assertEqual([heading for heading, _keys in sections_for("nmap", intel=False)],
-                         ["MOTOR", "NMAP", "HTTPX / WEB İSTİHBARATI", "AĞ VE RAPORLAMA"])
+                         ["MOTOR", "NMAP", "HTTPX / WEB İSTİHBARATI", "DERİN TARAMA", "AĞ VE RAPORLAMA"])
         self.assertEqual(dict(sections_for("auto", intel=False))["HTTPX / WEB İSTİHBARATI"], ("intel",))
         self.assertEqual(dict(sections_for("nmap"))["NMAP"], ("nmap_timing", "nmap_min_rate"))
+        self.assertEqual(dict(sections_for("naabu"))["DERİN TARAMA"], ("os_detect",))
         self.assertEqual(dict(sections_for("naabu"))["MOTOR"],
                          ("engine", "port_mode", "warm_arp"))
         self.assertEqual(dict(sections_for("naabu", "custom"))["MOTOR"],
@@ -177,8 +178,16 @@ class SettingsDialogTests(unittest.TestCase):
                 if x != 9:
                     continue
                 label = value.strip()
-                expected = "T+X" if label in ("Motor", "Port modu", "Portlar", "Naabu üst süre (sn)",
-                                              "RustScan süre (sn)") else "T"
+                shared_labels = (
+                    "Motor", "Port modu", "Portlar", "Naabu hızı (pk/sn)",
+                    "Naabu timeout (ms)", "Naabu retry", "Naabu üst süre (sn)",
+                    "RustScan süre (sn)", "RustScan ulimit", "RustScan batch",
+                    "RustScan sırası", "Nmap zamanlaması", "Nmap min hız (pk/sn)",
+                    "HTTPX istihbaratı", "HTTPX zaman aşımı (sn)", "HTTPX thread",
+                    "HTTPX hız limiti", "Yönlendirme izle",
+                )
+                expected = ("X" if label == "İşletim sistemi tespiti" else
+                            "T+X" if label in shared_labels else "T")
                 if label == "Ağ ve rota bilgisi":
                     expected = "PTX"
                 self.assertEqual(painted[y, 4].strip(), expected, label)
@@ -217,6 +226,16 @@ class SettingsDialogTests(unittest.TestCase):
             result = dialogs.scan_settings(screen, ScanOptions())
         self.assertEqual(result.port_mode, "top100")
         self.assertEqual(result.ports, "")
+
+    def test_os_detection_is_an_off_by_default_deep_only_toggle(self):
+        self.assertFalse(ScanOptions().os_detect)
+        keys = [key for _heading, group in sections_for("auto", "custom", True) for key in group]
+        screen = Mock()
+        screen.getmaxyx.return_value = (30, 110)
+        screen.get_wch.side_effect = ["\t"] * keys.index("os_detect") + [" ", "\x1b"]
+        with patch("avci.widgets.curses.has_colors", return_value=False):
+            result = dialogs.scan_settings(screen, ScanOptions(port_mode="custom", ports="443"))
+        self.assertTrue(result.os_detect)
 
 
 if __name__ == "__main__":

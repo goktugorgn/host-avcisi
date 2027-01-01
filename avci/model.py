@@ -19,6 +19,24 @@ def clean(value):
     ).split())
 
 
+def os_guess(device):
+    """Return the primary Nmap OS guess with its confidence, if reported."""
+    host = getattr(device, "deep_host", None)
+    entries = host.get("os") if isinstance(host, dict) else None
+    if not isinstance(entries, list):
+        return ""
+    matches = [item for item in entries if isinstance(item, dict)]
+    if not matches:
+        return ""
+    best = max(matches, key=lambda item: (isinstance(item.get("accuracy"), int),
+                                         item.get("accuracy") if isinstance(item.get("accuracy"), int) else -1))
+    name = clean(best.get("name") or "")
+    if not name:
+        return ""
+    accuracy = best.get("accuracy")
+    return f"{name} · %{accuracy} güven" if isinstance(accuracy, int) else name
+
+
 def scope(address, mask=""):
     address, mask = address.strip(), mask.strip()
     if not address:
@@ -103,6 +121,7 @@ class Change:
     new: Optional[Device]
     version_changes: Tuple[Tuple[str, str, str], ...] = ()
     port_notes: Tuple[Tuple[str, str], ...] = ()
+    os_changes: Tuple[Tuple[str, str], ...] = ()
 
     @property
     def ip(self):
@@ -156,6 +175,14 @@ def _version_changes(old, new):
     return tuple(changes)
 
 
+def _os_changes(old, new):
+    before = os_guess(old) if old else ""
+    after = os_guess(new) if new else ""
+    if before == after:
+        return ()
+    return ((before or "—", after or "—"),)
+
+
 def compare(previous, current):
     before = {d.ip: d for d in previous}
     after = {d.ip: d for d in current}
@@ -163,12 +190,13 @@ def compare(previous, current):
     for ip in sorted(before.keys() | after.keys()):
         old, new = before.get(ip), after.get(ip)
         versions = _version_changes(old, new)
-        if old != new or versions:
+        os_changes = _os_changes(old, new)
+        if old != new or versions or os_changes:
             status = "Eklendi" if ip not in before else "Çıktı" if ip not in after else "Değişti"
             notes = ()
             if old and new and old.ports != new.ports:
                 notes, comparable = _port_notes(old, new, previous, current)
-                if not comparable and not versions and replace(old, ports=new.ports) == new:
+                if not comparable and not versions and not os_changes and replace(old, ports=new.ports) == new:
                     status = "Kapsam"
-            changes.append(Change(status, old, new, versions, notes))
+            changes.append(Change(status, old, new, versions, notes, os_changes))
     return changes

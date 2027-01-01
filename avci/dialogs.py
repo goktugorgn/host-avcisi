@@ -4,7 +4,8 @@ from pathlib import Path
 import textwrap
 
 from .model import clean
-from .options import FIELD_SPECS, SHARED_FLAGS, ScanOptions, choice_label, sections_for, validate_options
+from .options import (DEEP_ONLY_FIELDS, FIELD_SPECS, SHARED_FIELDS, ScanOptions, choice_label,
+                      sections_for, validate_options)
 from .widgets import (ACCENT, DIM, ENTER, ERROR, FIELD, NORMAL, PANEL, PORT, SELECT,
                       Canvas, Editor)
 
@@ -261,8 +262,9 @@ def scan_settings(screen, options):
                 continue
             label, field_kind, choices, hint = FIELD_SPECS[key]
             focused = key == focus
-            shared = key in SHARED_FLAGS
-            applies = "PTX" if key == "route_mode" else "T+X" if shared else "T"
+            applies = ("PTX" if key == "route_mode" else
+                       "X" if key in DEEP_ONLY_FIELDS else
+                       "T+X" if key in SHARED_FIELDS else "T")
             c.put(y, 2, applies, ACCENT if applies != "T" else DIM, 3, focused)
             c.put(y, 7, label, ACCENT if focused else DIM, value_x - 8)
             if field_kind == "text":

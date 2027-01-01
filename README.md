@@ -6,16 +6,22 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.8-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-3.9.9-blue.svg)](#)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.8
+# Host Avcısı 3.9.9
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
 [Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı)
+
+### 3.9.9 sürümündeki değişiklikler
+
+- Derin tarama (`X`) artık aynı oturumda HTTPX çalıştırır. Her web yanıtı URL, port, HTTP durum kodu, başlık, teknoloji ve TLS sertifika adıyla arayüzde, CSV/JSON/HTML raporlarında ve cihaz detayında korunur. Önceki raporlardaki HTTPX kayıtları kullanılmaz.
+- `A` panelindeki **İşletim sistemi tespiti** anahtarı (`X`, varsayılan kapalı) derin taramada Nmap `-O --osscan-guess` çalıştırır. Tahmin ve Nmap güven yüzdesi cihaz detayında, raporlarda ve fark ekranında gösterilir.
+- Derin taramaya tüm motor ayarları aktarılır: Naabu hız/timeout/retry, RustScan ulimit/batch/sıra, Nmap zamanlama/minimum hız ve HTTPX seçenekleri. [Ayar kapsamı](#derin-taramada-ayar-sınırları) tablosu güncellendi.
 
 ### 3.9.8 sürümündeki değişiklikler
 
@@ -84,7 +90,8 @@
 | Çoklu motor desteği | Betik Naabu, RustScan ve Nmap ile çalışır. Arayüzde `A` ile motor (`auto`, `naabu`, `rustscan`, `nmap`) ve o motora ait parametreler seçilir. |
 | Port tarama modları | Varsayılan 38 port; yaygın/kurumsal 100 port; 1–1023 well-known + yaygın yüksek portlardan oluşan 1089 portluk geniş set; özel port/aralık listesi. `T` ve `X` aynı seçimi kullanır. |
 | Temel tarama ve derinlemesine analiz | Standart sonuçlarda açık portlar, `--deep` analizinde servis ve sürüm ayrıntıları yer alabilir. Arayüzde `X` ile IP/CIDR veya seçili kayıt için başlatılır; sonuçlar normal tarama gibi **Bulgular** listesine düşer. |
-| Web ve TLS bilgileri | ProjectDiscovery httpx entegrasyonu web başlıklarını, teknoloji bilgilerini ve sertifika ayrıntılarını değerlendirir. Teknolojiler `TECH` sütununda CSV/JSON/HTML raporlarına yazılır ve cihaz detayında görünür. |
+| Web ve TLS bilgileri | ProjectDiscovery httpx entegrasyonu web başlıklarını, teknoloji bilgilerini ve sertifika ayrıntılarını değerlendirir. Normal taramada ve arayüzdeki derin taramada (`X`) aynı oturumun açık portları kullanılır. Teknolojiler `TECH` sütununda CSV/JSON/HTML raporlarına yazılır; her web yanıtı cihaz detayında URL, port, HTTP durum kodu, başlık, teknoloji ve TLS CN ile görünür. |
+| İşletim sistemi tespiti | `A` panelindeki **İşletim sistemi tespiti** anahtarı varsayılan kapalıdır ve yalnızca derin taramayı (`X`) etkiler. Açıkken Nmap `-O --osscan-guess` çalıştırılır; tahmin ve güven yüzdesi cihaz detayında, raporlarda ve fark ekranında gösterilir. Sonuç yoksa **Tespit edilemedi** yazılır. |
 | Düşük Trafik Modu | Arayüzde `Z` ile açılır; `T` ile başlatılan ağ taraması `--stealth --warm-arp` kullanır. Düşük hız, SYN/bağlantı taraması, ARP-only keşif, rastgele sıra ve düşük HTTPX eşzamanlılığı; agresif `A` ayarları tavanlanır. Ağda görünmezlik garantisi vermez. |
 | MAC ve üretici bilgisi | Yerel IEEE OUI listesiyle üretici eşleştirmesi yapar. ARP tablosunda çözülemeyen `(incomplete)` / `<incomplete>` kayıtları MAC/üretici olarak yazılmaz; yalnızca bu placeholder bilgilerden oluşan boş satırlar rapor açılırken atlanır. Yerel olarak atanmış bir adres (LAA) rastgele oluşturulmuş olabilir; bu adreslerde üretici bilgisi yanıltıcı olabilir. |
 | İlerleme ve bildirimler | Betik işlem aşamasını ve geçen süreyi gösterir. Desteklenen sistemlerde işlem bitince masaüstü bildirimi gönderir. |
@@ -265,7 +272,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.8  ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.9  ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -302,8 +309,8 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 2. Tek cihaz için `/32` kullanın. Alt ağı CIDR biçiminde veya `255.255.255.0` gibi bir maskeyle belirtebilirsiniz. **Ctrl+F** veya **Filtrele** düğmesi açık rapordaki satırları süzer; **Ctrl+L** veya **Temizle** düğmesi alanları temizler. İki alanı da boş bırakırsanız tüm satırları görürsünüz.
 3. `P` ile yalnızca yetkili olduğunuz, doğrudan bağlı özel IPv4 ağlarında ping kontrolü başlatın. Desteklenen aralık `/24` ile `/32` arasındadır. `Esc` işlemi iptal eder ve önceki sonuçları korur.
 4. `T` ile aynı hedefte betiğin ağ taramasını başlatın. `Z` düşük trafik modunu açar veya kapatır; düşük trafik modundayken ARP-only keşif, düşük hızlı SYN/rastgele sıralı tarama, düşük eşzamanlı HTTPX ve agresif ayar tavanları devreye girer. Tarama bitince CSV raporu **Bulgular** sekmesinde açılır; `Esc` işlemi iptal eder.
-5. `X` ile derin tarama yapın. **Betik** sekmesinde girmiş olduğunuz hedef kullanılır: tek IP (`192.168.1.50` veya `/32`) ya da CIDR alt ağı (`192.168.2.0/24`). `A` panelinde seçtiğiniz motor ve port modu geçerlidir: `rustscan`/`naabu` önce açık portları çıkarır, Nmap bu portlarda servis/sürüm ve HTTP/TLS/banner/SSH betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap kullanılır; `auto` Naabu → RustScan → Nmap zincirini izler. **Bulgular** veya **Fark** sekmesinde bir satır seçiliyse önce o kaydın IP'si kullanılır. Düşük Trafik Modu bu derin taramayı değiştirmez. İşlem bitince sonuçlar normal tarama gibi **Bulgular** listesinde görünür ve merkezi rapor klasörüne CSV olarak kaydedilir; bir satırı **Enter** ile açtığınızda servis/sürüm, web başlığı, TLS CN, teknolojiler ve betik çıktıları bölümlü gösterilir. **F4** ile ayrıca CSV/JSON/HTML dışa aktarılabilir; büyük alt ağlarda tarama uzun sürebilir.
-6. `A` ile **Tarama ayarları** panelini açın. `←→` veya `Enter` ile motoru ve **Port modunu** seçin; alt bölümler seçilen motora göre değişir. `Özel liste` seçildiğinde portları `22,80,443` veya `8000-8100` biçiminde yazabilir, Naabu/RustScan/Nmap/HTTPX değerlerini düzenleyebilirsiniz. `^R` varsayılanlara döndürür, `Esc` geçerli ayarları kaydedip kapatır.
+5. `X` ile derin tarama yapın. **Betik** sekmesinde girmiş olduğunuz hedef kullanılır: tek IP (`192.168.1.50` veya `/32`) ya da CIDR alt ağı (`192.168.2.0/24`). `A` panelinde seçtiğiniz motor ve port modu geçerlidir: `rustscan`/`naabu` önce açık portları çıkarır, Nmap bu portlarda servis/sürüm ve HTTP/TLS/banner/SSH betiklerini çalıştırır; `nmap` seçiliyse doğrudan Nmap kullanılır; `auto` Naabu → RustScan → Nmap zincirini izler. **Bulgular** veya **Fark** sekmesinde bir satır seçiliyse önce o kaydın IP'si kullanılır. Nmap aşaması bittikten sonra aynı oturumun açık web portları HTTPX’e verilir ve yanıtlar cihazın `web_services` kayıtlarına eklenir; HTTPX istihbaratı `A` panelinden kapatılabilir. `A → İşletim sistemi tespiti` açıksa Nmap aynı aşamada aktif OS tahmini de üretir. Düşük Trafik Modu bu derin taramayı değiştirmez. İşlem bitince sonuçlar normal tarama gibi **Bulgular** listesinde görünür ve merkezi rapor klasörüne CSV olarak kaydedilir; bir satırı **Enter** ile açtığınızda servis/sürüm, işletim sistemi tahmini, HTTPX web servisleri (URL, port, durum kodu, başlık, teknoloji, TLS CN), web başlığı, TLS CN ve betik çıktıları bölümlü gösterilir. **F4** ile ayrıca CSV/JSON/HTML dışa aktarılabilir; büyük alt ağlarda tarama uzun sürebilir.
+6. `A` ile **Tarama ayarları** panelini açın. `←→` veya `Enter` ile motoru ve **Port modunu** seçin; alt bölümler seçilen motora göre değişir. `Özel liste` seçildiğinde portları `22,80,443` veya `8000-8100` biçiminde yazabilir, Naabu/RustScan/Nmap/HTTPX değerlerini düzenleyebilirsiniz. **İşletim sistemi tespiti** `X` etiketiyle yalnızca derin taramada geçerlidir. `^R` varsayılanlara döndürür, `Esc` geçerli ayarları kaydedip kapatır.
 
 **Ping yanıtı gelmemesi cihazın kapalı olduğunu göstermez.** Ping yalnızca erişilebilirliği kontrol eder. MAC adresi, üretici ve açık port bilgilerini görmek için bu verileri içeren bir raporu `O` ile açın.
 
@@ -318,7 +325,7 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 
 - `S` son betik raporunu, `G` rapor geçmişini, `O` dosya seçiciyi açar.
 - `T` ağ taramasını başlatır; `Z` düşük trafik modunu açar/kapatır; `X` derin taramayı başlatır.
-- `A` tarama ayarlarını açar: motor seçimi, portlar, hız, zaman aşımı, retry, ulimit, batch, Nmap zamanlaması ve HTTPX seçenekleri.
+- `A` tarama ayarlarını açar: motor seçimi, portlar, hız, zaman aşımı, retry, ulimit, batch, Nmap zamanlaması, HTTPX seçenekleri ve yalnızca derin tarama için işletim sistemi tespiti.
 - `L` yerel **ağ arayüzü** adreslerini listeler; `Ctrl+F` kapsamı uygular, `Ctrl+L` IP filtresini temizler.
 - `M` yerel `mac-vendor.txt` dosyasından üretici arar. `U` onayınızla IEEE üretici listesini indirip doğruladıktan sonra bu dosyayı değiştirir.
 - `Y` GitHub güncelleme kontrolünü açar. Kontrol ve yükleme ayrı ayrı onay ister.
@@ -430,12 +437,13 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 | `--engine <auto\|naabu\|rustscan\|nmap>` | **A** panelindeki **Motor** alanı. Seçilen motor `T` ağ taramasında ve `X` derin taramasının port keşif aşamasında kullanılır. |
 | `--port-mode <default\|top100\|well_known\|custom>` | **A → Port modu**. `default` 38, `top100` 100, `well_known` 1089 port; `custom` özel liste ister. |
 | `--ports <liste>` | **A → Portlar** (yalnızca `Özel liste` modunda görünür). Örnek `22,80,443` veya `8000-8100`; eski CLI kullanımında `custom` modunu seçer. |
-| `--rate <num>` | **A → Naabu hızı**. Yalnızca Naabu (ve `auto` zinciri) için geçerlidir. |
+| `--rate <num>` | **A → Naabu hızı**. Naabu port keşfinde (ve `auto` zincirinde), derin taramanın Naabu ön taramasında da geçerlidir. |
 | `--naabu-timeout`, `--naabu-retries`, `--naabu-hard-timeout` | **A → Naabu** bölümü. |
 | `--httpx-timeout`, `--httpx-threads`, `--httpx-rate-limit`, `--httpx-follow-redirects` | **A → HTTPX / Web istihbaratı** bölümü. |
-| `--no-intel` | **A → HTTPX istihbaratı** anahtarını kapatma. |
+| `--no-intel` | **A → HTTPX istihbaratı** anahtarını kapatma. Normal taramada ve derin taramada HTTPX’i atlar. |
 | `--rustscan-timeout`, `--rustscan-ulimit`, `--rustscan-batch-size`, `--rustscan-scan-order` | **A → RustScan** bölümü. |
 | `--nmap-timing`, `--nmap-min-rate` | **A → Nmap** bölümü. |
+| `--os-detect` | **A → İşletim sistemi tespiti**. Yalnızca derin taramada Nmap `-O --osscan-guess` çalıştırır; varsayılan kapalıdır. |
 | `--warm-arp` | **A → ARP önbelleği ısıt** anahtarı; Düşük Trafik Modundaki **T** taramasında otomatik açılır. |
 | `--save` | Bash sonuçlarını CSV olarak kaydeder. **T** ile başlatılan ağ taraması bu seçeneği otomatik kullanır; ayrıca **F4** ile CSV, JSON veya HTML seçebilirsiniz. |
 | `--no-progress` | Betiğin ilerleme göstergesini kapatır. Arayüzün kendi işlem durumu ayarı **I** tuşundadır. |
@@ -453,9 +461,9 @@ Listeyi yenilemek için arayüzde **U** ile onay verin veya aşağıdaki komutu 
 
 `auto` hedef sayısına veya ölçülen hıza göre karar vermez. Normal taramada Nmap kuruluysa başka bir port motoru seçtiğinizde de cihaz keşfinde kullanılabilir.
 
-**HTTPX** normal taramada isteğe bağlıdır. **Bulgular → Enter** ve HTML raporu her web yanıtını URL, port, HTTP durum kodu, başlık, sertifika adı (CN) ve teknolojilerle ayrı gösterir. Eksik durum kodu ekranda `—` görünür. CSV’de `HTTP_STATUS` port bazında özeti, `WEB_JSON` tüm web kayıtlarını içerir. JSON’da bu liste `web_services` alanındadır.
+**HTTPX** normal taramada ve arayüzdeki derin taramada (`X`, `--deep-json`) isteğe bağlıdır; `A → HTTPX istihbaratı` kapatılınca iki taramada da atlanır. Derin taramada Nmap aşaması bittikten sonra yalnızca bu oturumun XML’inde açık görülen web portları ve Nmap’in HTTP/HTTPS/SSL olarak tanımladığı TCP portları HTTPX’e verilir. Önceki raporlardaki HTTPX kayıtları okunmaz; her çalıştırma güncel veriyi toplar. **Bulgular → Enter** ve HTML raporu her web yanıtını URL, port, HTTP durum kodu, başlık, sertifika adı (CN) ve teknolojilerle ayrı gösterir. Eksik durum kodu ekranda `—` görünür. CSV’de `HTTP_STATUS` port bazında özeti, `WEB_JSON` tüm web kayıtlarını içerir. JSON’da bu liste `web_services` alanındadır.
 
-**Nmap** derin taramada açık portları ve diğer durumları ayrı tutar. CSV’deki `DEEP_JSON` ve JSON’daki `deep_host` içinde `other_ports` tekil durumları, `extra_ports` toplu sonuçları ve bildirilen nedenleri saklar. Bir toplamdan tek tek port numarası çıkarılmaz. Yalnızca belirsiz sonuçları olan isimsiz ve MAC adresi bulunmayan hedefler cihaz sayısına eklenmez. Bu adresler **D** özetinde, HTML raporunda, CSV’de `NMAP_UNCONFIRMED_JSON` ve JSON’da `unconfirmed_hosts` alanında bulunur.
+**Nmap** derin taramada açık portları ve diğer durumları ayrı tutar. CSV’deki `DEEP_JSON` ve JSON’daki `deep_host` içinde `other_ports` tekil durumları, `extra_ports` toplu sonuçları ve bildirilen nedenleri saklar. Bir toplamdan tek tek port numarası çıkarılmaz. Yalnızca belirsiz sonuçları olan isimsiz ve MAC adresi bulunmayan hedefler cihaz sayısına eklenmez. Bu adresler **D** özetinde, HTML raporunda, CSV’de `NMAP_UNCONFIRMED_JSON` ve JSON’da `unconfirmed_hosts` alanında bulunur. Aktif işletim sistemi tespiti açıksa Nmap `<os>` eşleşmeleri `deep_host.os` içinde ad, aile, üretici, tür ve Nmap güven yüzdesiyle saklanır; ayrı bir CSV sütunu açılmaz, `DEEP_JSON` ve rapor HTML’i bu bilgiyi taşır. Cihaz detayında **İŞLETİM SİSTEMİ** bölümü, fark ekranında ise önceki ve güncel tahmin gösterilir. Nmap eşleşme güveni gerçek olasılık değil, parmak izi eşleşme yüzdesidir.
 
 Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık port çıktısıyla sınırlıdır. Naabu veya RustScan ile ön tarama yapıldığında Nmap yalnızca kendisine aktarılan portları inceler. Raporda yer almayan bir portun kapalı olduğu sonucuna varılamaz.
 
@@ -466,18 +474,17 @@ Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık p
 | İşaret | Geçerli olduğu tarama | Ayarlar |
 | --- | --- | --- |
 | **PTX** | Ping, ağ taraması ve derin tarama | [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) |
-| **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi ve seçili motorun işlem süresi sınırı (Naabu üst süre, RustScan süre) |
-| **T** | Yalnızca ağ taraması | ARP önbelleği, HTTPX seçenekleri ve aşağıda listelenen motor ayarları |
+| **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi; Naabu hız/timeout/retry/üst süre; RustScan süre/ulimit/batch/sıra; Nmap zamanlama/min hız; HTTPX istihbaratı ve timeout/thread/hız limiti/yönlendirme |
+| **X** | Yalnızca derin tarama | İşletim sistemi tespiti (Nmap `-O --osscan-guess`, varsayılan kapalı) |
+| **T** | Yalnızca ağ taraması | ARP önbelleği ısıtma |
 
-**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. **Naabu üst süre (sn)** ve **RustScan süre (sn)** yalnızca ilgili motorun ön tarama süresini sınırlar. Ardından Nmap servis ayrıntılarını toplar. Bu süreler Nmap aşamasını veya toplam çalışma süresini sınırlamaz.
+**X** ile başlatılan derin taramada motor seçimi port keşfi için geçerlidir. Naabu hız/timeout/retry ayarları ile Naabu üst süresi, RustScan ulimit/batch/sıra ayarları ile RustScan süresi yalnızca ilgili motorun ön tarama aşamasına uygulanır. Ardından Nmap servis ayrıntılarını toplar. Bu süreler Nmap aşamasını veya toplam çalışma süresini sınırlamaz. Nmap zamanlaması ve minimum hızı, seçilen motor ne olursa olsun **X** taramasındaki Nmap aşamasına uygulanır; `naabu` veya `rustscan` motoru seçildiğinde Nmap alanları `A` panelinde görünmediği için bu aşama kaydedilmiş varsayılan değerleri kullanır.
 
-| Motor | Yalnızca T ile kullanılan ayarlar |
-| --- | --- |
-| Naabu | Hız, deneme başına zaman aşımı (ms), yeniden deneme sayısı |
-| RustScan | Açık dosya sınırı (`ulimit`), grup boyutu (`batch`), tarama sırası |
-| Nmap | Zamanlama, minimum hız |
+HTTPX ayarları da iki taramada geçerlidir. `X` taramasında HTTPX, Nmap aşaması tamamlandıktan sonra aynı oturumun açık portları üzerinde çalışır. Arayüz `--deep-json` kullanır; düz CLI `--deep` insan çıktısı yalnızca Nmap’i gösterir. HTTPX kurulu değilse derin tarama Nmap bilgisiyle devam eder. Önceki raporlardan HTTPX kaydı aktarılmaz.
 
-`Esc` ile kaydedilen ayarlar sonraki açılışta yüklenir. `auto` seçildiğinde birden fazla motorun ayarları görünür. **T** etiketli bir değeri değiştirmek **X** taramasını etkilemez.
+**İşletim sistemi tespiti** yalnızca `X` için Nmap `-O --osscan-guess` çalıştırır. Nmap’in root/raw-socket gereksinimi derin taramanın mevcut sudo akışıyla karşılanır. Sonuç yoksa cihaz detayında **Tespit edilemedi** görünür; eski veya OS tespiti kapalı raporlarda bu alan yoktur.
+
+`Esc` ile kaydedilen ayarlar sonraki açılışta yüklenir. `auto` seçildiğinde birden fazla motorun ayarları görünür. **T** etiketli ARP ısıtma ayarını değiştirmek **X** taramasını etkilemez.
 
 Ayar dosyası `~/.config/host-avcisi/settings.json` konumundadır. Mutlak bir `XDG_CONFIG_HOME` tanımlıysa uygulama bu dizinin altındaki `host-avcisi/settings.json` dosyasını kullanır. `Ctrl+R` ve ardından `Esc` varsayılanları kaydeder. Dosya okunamazsa arayüz uyarı gösterir ve varsayılanlarla açılır. Yazma başarısız olursa değişiklikler yalnızca açık oturumda geçerli olur. Hedef, sudo parolası ve düşük trafik modu bu dosyaya yazılmaz.
 

@@ -1,6 +1,8 @@
+from ipaddress import IPv4Address
 import unittest
 
 from avci import deep
+from avci.model import Device, compare, os_guess
 
 XML = """<?xml version="1.0"?>
 <nmaprun>
@@ -65,6 +67,7 @@ class DeepParseTests(unittest.TestCase):
         self.assertEqual(devices[0].ports, (22,))
         self.assertEqual(devices[0].name, "sunucu-01")
         self.assertEqual(devices[0].labels, "🔐 SSH")
+        self.assertNotIn("os", first)
         self.assertEqual(devices[1].ports, (80, 443))
         self.assertEqual(devices[1].mac, "02:00:00:00:00:20")
         self.assertEqual(devices[1].vendor, "Ornek Donanim")
@@ -84,6 +87,7 @@ class DeepParseTests(unittest.TestCase):
         self.assertIn("AÇIK PORTLAR / SERVİSLER  ·  2", headings)
         self.assertIn("WEB & TLS", headings)
         self.assertIn("BETİK ÇIKTILARI", headings)
+        self.assertNotIn("İŞLETİM SİSTEMİ", headings)
         ports = dict(sections[2][1])
         self.assertEqual(ports["80/tcp"], "http  ·  Apache httpd 2.4.58  ·  http://192.0.2.20")
         self.assertEqual(ports["443/tcp"], "https  ·  https://192.0.2.20")
@@ -111,6 +115,71 @@ class DeepParseTests(unittest.TestCase):
         self.assertEqual(len(devices), 1)
         self.assertEqual(devices[0].ports, ())
         self.assertEqual(devices[0].labels, "")
+
+    def test_os_matches_are_parsed_sorted_and_validated(self):
+        xml = """<nmaprun><host><status state="up"/>
+        <address addr="192.0.2.15" addrtype="ipv4"/><ports>
+        <port protocol="tcp" portid="22"><state state="open"/><service name="ssh"/></port>
+        </ports><os>
+        <osmatch name="Linux 5.4" accuracy="4" line="2"><osclass type="general purpose"
+          vendor="Linux" osfamily="Linux" osgen="5.X" accuracy="4"/></osmatch>
+        <osmatch name="Linux 5.15" accuracy="96" line="1"><osclass type="general purpose"
+          vendor="Linux" osfamily="Linux" osgen="5.X" accuracy="96"/></osmatch>
+        </os></host><host><status state="up"/>
+        <address addr="192.0.2.16" addrtype="ipv4"/><ports>
+        <port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port>
+        </ports><os></os></host></nmaprun>"""
+        report = deep.parse_xml(xml, "192.0.2.0/24")
+        first, second = report["hosts"]
+        self.assertEqual([(item["name"], item["accuracy"]) for item in first["os"]],
+                         [("Linux 5.4", 4), ("Linux 5.15", 96)])
+        self.assertEqual(first["os"][1]["family"], "Linux")
+        self.assertEqual(first["os"][1]["vendor"], "Linux")
+        self.assertEqual(second["os"], [])
+        devices = deep.devices_from_report(report)
+        sections = deep.deep_device_sections(first, devices[0])
+        self.assertEqual(sections[1], ("İŞLETİM SİSTEMİ", [
+            ("Tahmin", "Linux 5.15 · %96 güven"),
+            ("Alternatif", "Linux 5.4 · %4 güven"),
+        ]))
+        self.assertEqual(deep.os_rows(second), [("Tahmin", "Tespit edilemedi")])
+        self.assertEqual(deep.os_rows({"ip": "192.0.2.17"}), [])
+        no_match = dict(deep.deep_device_sections(second, devices[1]))
+        self.assertEqual(no_match["İŞLETİM SİSTEMİ"], [("Tahmin", "Tespit edilemedi")])
+        without_os = {key: value for key, value in second.items() if key != "os"}
+        self.assertNotIn("İŞLETİM SİSTEMİ",
+                         [heading for heading, _rows in deep.deep_device_sections(without_os, devices[1])])
+        valid = {"ip": "192.0.2.1", "ports": [], "scripts": {},
+                 "os": [{"name": "Linux", "accuracy": 90, "family": "Linux",
+                         "vendor": "Linux", "type": "general purpose", "osgen": "5.X"}]}
+        self.assertIs(deep.validate_saved_host(valid, "192.0.2.1", ()), valid)
+        for value in ("Linux", [{"name": "Linux", "accuracy": 101}],
+                      [{"name": 1, "accuracy": 90}], [{"name": "Linux", "accuracy": "90"}],
+                      [{"name": "Linux", "accuracy": True}]):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                deep.validate_saved_host(dict(valid, os=value), "192.0.2.1", ())
+
+    def test_os_guess_participates_in_comparison(self):
+        address = IPv4Address("192.0.2.15")
+
+        def device(name="", accuracy=90):
+            host = {"ip": str(address), "ports": []}
+            if name:
+                host["os"] = [{"name": name, "accuracy": accuracy}]
+            return Device(address, deep_host=host)
+
+        old, new = device("Linux 5.4", 80), device("Linux 5.15", 96)
+        self.assertEqual(old, new)
+        change, = compare([old], [new])
+        self.assertEqual(change.status, "Değişti")
+        self.assertEqual(change.os_changes,
+                         (("Linux 5.4 · %80 güven", "Linux 5.15 · %96 güven"),))
+        self.assertEqual(os_guess(new), "Linux 5.15 · %96 güven")
+        self.assertEqual(compare([new], [new]), [])
+        change, = compare([old], [device()])
+        self.assertEqual(change.os_changes, (("Linux 5.4 · %80 güven", "—"),))
+        change, = compare([device()], [old])
+        self.assertEqual(change.os_changes, (("—", "Linux 5.4 · %80 güven"),))
 
 
 if __name__ == "__main__":

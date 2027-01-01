@@ -19,18 +19,27 @@ from avci.routes import Route
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
 
 
+def read_web_services(web_path):
+    """Read the per-IP HTTPX TSV produced by ``bridge.py web``."""
+    services = {}
+    if not web_path:
+        return services
+    with open(web_path, encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            ip, _, _, _, raw = line.split("\t", 4)
+            services[ip] = json.loads(raw)
+    return services
+
+
 def decode_rows(payload, web_path=None):
     if not payload:
         return []
     fields = payload.decode("utf-8", errors="replace").split("\0")
     if fields.pop() or len(fields) % len(reports.FIELDS):
         raise ValueError("Eksik betik çıktısı. Rapor yazılmadı.")
-    services = {}
-    if web_path:
-        with open(web_path, encoding="utf-8") as stream:
-            for line in stream:
-                ip, _, _, _, raw = line.split("\t", 4)
-                services[ip] = json.loads(raw)
+    services = read_web_services(web_path)
     devices = []
     for i in range(0, len(fields), len(reports.FIELDS)):
         record = dict(zip(reports.FIELDS, fields[i:i + len(reports.FIELDS)]))
@@ -58,12 +67,18 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
         print(path.name if folder else path)
 
 
-def deep_finish(path, target, merge=False, port_scope=None, metrics=None):
+def deep_finish(path, target, merge=False, port_scope=None, metrics=None, web_path=None):
     raw = Path(path).read_text(encoding="utf-8", errors="replace")
     if merge:
         report = deep.merge_reports([s.strip() for s in raw.splitlines() if s.strip()], target)
     else:
         report = deep.parse_xml(raw, target)
+    services = read_web_services(web_path)
+    if services:
+        for host in report.get("hosts", []):
+            found = services.get(str(host.get("ip", "")))
+            if found:
+                host["web_services"] = found
     if port_scope:
         report["tcp_scope"] = port_scope.record()
     if metrics:
@@ -116,7 +131,8 @@ if __name__ == "__main__":
         elif len(sys.argv) in (4, 6, 7, 8) and sys.argv[1] in ("deep", "deep-merge"):
             profile = PortScope(*sys.argv[4:6]) if len(sys.argv) >= 6 else None
             metrics = ScanMetrics.from_run(*sys.argv[6:]) if len(sys.argv) >= 7 else None
-            deep_finish(sys.argv[2], sys.argv[3], sys.argv[1] == "deep-merge", profile, metrics)
+            deep_finish(sys.argv[2], sys.argv[3], sys.argv[1] == "deep-merge", profile, metrics,
+                        os.environ.get("HOST_AVCISI_DEEP_WEB") or None)
         elif len(sys.argv) in (5, 6, 7, 8) and sys.argv[1] == "finish" and sys.argv[2] in ("0", "1"):
             metrics = ScanMetrics.from_run(*sys.argv[5:7]) if len(sys.argv) >= 6 else None
             finish(sys.stdin.buffer.read(), sys.argv[2] == "1", port_scope=PortScope(*sys.argv[3:5]),

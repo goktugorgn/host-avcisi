@@ -39,6 +39,7 @@ class ScanOptions:
     nmap_timing: str = "4"
     nmap_min_rate: str = "500"
     route_mode: str = "off"
+    os_detect: bool = False
 
 
 # key -> (label, kind, choices, placeholder)
@@ -63,6 +64,7 @@ FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
     "rustscan_scan_order": ("RustScan sırası", "choice", ("serial", "random"), ""),
     "nmap_timing": ("Nmap zamanlaması", "choice", ("0", "1", "2", "3", "4", "5"), ""),
     "nmap_min_rate": ("Nmap min hız (pk/sn)", "text", (), "500"),
+    "os_detect": ("İşletim sistemi tespiti", "toggle", (), ""),
 }
 
 NAABU_FIELDS = ("rate", "naabu_timeout", "naabu_retries", "naabu_hard_timeout")
@@ -71,22 +73,53 @@ RUSTSCAN_FIELDS = ("rustscan_timeout", "rustscan_ulimit", "rustscan_batch_size",
 NMAP_FIELDS = ("nmap_timing", "nmap_min_rate")
 HTTPX_FIELDS = ("httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects")
 
-# The settings dialog and both plans use the same set of shared fields.
-SHARED_FLAGS = {"engine": "--engine", "port_mode": "--port-mode", "ports": "--ports",
-                "naabu_hard_timeout": "--naabu-hard-timeout", "rustscan_timeout": "--rustscan-timeout"}
+# Fields whose values apply to both the normal scan (T) and the deep scan (X).
+# ``os_detect`` is the exception: it only changes the deep scan and is labelled X.
+SHARED_FIELDS = {
+    "engine", "port_mode", "ports",
+    "rate", "naabu_timeout", "naabu_retries", "naabu_hard_timeout",
+    "rustscan_timeout", "rustscan_ulimit", "rustscan_batch_size", "rustscan_scan_order",
+    "nmap_timing", "nmap_min_rate",
+    "intel", "httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_redirects",
+}
+DEEP_ONLY_FIELDS = {"os_detect"}
 
 
-def shared_args(opts):
-    """Serialize validated settings that apply to both T and X."""
-    args = []
-    for key, flag in SHARED_FLAGS.items():
-        if key == "ports" and opts.port_mode != "custom":
-            continue
-        if key == "naabu_hard_timeout" and (opts.engine not in ("auto", "naabu") or not opts.naabu_hard_timeout):
-            continue
-        if key == "rustscan_timeout" and opts.engine not in ("auto", "rustscan"):
-            continue
-        args.extend((flag, getattr(opts, key)))
+def httpx_args(opts):
+    """Serialize HTTPX settings shared by the normal and deep scan plans."""
+    if not opts.intel:
+        return ["--no-intel"]
+    args = ["--httpx-timeout", opts.httpx_timeout, "--httpx-threads", opts.httpx_threads]
+    if opts.httpx_rate_limit:
+        args += ["--httpx-rate-limit", opts.httpx_rate_limit]
+    if opts.follow_redirects:
+        args += ["--httpx-follow-redirects"]
+    return args
+
+
+def shared_args(opts, deep=False):
+    """Serialize validated settings that apply to both T and X (or to X only).
+
+    In a deep scan Nmap always runs for service analysis, so its timing and
+    minimum rate are forwarded for every engine. The port-discovery engine
+    keeps receiving only its own tuning fields.
+    """
+    args = ["--engine", opts.engine, "--port-mode", opts.port_mode]
+    if opts.port_mode == "custom":
+        args += ["--ports", opts.ports]
+    if opts.engine in ("auto", "naabu"):
+        if opts.naabu_hard_timeout:
+            args += ["--naabu-hard-timeout", opts.naabu_hard_timeout]
+        args += ["--rate", opts.rate, "--naabu-timeout", opts.naabu_timeout,
+                 "--naabu-retries", opts.naabu_retries]
+    if opts.engine in ("auto", "rustscan"):
+        args += ["--rustscan-timeout", opts.rustscan_timeout,
+                 "--rustscan-ulimit", opts.rustscan_ulimit,
+                 "--rustscan-scan-order", opts.rustscan_scan_order]
+        if opts.rustscan_batch_size:
+            args += ["--rustscan-batch-size", opts.rustscan_batch_size]
+    if deep or opts.engine in ("auto", "nmap"):
+        args += ["--nmap-timing", opts.nmap_timing, "--nmap-min-rate", opts.nmap_min_rate]
     return args
 
 
@@ -110,6 +143,7 @@ def sections_for(engine, port_mode="default", intel=True):
     if engine in ("auto", "nmap"):
         groups.append(("NMAP" + (" (auto)" if engine == "auto" else ""), NMAP_FIELDS))
     groups.append(("HTTPX / WEB İSTİHBARATI", ("intel",) + (HTTPX_FIELDS if intel else ())))
+    groups.append(("DERİN TARAMA", ("os_detect",)))
     groups.append(("AĞ VE RAPORLAMA", ("route_mode",)))
     return groups
 
@@ -198,6 +232,7 @@ def validate_options(options):
             rustscan_scan_order=scan_order,
             nmap_timing=timing,
             nmap_min_rate=_parse_number(options.nmap_min_rate, "Nmap min hız", 1, 100000),
+            os_detect=bool(options.os_detect),
         )
     except ValueError as exc:
         raise OptionsError(str(exc)) from None
@@ -210,22 +245,5 @@ def option_args(options, stealth=False):
     args = shared_args(opts)
     if opts.warm_arp or stealth:
         args += ["--warm-arp"]
-    if opts.engine in ("auto", "naabu"):
-        args += ["--rate", opts.rate, "--naabu-timeout", opts.naabu_timeout,
-                 "--naabu-retries", opts.naabu_retries]
-    if opts.engine in ("auto", "rustscan"):
-        args += ["--rustscan-ulimit", opts.rustscan_ulimit,
-                 "--rustscan-scan-order", opts.rustscan_scan_order]
-        if opts.rustscan_batch_size:
-            args += ["--rustscan-batch-size", opts.rustscan_batch_size]
-    if opts.engine in ("auto", "nmap"):
-        args += ["--nmap-timing", opts.nmap_timing, "--nmap-min-rate", opts.nmap_min_rate]
-    if not opts.intel:
-        args += ["--no-intel"]
-    else:
-        args += ["--httpx-timeout", opts.httpx_timeout, "--httpx-threads", opts.httpx_threads]
-        if opts.httpx_rate_limit:
-            args += ["--httpx-rate-limit", opts.httpx_rate_limit]
-        if opts.follow_redirects:
-            args += ["--httpx-follow-redirects"]
+    args += httpx_args(opts)
     return args
