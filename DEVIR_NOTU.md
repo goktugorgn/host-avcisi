@@ -8,6 +8,12 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.16 · Cihaz geçmişi
+
+- `avci/timeline.py` karşılaştırılabilir otomatik raporlardan IP bazında geçmiş oluşturur. Bilinen MAC değişirse geçmiş yeniden başlar. MAC yoksa aynı IP’nin aynı cihaza ait olduğu doğrulanamaz.
+- Takip varsayılan olarak açıktır. **Muhtemelen ayrıldı** için hem ardışık kayıp hem süre eşiği karşılanmalıdır. **Geri döndü** ilk yeniden görülmede gösterilir.
+- Geçmiş, güncel envanterden ayrı olarak CSV’de `DEVICE_HISTORY_JSON`, JSON’da `device_history` alanında saklanır. Ayrıntılar ve sınırlar [cihaz geçmişi bölümünde](README.md#cihaz-geçmişi) yer alır.
+
 ## 3.9.15 · Tarama bütünlüğü
 
 - `Inventory.integrity` başlangıç kapsamını, rapor filtresini ve taramanın durumunu taşır. Eski raporlarda durum bilinmiyorsa arayüz **Bilinmiyor** gösterir.

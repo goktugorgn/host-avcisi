@@ -5,7 +5,8 @@ import re
 import subprocess
 
 from .model import clean
-from .reports import cells, save
+from .reports import cells, load, save
+from .timeline import Timeline, scope_key, timestamp
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "host_avcisi.sh"
@@ -31,6 +32,41 @@ def history(folder=None):
         except FileNotFoundError:
             continue
     return [path for _, path in sorted(entries, reverse=True)]
+
+
+def capture_history(rows, options, folder, at=None):
+    """Replay only earlier automatic reports, stopping at the latest snapshot."""
+    key = scope_key(rows)
+    if not options.track_history or key is None:
+        return None
+    if at is None:
+        at = int(datetime.now().timestamp())
+    try:
+        paths = history(folder)
+    except OSError:
+        return None
+    earlier = [(stamp, path) for path in paths for stamp in (timestamp(path),)
+               if stamp is not None and stamp < at]
+    pending = []
+    previous = None
+    used = set()
+    for stamp, path in sorted(earlier, reverse=True):
+        if stamp in used:
+            continue
+        try:
+            prior = load(path)
+        except (ValueError, OSError, OverflowError, RecursionError):
+            continue
+        if scope_key(prior) != key:
+            continue
+        used.add(stamp)
+        if prior.timeline and prior.timeline.at < at:
+            previous = prior.timeline
+            break
+        pending.append((stamp, prior))
+    for stamp, prior in reversed(pending):
+        previous = Timeline.advance(previous, prior, stamp, options)
+    return Timeline.advance(previous, rows, at, options)
 
 
 def database_info():
@@ -59,6 +95,7 @@ def export_csv(folder, devices):
     if (getattr(devices, "port_scope", None) or getattr(devices, "metrics", None)
             or getattr(devices, "route", None) or getattr(devices, "unconfirmed", ())
             or getattr(devices, "deep_settings", None) or getattr(devices, "integrity", None)
+            or getattr(devices, "timeline", None)
             or any(device.deep_host is not None or device.web_services for device in devices)):
         return save(folder, "CSV", devices)
     payload = "".join(value + "\0" for device in devices for value in cells(device))

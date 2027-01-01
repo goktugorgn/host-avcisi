@@ -7,6 +7,7 @@ import unicodedata
 
 from .coverage import Inventory
 from .integrity import Integrity
+from .timeline import BACK, LEFT, Entry
 
 if TYPE_CHECKING:
     from .web import WebService
@@ -132,6 +133,7 @@ class Change:
     http_changes: Tuple[Tuple[int, str, str, str], ...] = ()
     unavailable: str = ""
     missing_record: bool = False
+    history: Optional[Entry] = None
 
     @property
     def ip(self):
@@ -141,10 +143,12 @@ class Change:
 def select(devices, network):
     rows = sorted((d for d in devices if network is None or d.ip in network), key=lambda d: d.ip)
     unconfirmed = (h for h in getattr(devices, "unconfirmed", ()) if network is None or IPv4Address(h["ip"]) in network)
+    timeline = getattr(devices, "timeline", None)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
                      getattr(devices, "route", None), unconfirmed=unconfirmed,
                      deep_settings=getattr(devices, "deep_settings", None),
-                     integrity=Integrity.of(devices).filtered(network))
+                     integrity=Integrity.of(devices).filtered(network),
+                     timeline=timeline.filtered(network) if timeline else None)
 
 
 def _port_notes(old, new, previous, current):
@@ -250,4 +254,35 @@ def compare(previous, current):
                 if not comparable and not detail_changed and replace(old, ports=new.ports) == new:
                     status = "Kapsam"
             changes.append(Change(status, old, new, versions, notes, os_changes, http_changes))
-    return changes
+    return history_changes(current, changes, previous)
+
+
+def history_changes(current, changes=(), previous=None):
+    """Annotate a comparison without adding absent IPs to the live inventory."""
+    timeline = getattr(current, "timeline", None)
+    prior_timeline = getattr(previous, "timeline", None)
+    if not timeline or (prior_timeline and prior_timeline.at >= timeline.at):
+        return list(changes)
+    indexed = {c.ip: c for c in changes}
+    live = {d.ip: d for d in current}
+    prior = {d.ip: d for d in previous or ()}
+    before_scope = Integrity.of(previous)
+    for ip, entry in timeline.entries.items():
+        status = timeline.status(entry)
+        item = indexed.get(ip)
+        if item:
+            indexed[ip] = replace(item, history=entry)
+        if status not in (LEFT, BACK) or not before_scope.covers(ip):
+            continue
+        if item and item.unavailable and not item.missing_record:
+            continue
+        if status == LEFT:
+            if ip in live or Integrity.of(current).state != "completed":
+                continue
+            item = item or Change(LEFT, prior.get(ip, Device(ip)), None, unavailable="Güncel rapor")
+        else:
+            if ip not in live:
+                continue
+            item = item or Change(BACK, prior.get(ip), live[ip])
+        indexed[ip] = replace(item, status=status, history=entry)
+    return [indexed[ip] for ip in sorted(indexed)]

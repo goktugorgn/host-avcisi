@@ -12,6 +12,8 @@ class Integrity:
     state: str = "unknown"
     selection: Optional[IPv4Network] = None
     empty: bool = False
+    low_traffic: bool = False
+    history_enabled: bool = True
 
     @classmethod
     def finished(cls, target, partial=False):
@@ -30,9 +32,11 @@ class Integrity:
         target, selection = data.get("target"), data.get("filter")
         if any(v is not None and not isinstance(v, str) for v in (target, selection)):
             raise ValueError("Geçersiz tarama kapsamı.")
+        if type(data.get("low_traffic", False)) is not bool or type(data.get("history_enabled", True)) is not bool:
+            raise ValueError("Geçersiz tarama modu.")
         return cls(IPv4Network(target) if target is not None else None, data["state"],
                    IPv4Network(selection) if selection not in (None, "empty") else None,
-                   selection == "empty")
+                   selection == "empty", data.get("low_traffic", False), data.get("history_enabled", True))
 
     def filtered(self, network):
         if network is None or self.empty:
@@ -57,7 +61,8 @@ class Integrity:
     def record(self, rows):
         hosts = getattr(rows, "unconfirmed", ())
         timeouts = sum(bool(host.get("timed_out")) for host in hosts)
-        return dict(state=self.state, target=str(self.target) if self.target else None,
+        return dict(state=self.state, low_traffic=self.low_traffic, history_enabled=self.history_enabled,
+                    target=str(self.target) if self.target else None,
                     filter="empty" if self.empty else str(self.selection) if self.selection else None,
                     confirmed=len(rows), timed_out=timeouts, unconfirmed=len(hosts) - timeouts)
 

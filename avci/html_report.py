@@ -101,6 +101,13 @@ def write_html(out, devices, network, services):
         for key, value in Integrity.of(devices).details(devices):
             out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
         out.write("</dl></section>")
+    timeline = getattr(devices, "timeline", None)
+    if timeline and timeline.entries:
+        out.write(f"<section><h2>Cihaz geçmişi</h2><p>Eşik · {timeline.minimum} tarama ve {timeline.hours} saat</p><dl>")
+        for ip, entry in sorted(timeline.entries.items()):
+            summary = " · ".join(f"{key} {value}" for key, value in entry.details())
+            out.write(f"<div><dt>{ip} · {escape(timeline.status(entry))}</dt><dd>{escape(summary)}</dd></div>")
+        out.write("</dl></section>")
     if devices and not ping:
         _role_summary(out, devices)
         _port_summary(out, devices)

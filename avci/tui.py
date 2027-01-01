@@ -9,7 +9,8 @@ from . import __version__, deep, dialogs, integration, local, preferences, reach
 from .coverage import Inventory
 from .integrity import Integrity
 from .details import device_sections
-from .model import address_range, clean, compare, scope, select
+from .model import address_range, clean, compare, history_changes, scope, select
+from .timeline import BACK, LEFT, date, timestamp
 from .options import ScanOptions, choice_label
 from .roles import totals as role_totals
 from .services import hint, popular_ports
@@ -60,6 +61,10 @@ def _fit_widths(natural, minimum, table_width, gap=2):
 
 
 def _display_change(item, ping_change):
+    if item.history and item.status in (LEFT, BACK):
+        if item.status == BACK:
+            return f"Yeniden görüldü · Toplam {item.history.seen} kez"
+        return f"{item.history.misses} kayıp · Son {date(item.history.last)}"
     if item.unavailable:
         if item.missing_record:
             return "Güncel raporda kayıt yok"
@@ -161,16 +166,17 @@ class App:
         self.auto_mask = False
         self.tab = self.focus = self.row = self.format = 0
         self.message, self.error = "", False
-        if path:
-            self.open_file(path)
-        else:
-            self.refresh()
         if self.settings_path is not None:
             self.update_checked, self.pending_update = upgrade.last_check(self.settings_path)
             try:
                 self.options = preferences.load(self.settings_path)
             except (OSError, ValueError) as exc:
                 self.notice(f"Ayarlar okunamadı. Varsayılanlar kullanılıyor · {exc}", True)
+
+        if path:
+            self.open_file(path)
+        else:
+            self.refresh()
 
     @property
     def has_data(self):
@@ -219,7 +225,7 @@ class App:
         if self.options.route_mode == "report" or not getattr(devices, "route", None):
             return devices
         return Inventory(devices, devices.port_scope, devices.metrics, unconfirmed=devices.unconfirmed,
-                         deep_settings=devices.deep_settings, integrity=devices.integrity)
+                         deep_settings=devices.deep_settings, integrity=devices.integrity, timeline=devices.timeline)
 
     def ping(self):
         network = self.draft()
@@ -280,6 +286,7 @@ class App:
                 self.auto_mask = False
             self.route_preview = None
             self.options = result
+            self.refresh()
             if self.settings_path is not None:
                 try:
                     preferences.save(self.settings_path, result)
@@ -384,8 +391,11 @@ class App:
                 report = deep.parse_payload(result.output)
                 devices = deep.devices_from_report(report)
                 devices.deep_settings = plan.deep_settings
-                devices.integrity = Integrity.finished(plan.target, bool(devices.unconfirmed) or report.get("incomplete"))
+                partial = bool(devices.unconfirmed) or report.get("incomplete")
+                devices.integrity = replace(Integrity.finished(plan.target, partial),
+                                            history_enabled=self.options.track_history)
                 devices.route = route
+                devices.timeline = integration.capture_history(devices, self.options, integration.default_folder())
             except ValueError as exc:
                 self.notice(f"Derin tarama çıktısı okunamadı: {exc}", True)
                 dialogs.details(self.screen, f"Derin tarama   /   {plan.target}", [
@@ -474,6 +484,9 @@ class App:
         values = [("Dosya", self.source_name), ("IP filtresi", str(self.network or "Tüm kayıtlar")),
                   ("Cihaz", str(count)), ("Açık port", str(ports)), *measurements]
         values.extend(Integrity.of(self.rows).details(self.rows))
+        if self.rows.timeline:
+            states = [self.rows.timeline.status(e) for e in self.rows.timeline.entries.values()]
+            values.extend((status, str(states.count(status))) for status in (LEFT, BACK))
         if self.reference:
             missing = sum(c.missing_record for c in self.changes)
             values.append(("Fark · kaydı olmayan", str(missing)))
@@ -571,9 +584,13 @@ class App:
 
     def refresh(self):
         self.rows = select(self.devices, self.network)
+        if not self.options.track_history:
+            self.rows.timeline = None
+        elif self.rows.timeline:
+            self.rows.timeline = self.rows.timeline.configured(self.options)
         self.ping_report = reachability.is_report(self.devices)
         self.total = sum(len(d.ports) for d in self.rows)
-        self.changes = compare(select(self.baseline, self.network), self.rows) if self.reference else []
+        self.changes = compare(select(self.baseline, self.network), self.rows) if self.reference else history_changes(self.rows)
         self.row = 0
 
     def open_file(self, path, reference=False):
@@ -582,6 +599,8 @@ class App:
         if reference:
             self.reference, self.baseline = path, devices
         else:
+            if devices.timeline is None and self.options.track_history and timestamp(path) is not None:
+                devices.timeline = integration.capture_history(devices, self.options, path.parent, timestamp(path))
             self.source, self.devices = path, devices
             self.checked = None
             self.deep_target = None
@@ -811,6 +830,8 @@ class App:
         title = f"{self.network or 'Tüm kayıtlar'}   ·   "
         if diff and self.reference:
             title += f"{clean(self.reference.name)}  →  {self.source_name}"
+        elif diff and self.changes:
+            title += "Cihaz geçmişi · " + self.source_name
         elif self.has_data:
             title += self.source_name
         else:
@@ -859,7 +880,7 @@ class App:
                     if diff:
                         value = item.status
                         ink = SELECT if selected else {
-                            "Eklendi": GOOD, "Kapsam dışı": DIM, "Değişti": WARN,
+                            LEFT: WARN, BACK: GOOD, "Eklendi": GOOD, "Kapsam dışı": DIM, "Değişti": WARN,
                             "Zaman aşımı": WARN, "Doğrulanamadı": WARN}.get(item.status, NORMAL)
                     else:
                         value = item.labels.removeprefix("Ping · ")
@@ -891,6 +912,9 @@ class App:
                 host = self.deep_hosts.get(str(item.ip))
                 sections = (deep.deep_device_sections(host, item) if host is not None
                             else device_sections(item))
+                if getattr(self.rows, "timeline", None) and item.ip in self.rows.timeline.entries:
+                    entry = self.rows.timeline.entries[item.ip]
+                    sections.append(("CİHAZ GEÇMİŞİ", [("Durum", self.rows.timeline.status(entry)), *entry.details()]))
                 profile = getattr(self.rows, "port_scope", None)
                 if getattr(self.rows, "deep_settings", None):
                     sections.append(("DERİN TARAMA", [("Ayarlar", self.rows.deep_settings.label)]))
@@ -906,11 +930,15 @@ class App:
                     message = "IP rapor kapsamı dışında."
                 elif item.missing_record:
                     message = "Bu IP için kayıt yok. Cihazın ağdan çıktığı doğrulanamadı."
-                dialogs.details(self.screen, f"{item.ip}   /   {item.status}", [(item.unavailable, message)])
+                if item.status == LEFT:
+                    message = "İki eşik de karşılandı. Ağdan ayrıldığı kesinleşmedi."
+                history = item.history.details() if item.history else []
+                dialogs.details(self.screen, f"{item.ip}   /   {item.status}", [(item.unavailable, message), *history])
                 return
             before = reports.cells(item.old) if item.old else ("",) * len(FIELDS)
             after = reports.cells(item.new) if item.new else ("",) * len(FIELDS)
-            lines = [("Portlar", f"{reason} · {ports}") for reason, ports in item.port_notes]
+            lines = item.history.details() if item.history else []
+            lines.extend(("Portlar", f"{reason} · {ports}") for reason, ports in item.port_notes)
             lines.extend((k, f"{a or '—'}  →  {b or '—'}") for k, a, b in zip(FIELDS, before, after)
                          if a != b and k != "Açık portlar")
             if not item.old or not item.new:

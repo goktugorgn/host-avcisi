@@ -57,6 +57,9 @@ class ScanOptions:
     nse_profile: str = "standard"
     speed_profile: str = "balanced"
     timeout_limits: bool = False
+    track_history: bool = True
+    history_misses: str = "3"
+    history_hours: str = "24"
 
 
 # key -> (label, kind, choices, placeholder)
@@ -84,6 +87,9 @@ FIELD_SPECS: Dict[str, Tuple[str, str, Tuple[str, ...], str]] = {
     "os_detect": ("İşletim sistemi tespiti", "toggle", (), ""),
     "nse_profile": ("Nmap NSE profili", "choice", NSE_PROFILES, ""),
     "speed_profile": ("Tarama hız profili", "choice", SPEED_PROFILES, ""),
+    "track_history": ("Cihaz geçmişi takibi", "toggle", (), ""),
+    "history_misses": ("Ardışık kayıp eşiği", "text", (), "3"),
+    "history_hours": ("Süre eşiği (saat)", "text", (), "24"),
     "timeout_limits": ("Zaman aşımı sınırı", "toggle", (), ""),
 }
 
@@ -96,6 +102,7 @@ HTTPX_FIELDS = ("httpx_timeout", "httpx_threads", "httpx_rate_limit", "follow_re
 # Fields whose values apply to both the normal scan (T) and the deep scan (X).
 # ``os_detect`` is the exception: it only changes the deep scan and is labelled X.
 SHARED_FIELDS = {
+    "track_history", "history_misses", "history_hours",
     "engine", "port_mode", "ports",
     "rate", "naabu_timeout", "naabu_retries", "naabu_hard_timeout",
     "rustscan_timeout", "rustscan_ulimit", "rustscan_batch_size", "rustscan_scan_order",
@@ -164,7 +171,7 @@ def sections_for(engine, port_mode="default", intel=True):
         groups.append(("NMAP" + (" (auto)" if engine == "auto" else ""), NMAP_FIELDS))
     groups.append(("HTTPX / WEB İSTİHBARATI", ("intel",) + (HTTPX_FIELDS if intel else ())))
     groups.append(("DERİN TARAMA", ("speed_profile", "timeout_limits", "nse_profile", "os_detect")))
-    groups.append(("AĞ VE RAPORLAMA", ("route_mode",)))
+    groups.append(("AĞ VE RAPORLAMA", ("track_history", "history_misses", "history_hours", "route_mode")))
     return groups
 
 
@@ -262,6 +269,9 @@ def validate_options(options):
             nse_profile=nse_profile,
             speed_profile=speed_profile,
             timeout_limits=bool(options.timeout_limits),
+            track_history=bool(options.track_history),
+            history_misses=_parse_number(options.history_misses, "Ardışık kayıp", 1, 1000),
+            history_hours=_parse_number(options.history_hours, "Süre eşiği", 0, 87600),
         )
     except ValueError as exc:
         raise OptionsError(str(exc)) from None

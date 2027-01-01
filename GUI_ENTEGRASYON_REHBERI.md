@@ -28,6 +28,7 @@ Bu belge, `host_avcisi.sh` içindeki özelliklerin terminal arayüzündeki günc
 
 ## Dosya yönetimi
 
+- `avci/timeline.py` rapor zamanına göre IP geçmişini hesaplar. `integration.capture_history` aynı klasördeki daha eski otomatik raporları inceler ve karşılaştırılabilir son geçmiş kaydında durur. CSV’de `DEVICE_HISTORY_JSON` ilk veri satırında, JSON’da `device_history` rapor düzeyindedir. Geçmiş kayıtları `devices` listesinden ayrıdır. `tests/test_timeline.py` eşikleri, geri dönüşü, kapsamı ve dosyaların yeniden açılmasını sınar.
 - `avci/integrity.py` başlangıç ağını, rapor filtresini ve işlem durumunu tutar. CSV’de ilk veri satırındaki `SCAN_INTEGRITY_JSON` ile JSON’daki `scan_integrity` aynı yapıyı taşır. Sayılar görüntülenen kayıtlardan yeniden hesaplanır. Önceki raporda olup güncel raporda hiç kaydı olmayan adresler yalnızca karşılaştırma sırasında sayılır.
 - `avci/coverage.py` içindeki `Inventory.port_scope` raporun özgün TCP profilini ve port listesini tutar. Bash, çözümlenmiş listeyi rapor köprüsüne ayrı argümanlarla iletir. CSV'de `PORT_MODE` ve `TCP_SCOPE` sütunları kullanılır. JSON'da `tcp_scope` rapor düzeyindedir. Profil bilgisi eksikse arayüz güncel ayarlardan kapsam tahmin etmez.
 - Bash, her çalıştırmada `TMPDIR` altında benzersiz bir dizin oluşturur. `TMPDIR` boşsa `/tmp` kullanılır. Çıkışta yalnızca o çalışmanın dizini silinir.

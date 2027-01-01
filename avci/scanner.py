@@ -30,6 +30,7 @@ class Plan:
     password: Optional[str] = None
     engine: str = ""
     report_route: str = ""
+    history_policy: str = ""
     deep_settings: Optional[DeepSettings] = None
 
     @property
@@ -57,7 +58,8 @@ def scan_plan(network, stealth=False, options=None):
     if stealth:
         args += ["--stealth"]
     args += option_args(opts, stealth=stealth)
-    return Plan(str(network), tuple(args), stealth=bool(stealth), engine=opts.engine)
+    return Plan(str(network), tuple(args), stealth=bool(stealth), engine=opts.engine,
+                history_policy=f"{int(opts.track_history)},{opts.history_misses},{opts.history_hours}")
 
 
 def deep_plan(ip, password=None, options=None):
@@ -190,6 +192,8 @@ def run(plan, tick=None, interval=0.05):
     env = os.environ.copy()
     env.setdefault("PYTHONUTF8", "1")
     env.pop("HOST_AVCISI_REPORT_ROUTE", None)
+    if plan.history_policy:
+        env["HOST_AVCISI_HISTORY_POLICY"] = plan.history_policy
     if plan.report_route and not plan.deep:
         env["HOST_AVCISI_REPORT_ROUTE"] = plan.report_route
     if plan.deep:

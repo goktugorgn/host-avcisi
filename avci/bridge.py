@@ -1,4 +1,5 @@
 """Consume local, completed report fields from Bash. Never start a scan."""
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,8 @@ import tempfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from avci import deep, integration, reports, web
+from avci import deep, integration, preferences, reports, web
+from avci.options import ScanOptions, validate_options
 from avci.coverage import Inventory, PortScope
 from avci.integrity import Integrity
 from avci.metrics import ScanMetrics
@@ -61,7 +63,20 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
     devices = Inventory(decode_rows(payload, web_path), port_scope, metrics, route)
     target = os.environ.get("HOST_AVCISI_REPORT_TARGET")
     if target and metrics:
-        devices.integrity = Integrity.finished(target)
+        devices.integrity = replace(Integrity.finished(target), low_traffic=os.environ.get("HOST_AVCISI_REPORT_LOW") == "1")
+        if save and folder is None:
+            try:
+                policy = os.environ.get("HOST_AVCISI_HISTORY_POLICY")
+                if policy:
+                    enabled, misses, hours = policy.split(",")
+                    options = validate_options(ScanOptions(track_history=enabled == "1", history_misses=misses,
+                                                           history_hours=hours))
+                else:
+                    options = preferences.load(preferences.settings_path())
+            except (ValueError, OSError):
+                options = ScanOptions(track_history=False)
+            devices.integrity = replace(devices.integrity, history_enabled=options.track_history)
+            devices.timeline = integration.capture_history(devices, options, integration.default_folder())
     counts = reports.summary(devices)
     print(" ".join(map(str, counts)))
     if metrics:

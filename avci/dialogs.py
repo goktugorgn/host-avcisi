@@ -297,6 +297,12 @@ def scan_settings(screen, options):
                 c.put(y, value_x, " " + text, FIELD if focused else PANEL, value_width)
         if message:
             c.put(c.height - 4, 2, message, ERROR, c.w - 4)
+        elif focus == "track_history":
+            c.put(c.height - 4, 2, "T+X · Aynı kapsamlı otomatik raporları karşılaştırır.", ACCENT, c.w - 4)
+        elif focus == "history_misses":
+            c.put(c.height - 4, 2, "1–1000 tarama · Kısmi sonuçlar kayıp sayılmaz.", ACCENT, c.w - 4)
+        elif focus == "history_hours":
+            c.put(c.height - 4, 2, "Son görülmeden itibaren 0–87600 saat · 0 yalnız sayı", ACCENT, c.w - 4)
         elif focus == "route_mode":
             c.put(c.height - 4, 2, "P/T/X · Ekran + rapor yerel IP ve arayüzü kaydeder.", ACCENT, c.w - 4)
         elif focus == "speed_profile":

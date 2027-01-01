@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.15-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.16-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.15
+# Host Avcısı 3.9.16
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -210,7 +210,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.15 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.16 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -351,6 +351,18 @@ Karşılaştırma anahtarı IP adresidir. DHCP nedeniyle bir cihazın adresi de�
 
 İki derin raporda aynı port ve protokol için kayıtlı servis sürümleri de karşılaştırılır. Örneğin `22/tcp` sürümü `9.5` iken `9.6` olmuşsa açık portlar aynı kalsa bile **Değişti** görünür. **Enter** ile tüm sürüm farklarını inceleyebilirsiniz. Raporlardan birinde derin kayıt yoksa karşılaştırma cihaz özetiyle sınırlı kalır.
 
+### Cihaz geçmişi
+
+**A → Ağ ve raporlama** bölümünde **Cihaz geçmişi takibi** varsayılan olarak açıktır. **Ardışık kayıp eşiği** 3 tarama, **Süre eşiği** 24 saattir. Sayıyı 1–1000, süreyi 0–87600 saat arasında değiştirebilirsiniz. Süreyi 0 yaparsanız yalnızca tarama sayısı belirleyici olur.
+
+- **Muhtemelen ayrıldı** için iki koşul birlikte aranır. Örneğin son görülmesinden 24 saat geçen bir IP, karşılaştırılabilir son üç tam taramada yoksa bu durumu alır. Üç tarama bir saat içinde yapıldıysa süre koşulu henüz sağlanmamıştır. Süre, son raporun alındığı an üzerinden hesaplanır.
+- **Geri döndü** en az bir geçerli kayıptan sonra IP’nin tekrar görüldüğü ilk raporda gösterilir. Kayıp sayacı sıfırlanır. Son bilinen MAC ile yeni MAC farklıysa o IP için yeni bir geçmiş başlar. MAC bilinmiyorsa aynı IP’nin aynı cihaza ait olduğu kesinleştirilemez.
+- **F3 → Fark** bu iki durumu ayrıca önceki raporu seçmeden de gösterir. **Enter** ile ilk ve son görülme, toplam görülme ve ardışık kayıp sayılarını inceleyebilirsiniz. **D** özetinde iki durumun sayıları yer alır. Geçmişte kalan IP’ler güncel cihaz ve açık port toplamlarına eklenmez.
+
+Geçmiş, aynı klasördeki otomatik betik CSV raporlarına dayanır. Hedef ağ, TCP port kümesi ve tarama türü aynı olmalıdır. Derin taramada kaydedilen hız profili ve süre sınırı da eşleşmelidir. Kısmi taramalar ve zaman aşımları kayıp sayacını artırmaz. Kapsamı bilinmeyen raporlar, daraltılmış dışa aktarımlar ve ping sonuçları geçmiş oluşturmaz. Eski raporlarda düşük trafik bilgisi yoksa normal tarama kabul edilir.
+
+CSV ve JSON raporları geçmişte kalan IP’leri, bilinen MAC bilgilerini, tarihleri, sayaçları ve uygulanan eşikleri de içerir. HTML raporu bunları **Cihaz geçmişi** bölümünde özetler. Arayüz, raporu açarken geçerli eşiklerinizi uygular. **Cihaz geçmişi takibi** kapatıldığında yeni raporlara geçmiş eklenmez ve takip kapalıyken alınan otomatik raporlar sonraki hesaplara katılmaz. Önceden kaydedilen dosyalar değişmez.
+
 ### MAC üreticisini sorgulama
 
 Arayüzde **M** ile veya terminalde aşağıdaki komutlardan biriyle aynı yerel listeyi sorgulayabilirsiniz. İlk komut üretici ön ekini, ikincisi tam MAC adresini kullanır.
@@ -453,7 +465,7 @@ Yalnızca aracın bildirdiği durumlar kaydedilir. Normal taramada Nmap açık p
 | İşaret | Geçerli olduğu tarama | Ayarlar |
 | --- | --- | --- |
 | **PTX** | Ping, ağ taraması ve derin tarama | [Ağ ve rota bilgisi](#ağ-ve-rota-bilgisi) |
-| **T+X** | Ağ taraması ve derin tarama | Motor, port modu, özel port listesi; Naabu hız/timeout/retry/üst süre; RustScan süre/ulimit/batch/sıra; Nmap zamanlama/min hız (Dengeli profilde); HTTPX istihbaratı ve timeout/thread/hız limiti/yönlendirme |
+| **T+X** | Ağ taraması ve derin tarama | Cihaz geçmişi ve eşikleri, motor, port modu, özel port listesi; Naabu hız/timeout/retry/üst süre; RustScan süre/ulimit/batch/sıra; Nmap zamanlama/min hız (Dengeli profilde); HTTPX istihbaratı ve timeout/thread/hız limiti/yönlendirme |
 | **X** | Yalnızca derin tarama | Tarama hız profili (`balanced`/`aggressive`/`low_trace`), zaman aşımı sınırı, Nmap NSE profili (varsayılan `standard`) ve işletim sistemi tespiti (Nmap `-O --osscan-guess`, varsayılan kapalı) |
 | **T** | Yalnızca ağ taraması | ARP önbelleği ısıtma, Agresif ve Düşük iz profillerinde Nmap zamanlaması ve minimum hızı |
 
@@ -514,6 +526,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.16 sürümündeki değişiklikler
+
+- [Cihaz geçmişi](#cihaz-geçmişi) takibi eklendi. **A → Ağ ve raporlama** bölümünden takibi kapatabilir veya varsayılan 3 tarama ve 24 saat eşiklerini değiştirebilirsiniz.
+- **Fark** ekranı, altyapı özeti ve raporlar **Muhtemelen ayrıldı** ve **Geri döndü** durumlarını gösterir. Kısmi taramalar ve zaman aşımları kayıp sayısını artırmaz.
+- Cihaz ayrıntıları ve raporlar ilk ve son görülme tarihlerini, toplam görülme ve ardışık kayıp sayılarını gösterir.
 
 ### 3.9.15 sürümündeki değişiklikler
 
