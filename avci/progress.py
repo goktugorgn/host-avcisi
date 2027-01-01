@@ -6,6 +6,7 @@ import time
 
 from . import reachability, scanner
 from .coverage import PortScope
+from .deep_progress import DeepProgress, PHASES
 from .options import choice_label
 from .widgets import ACCENT, DIM, GOOD, NORMAL, WARN, Canvas, width
 
@@ -77,6 +78,8 @@ class Panel:
         self.tools = ""
         self.step = self.done = self.output_size = 0
         self.events = deque(maxlen=20)
+        self.analysis = (DeepProgress(plan.progress_dir, plan.target)
+                         if plan and plan.deep and plan.progress_dir and verbose else None)
         self.selected = settings(plan) if plan else []
         self.event(started, "Başlatıldı")
 
@@ -88,6 +91,13 @@ class Panel:
         self.events.append(f"{int(now - self.started):>4} sn   {text}")
 
     def update(self, output, now):
+        if self.analysis:
+            phase, count = self.analysis.phase, self.analysis.processed
+            self.analysis.poll(now)
+            if phase != self.analysis.phase:
+                self.event(now, self.phase())
+            if count != self.analysis.processed:
+                self.changed = now
         if self.pid and now >= self.sample_at:
             self.sample_at = now + 1
             tools = observed_tools(self.pid)
@@ -111,6 +121,8 @@ class Panel:
         return self.tools or "Motor doğrulanamadı"
 
     def phase(self):
+        if self.analysis and self.analysis.phase:
+            return "Aşama · " + PHASES[self.analysis.phase]
         if self.step:
             return f"Aşama {self.step}/6 · {STAGES[self.step - 1]}"
         if self.plan.deep and self.tools:
@@ -127,6 +139,10 @@ class Panel:
         self.update(output, now)
         live = [("Çalışan · " + self.observation(), GOOD if self.tools else DIM),
                 (self.phase(), ACCENT)]
+        if self.analysis:
+            counts, issues, timing = self.analysis.rows(now, screen.getmaxyx()[1] < 54)
+            live.extend([(counts, NORMAL), (issues, WARN if self.analysis.timeout or self.analysis.unknown else DIM),
+                         (timing, ACCENT)])
         return self.draw(screen, now, self.plan.label, self.plan.target, route, live)
 
     def ping(self, screen, network, interface, total, results, route):
@@ -164,7 +180,7 @@ class Panel:
 
         if self.verbose:
             live.append((f"Son değişiklik · {age} sn önce", DIM))
-        if not compact:
+        if not compact and (not self.analysis or wide or c.height >= 24):
             live.append(("Uygulama · " + ("Yönetici" if os.geteuid() == 0 else "Standart kullanıcı"), DIM))
         selected = self.selected if self.details else self.selected[:1]
         if compact and self.plan and self.plan.deep_settings:
@@ -182,7 +198,7 @@ class Panel:
         else:
             available = max(0, footer - y)
             reserve = 2 if self.help or self.log else 0
-            budget = min(available, max(3, available - reserve))
+            budget = min(available, max(6 if self.analysis else 3, available - reserve))
             if compact:
                 rows = live[:1] + [(selected[0], NORMAL)] + live[1:]
                 rows.extend((value, NORMAL) for value in selected[1:])

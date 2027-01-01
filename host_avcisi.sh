@@ -574,6 +574,13 @@ build_httpx_args() {
   fi
 }
 
+# Optional UI events stay in this run's private directory, outside report output.
+panel_event() {
+  if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 ]]; then
+    printf '%s\n' "$1" >> "$RUN_DIR/panel.events" || true
+  fi
+}
+
 # Normalize the current deep scan's HTTPX responses into the same TSV format
 # the normal scan consumes. Only ports observed in this run's Nmap XML files
 # are sent to HTTPX; older reports are never read.
@@ -641,6 +648,7 @@ with open(out_path, "w", encoding="utf-8") as stream:
 PY
   if [[ -s "$urls_file" ]]; then
     echo "${BLU}[*] Intel scan (httpx) on $(wc -l < "$urls_file" | tr -d ' ') url(s)...${RST}" >&2
+    panel_event web
     build_httpx_args
     "$HTTPX_BIN" "${HTTPX_ARGS[@]}" -l "$urls_file" > "$json_file" 2>/dev/null || true
     python3 -I "$SCRIPT_DIR/avci/bridge.py" web < "$json_file" > "$tsv_file"
@@ -673,6 +681,7 @@ deep_fingerprint() {
     xml_file="$(mktemp "$RUN_DIR/sh_deep.XXXXXX")"
     local err_file
     err_file="$(mktemp "$RUN_DIR/sh_deep_err.XXXXXX")"
+    panel_event "batch ${xml_file##*/}"
     if ! measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$PORTS" -oX "$xml_file" "$ip" >/dev/null 2>"$err_file"; then
       if [[ -s "$err_file" ]]; then
         grep -v 'NSOCK ERROR' "$err_file" >&2 || true
@@ -681,7 +690,9 @@ deep_fingerprint() {
       rm -f "$xml_file" "$err_file" || true
       exit 1
     fi
+    panel_event analyzed
     deep_httpx_run "$xml_file"
+    panel_event report
     HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
     rm -f "$xml_file" "$err_file" || true
     return 0
@@ -699,6 +710,7 @@ deep_with_engine() {
     exit 1
   fi
   local work_dir raw map xml_list host ports xml rc
+  panel_event discovery
   work_dir="$(mktemp -d "$RUN_DIR/deep.XXXXXX")"
   raw="$work_dir/ports.txt"
   map="$work_dir/hosts.tsv"
@@ -776,12 +788,16 @@ for ip in sorted(open_ports, key=lambda s: tuple(int(x) for x in s.split('.'))):
     ports = ','.join(str(p) for p in sorted(open_ports[ip]))
     print(f"{ip}\t{ports}")
 PY
+  panel_event "queue ${work_dir##*/}"
   while IFS=$'\t' read -r host ports; do
     [[ -z "$host" || -z "$ports" ]] && continue
     if [[ "$DEEP_JSON" -eq 1 ]]; then
       xml="$work_dir/${host}.xml"
       if measured_nmap deep_run_nmap "${DEEP_NMAP_ARGS[@]}" -p "$ports" -oX "$xml" "$host" >/dev/null 2>/dev/null; then
         [[ -s "$xml" ]] && printf '%s\n' "$xml" >> "$xml_list"
+        panel_event "result ${xml##*/}"
+      else
+        panel_event failed
       fi
     else
       echo "${CYN}▶ deep scan${RST} ${YLW}${host}${RST} ${DIM}(${engine} → nmap, port: ${ports})${RST}"
@@ -789,6 +805,7 @@ PY
     fi
   done < "$map"
   if [[ "$DEEP_JSON" -eq 1 ]]; then
+    panel_event analyzed
     local -a xml_files=()
     if [[ -s "$xml_list" ]]; then
       while IFS= read -r xml; do
@@ -799,6 +816,7 @@ PY
     if [[ ${#xml_files[@]} -gt 0 ]]; then
       deep_httpx_run "${xml_files[@]}"
     fi
+    panel_event report
     HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
   fi
 }

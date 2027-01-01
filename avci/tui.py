@@ -2,6 +2,8 @@
 from dataclasses import replace
 import curses
 import sqlite3
+import tempfile
+from contextlib import nullcontext
 import json
 import os
 import time
@@ -358,9 +360,12 @@ class App:
         started = time.monotonic()
         self.screen.timeout(0)
         try:
-            panel = Panel(started, plan, self.progress)
-            result = scanner.run(plan, lambda output: self.scan_tick(plan, output, started, panel),
-                                 on_start=panel.attach)
+            with tempfile.TemporaryDirectory() if plan.deep and self.progress else nullcontext() as folder:
+                if folder:
+                    plan = replace(plan, progress_dir=folder)
+                panel = Panel(started, plan, self.progress)
+                result = scanner.run(plan, lambda output: self.scan_tick(plan, output, started, panel),
+                                     on_start=panel.attach)
         finally:
             self.screen.timeout(-1)
         if result.cancelled:

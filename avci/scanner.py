@@ -34,6 +34,7 @@ class Plan:
     history_policy: str = ""
     deep_settings: Optional[DeepSettings] = None
     options: ScanOptions = ScanOptions()
+    progress_dir: str = ""
 
     @property
     def argv(self):
@@ -200,6 +201,10 @@ def run(plan, tick=None, interval=0.05, *, on_start=None):
         env["HOST_AVCISI_HISTORY_POLICY"] = plan.history_policy
     if plan.report_route and not plan.deep:
         env["HOST_AVCISI_REPORT_ROUTE"] = plan.report_route
+    env.pop("HOST_AVCISI_PANEL", None)
+    if plan.deep and plan.progress_dir:
+        env["TMPDIR"] = plan.progress_dir
+        env["HOST_AVCISI_PANEL"] = "1"
     if plan.deep:
         env["HOST_AVCISI_SUDO_STDIN"] = "1"
     stdin = subprocess.PIPE if plan.password is not None else subprocess.DEVNULL
