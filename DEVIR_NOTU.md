@@ -22,7 +22,7 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 
 **Ret gerekçesi.** Codex, hedef cihazların ağ yanıtlarından işletim sistemi parmak izi çıkarmanın aracın aktif keşif yeteneklerini genişleteceğini değerlendirdi ve güvenlik sınırları nedeniyle bu entegrasyonu üstlenmedi. Bu karar Codex’in sağlayabildiği desteğin kapsamıyla ilgilidir. Projede teknik bir engel saptanmadı.
 
-**Ayarın eklenmeme nedeni.** Mevcut derin tarama Nmap’ten servis ve sürüm bilgisi alıyor. Aktif işletim sistemi tespiti çalışmadığı için bu akışta işletim sistemi tahmini ve buna ait güven yüzdesi üretilmiyor. Yalnızca mevcut çıktıyı okuyan bir seçenek açıldığında kullanıcıya yeni bir sonuç sunmayacaktı. Bu nedenle ayar eklenmedi ve tarama davranışı değişmedi.
+**3.9.8’deki durum.** Mevcut derin tarama Nmap’ten servis ve sürüm bilgisi alıyordu. Aktif işletim sistemi tespiti çalışmadığı için bu akışta işletim sistemi tahmini ve buna ait güven yüzdesi üretilmiyordu. Yalnızca mevcut çıktıyı okuyan bir seçenek açıldığında kullanıcıya yeni bir sonuç sunmayacaktı. Bu nedenle ayar 3.9.8’de eklenmemişti ve tarama davranışı değişmemişti. 3.9.9’da `-O --osscan-guess` etkinleştirildi, XML `<os>` eşleşmeleri ayrıştırıldı ve ayar paneli, cihaz detayı, raporlar ve fark ekranı bağlandı.
 
 ## 3.9.8 · Derin taramada HTTPX
 
@@ -30,7 +30,7 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 
 **Ret gerekçesi.** Codex, HTTPX’i derin taramada otomatik olarak çalıştırmanın aktif ağ keşfi ve servis analizinin kapsamını genişleteceğini değerlendirdi. Bu nedenle kendi güvenlik sınırları kapsamında entegrasyonu üstlenmedi. Projede veya HTTPX’te bu entegrasyonu engelleyen teknik bir sorun saptanmadı.
 
-**Veri güncelliği.** Kullanıcı önceki raporlardan veri aktarılmasını istemedi. Aynı IP adresindeki cihaz veya servisler zamanla değişebileceğinden eski HTTPX kayıtları güncel derin tarama bulgularıyla birleştirilmeyecek.
+**Veri güncelliği.** Kullanıcı önceki raporlardan veri aktarılmasını istemedi. 3.9.9 uygulamasında da HTTPX yalnızca aynı oturumun Nmap XML’lerindeki açık web portları üzerinde çalışır; eski HTTPX kayıtları güncel derin tarama bulgularıyla birleştirilmez.
 
 ## 3.9.7 sonrası devir kaydı
 
