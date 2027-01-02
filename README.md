@@ -17,6 +17,18 @@
 
 [Özellikler](#özellikler) · [Düşük Trafik Modu](#düşük-trafik-modu) · [Port tarama modları](#port-tarama-modları) · [Tek satırda kurulum](#tek-satırda-kurulum) · [Terminal görünümü](#terminal-görünümü) · [Kullanım örnekleri](#kullanım-örnekleri) · [Seçenekler](#seçenekler) · [Örnek çıktı](#örnek-çıktı) · [Sürüm geçmişi](#sürüm-geçmişi)
 
+## Ekran görüntüleri
+
+### Ana ekran
+
+![Host Avcısı ana ekranında hedef girişi ve tarama seçenekleri](assets/ana-ekran.png)
+
+### Tarama bulguları
+
+![Bulgular sekmesinde sekiz örnek cihazın IP ve MAC adresleri, açık portları ve servis etiketleri](assets/bulgular.png)
+
+*Görsellerdeki ağ ve cihaz bilgileri kurgusaldır.*
+
 ## Özellikler
 
 ### Bash betiği
