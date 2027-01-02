@@ -1,3 +1,3 @@
 """Host Avcısı — yerel envanter ve raporlama."""
 
-__version__ = "3.9.28"
+__version__ = "3.9.29"

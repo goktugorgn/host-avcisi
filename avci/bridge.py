@@ -17,6 +17,7 @@ from avci.coverage import Inventory, PortScope
 from avci.integrity import Integrity
 from avci.metrics import ScanMetrics
 from avci.model import clean
+from avci.provenance import read_run
 from avci.routes import NetworkHealth, Route
 
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
@@ -74,6 +75,7 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
     devices = Inventory(confirmed, port_scope, metrics, route, health=health, unconfirmed=uncertain)
     target = os.environ.get("HOST_AVCISI_REPORT_TARGET")
     if target and metrics:
+        devices.scan_info = read_run(target)
         devices.integrity = replace(Integrity.finished(target), low_traffic=os.environ.get("HOST_AVCISI_REPORT_LOW") == "1")
         if save and folder is None:
             try:
@@ -119,6 +121,9 @@ def deep_finish(path, target, merge=False, port_scope=None, metrics=None, web_pa
         report["tcp_scope"] = port_scope.record()
     if metrics:
         report["scan_metrics"] = metrics.record()
+    info = read_run(target)
+    if info:
+        report["scan_info"] = info.record()
     print(deep.DEEP_MARKER)
     print(deep.dump_report(report))
 

@@ -66,6 +66,8 @@
 
 set -eo pipefail
 # Keep optional report metadata out of the engine subprocesses.
+_report_options="${HOST_AVCISI_REPORT_OPTIONS:-}"
+unset HOST_AVCISI_REPORT_OPTIONS HOST_AVCISI_RUN_FILE
 _report_health="${HOST_AVCISI_REPORT_HEALTH:-}"
 _report_route="${HOST_AVCISI_REPORT_ROUTE:-}"
 _history_policy="${HOST_AVCISI_HISTORY_POLICY:-}"
@@ -412,6 +414,24 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# The report bridge receives only these explicit fields, never argv or credentials.
+run_file="$RUN_DIR/scan.info"
+note_run() { printf '%s\0' "$@" >> "$run_file"; }
+report_start() {
+  note_run started "$(date -u +%Y-%m-%dT%H:%M:%SZ)" mode "$1" ui "$_report_options"
+}
+note_run privilege "$([[ "$EUID" == 0 ]] && echo root || echo user)" \
+  progress "$SHOW_PROGRESS" notifications "$NOTIFY" httpx_bin "$HTTPX_BIN" \
+  engine "$ENGINE" port_mode "$PORT_MODE" ports "$PORTS_CUSTOM" warm_arp "$WARM_ARP" \
+  intel "$((1 - NO_INTEL))" httpx_timeout "$HTTPX_TIMEOUT" httpx_threads "$HTTPX_THREADS" \
+  httpx_rate_limit "$HTTPX_RATE_LIMIT" follow_redirects "$HTTPX_FOLLOW_REDIRECTS" \
+  rate "$RATE" naabu_timeout "$NAABU_TIMEOUT" naabu_retries "$NAABU_RETRIES" \
+  naabu_hard_timeout "$NAABU_HARD_TIMEOUT" rustscan_timeout "$RUSTSCAN_HARD_TIMEOUT" \
+  rustscan_ulimit "$RUSTSCAN_ULIMIT" rustscan_batch_size "$RUSTSCAN_BATCH_SIZE" \
+  rustscan_scan_order "$RUSTSCAN_SCAN_ORDER" nmap_timing "$NMAP_TIMING" nmap_min_rate "$NMAP_MIN_RATE" \
+  os_detect "$OS_DETECT" nse_profile "$NSE_PROFILE" speed_profile "$SPEED_PROFILE" timeout_limits "$TIMEOUT_LIMITS"
+note_run effective 1
+
 # ---------------- Timeout helper (pipe-friendly) ----------------
 # Streams stdout in real-time so pipe chains work correctly.
 # Uses start_new_session=True so the child gets its own process group,
@@ -508,7 +528,8 @@ measured_nmap() {
   local runner="$1" footer="$RUN_DIR/nmap.footer"
   shift
   : > "$footer"
-  "$runner" -v "$@" | LC_ALL=C FOOTER="$footer" MACS="$RUN_DIR/nmap.macs" awk '
+  "$runner" -v "$@" | LC_ALL=C FOOTER="$footer" MACS="$RUN_DIR/nmap.macs" VERSION="$RUN_DIR/scan.version" awk '
+    /^Starting Nmap [0-9]/ { print $3 > ENVIRON["VERSION"] }
     { print }
     /^Nmap scan report for / {
       host = $NF
@@ -592,6 +613,8 @@ panel_event() {
 
 # Keep periodic dispatch statistics separate from per-URL JSON results.
 run_httpx() {
+  note_run stage httpx httpx_threads "$HTTPX_THREADS" httpx_timeout "$HTTPX_TIMEOUT" \
+    httpx_rate_limit "$HTTPX_RATE_LIMIT" follow_redirects "$HTTPX_FOLLOW_REDIRECTS"
   local urls="$1" output="$2" stats=/dev/null rc=0
   local -a display=()
   if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$SHOW_PROGRESS" == 1 ]]; then
@@ -687,7 +710,19 @@ PY
 }
 
 deep_run_nmap() {
+  # Record the profile actually passed to the analysis stage once per run.
+  if [[ ! -f "$RUN_DIR/analysis.started" ]]; then
+    : > "$RUN_DIR/analysis.started"
+    note_run stage nmap speed_profile "$SPEED_PROFILE" nse_profile "$NSE_PROFILE" os_detect "$OS_DETECT" timeout_limits "$TIMEOUT_LIMITS"
+    local arg previous=""
+    for arg in "${DEEP_NMAP_ARGS[@]}"; do
+      if [[ "$arg" == -T[0-5] ]]; then note_run nmap_timing "${arg#-T}"; fi
+      if [[ "$previous" == --min-rate ]]; then note_run nmap_min_rate "$arg"; fi
+      previous="$arg"
+    done
+  fi
   if [[ "$EUID" -ne 0 ]] && have sudo; then
+    note_run privilege sudo
     if [[ "${HOST_AVCISI_SUDO_STDIN:-0}" == "1" ]]; then
       printf '%s\n' "${DEEP_SUDO_PW:-}" | sudo -S -p "" nmap "$@"
     else
@@ -704,6 +739,7 @@ if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 ]]; then
 fi
 
 deep_fingerprint() {
+  note_run attempt nmap
   local ip="$1"
   if ! have nmap; then
     echo "❌ nmap not found. Install: brew install nmap"; exit 1
@@ -727,7 +763,7 @@ deep_fingerprint() {
     panel_event analyzed
     deep_httpx_run "$xml_file"
     panel_event report
-    HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
+    HOST_AVCISI_RUN_FILE="$run_file" HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep "$xml_file" "$ip" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
     rm -f "$xml_file" "$err_file" || true
     return 0
   fi
@@ -739,6 +775,13 @@ deep_fingerprint() {
 
 deep_with_engine() {
   local target="$1" engine="$2"
+  note_run attempt "$engine"
+  if [[ "$engine" == naabu ]]; then
+    note_run naabu_hard_timeout "${NAABU_HARD_TIMEOUT:-450}" rate "$RATE" naabu_retries "$NAABU_RETRIES" naabu_timeout "$NAABU_TIMEOUT"
+  else
+    note_run rustscan_timeout "$RUSTSCAN_HARD_TIMEOUT" rustscan_ulimit "$RUSTSCAN_ULIMIT" \
+      rustscan_scan_order "$RUSTSCAN_SCAN_ORDER" rustscan_batch_size "$RUSTSCAN_BATCH_SIZE"
+  fi
   if ! have nmap; then
     echo "❌ nmap not found. Install: brew install nmap" >&2
     exit 1
@@ -862,7 +905,7 @@ PY
       deep_httpx_run "${xml_files[@]}"
     fi
     panel_event report
-    HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
+    HOST_AVCISI_RUN_FILE="$run_file" HOST_AVCISI_DEEP_WEB="$DEEP_WEB_TSV" python3 -I "$SCRIPT_DIR/avci/bridge.py" deep-merge "$xml_list" "$target" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS"
   fi
 }
 
@@ -876,6 +919,7 @@ if [[ -n "$DEEP_IP" ]]; then
     else ENGINE="nmap"
     fi
   fi
+  report_start deep
   SCAN_START_NS="$(scan_clock)"
   case "$ENGINE" in
     nmap) deep_fingerprint "$DEEP_IP" ;;
@@ -1028,6 +1072,8 @@ fi
 echo
 
 # ---------------- Host discovery (fast ping sweep via nmap if available) ----------------
+if [[ "$STEALTH" == 1 ]]; then report_start low_traffic; else report_start normal; fi
+note_run warm_arp "$WARM_ARP"
 SCAN_START_NS="$(scan_clock)"
 step_progress 1 "Discovering alive hosts"
 echo
@@ -1044,6 +1090,7 @@ if [[ "$STEALTH" -eq 1 ]]; then
     if have nmap; then
       # ARP-only discovery: no ICMP decoys or fragmentation, so it stays local
       # and quiet. Randomize host order to avoid a predictable sweep.
+      note_run stage nmap
       measured_nmap nmap -sn -PR -T2 --max-retries 1 --randomize-hosts "$SUBNET" >/dev/null 2>&1
     else
       # Portable randomized ping sweep
@@ -1074,6 +1121,7 @@ if [[ "$STEALTH" -eq 1 ]]; then
 elif have nmap; then
   echo "${BLU}[*] Discovering alive hosts...${RST}"
   # Remove -n to allow hostname resolution
+  note_run stage nmap
   DISCOVERY_ARGS=(-sn)
   while IFS= read -r line; do
     # Verbose output also lists unavailable hosts. Keep the original inventory.
@@ -1143,6 +1191,7 @@ run_rustscan_scan() {
     return 1
   fi
 
+  note_run attempt rustscan rustscan_timeout "$RUSTSCAN_HARD_TIMEOUT" rustscan_ulimit "$RUSTSCAN_ULIMIT"
   : > "$outfile"
 
   local rs_raw
@@ -1153,11 +1202,13 @@ run_rustscan_scan() {
     # one try per port and a capped batch size so it is not a burst scanner.
     local _rs_batch="$RUSTSCAN_BATCH_SIZE"
     if [[ ! "$_rs_batch" =~ ^[0-9]+$ ]] || (( _rs_batch > 256 )); then _rs_batch=256; fi
+    note_run rustscan_batch_size "$_rs_batch" rustscan_scan_order random
     rs_args+=(--host-port --no-banner --scan-order random --tries 1 -b "$_rs_batch")
     if [[ "$(uname -s)" == "Linux" && "$EUID" -eq 0 ]]; then
       rs_args+=(--scan-type syn)
     fi
   else
+    note_run rustscan_scan_order "$RUSTSCAN_SCAN_ORDER" rustscan_batch_size "$RUSTSCAN_BATCH_SIZE"
     rs_args+=(--scan-order "$RUSTSCAN_SCAN_ORDER")
     if [[ -n "$RUSTSCAN_BATCH_SIZE" ]]; then
       rs_args+=(-b "$RUSTSCAN_BATCH_SIZE")
@@ -1254,6 +1305,7 @@ if [[ "$ENGINE" == "naabu" ]]; then
   fi
 
   _naabu_err="$(mktemp "$RUN_DIR/sh_naabu.err.XXXXXX")"
+  note_run attempt naabu naabu_timeout "$NAABU_TIMEOUT" rate "$RATE" naabu_retries "$NAABU_RETRIES" naabu_hard_timeout "$NAABU_HARD_TIMEOUT"
   NAABU_RC=0
   set +e
   run_with_timeout_capture "$NAABU_HARD_TIMEOUT" "$PORTMAP_JSON" naabu "${NAABU_ARGS[@]}" 2>"$_naabu_err"
@@ -1323,6 +1375,8 @@ if [[ "$ENGINE" == "nmap" ]]; then
   else
     _nmap_args+=(-T"$NMAP_TIMING" --min-rate "$NMAP_MIN_RATE" -sT)
   fi
+  note_run attempt nmap nmap_timing "$NMAP_TIMING"
+  if [[ "$STEALTH" != 1 ]]; then note_run nmap_min_rate "$NMAP_MIN_RATE"; fi
   RAW="$(measured_nmap nmap "${_nmap_args[@]}" $HOST_LIST 2>/dev/null || true)"
   RAW_FILE="$(mktemp "$RUN_DIR/sh_nmap_raw.XXXXXX")"
   printf "%s\n" "$RAW" > "$RAW_FILE"
@@ -1774,7 +1828,7 @@ done
 # Transfer completed fields without interpreting pipes or exposing them in argv.
 report_output="$(
   if (( ${#REPORT_FIELDS[@]} )); then printf '%s\0' "${REPORT_FIELDS[@]}"; fi |
-    HOST_AVCISI_HISTORY_POLICY="$_history_policy" HOST_AVCISI_REPORT_LOW="$STEALTH" HOST_AVCISI_REPORT_TARGET="$SUBNET" HOST_AVCISI_REPORT_HEALTH="$_report_health" HOST_AVCISI_REPORT_ROUTE="$_report_route" finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS" "$INTEL_TSV"
+    HOST_AVCISI_RUN_FILE="$run_file" HOST_AVCISI_HISTORY_POLICY="$_history_policy" HOST_AVCISI_REPORT_LOW="$STEALTH" HOST_AVCISI_REPORT_TARGET="$SUBNET" HOST_AVCISI_REPORT_HEALTH="$_report_health" HOST_AVCISI_REPORT_ROUTE="$_report_route" finish_report "$SAVE_CSV" "$PORT_MODE" "$PORTS" "$SCAN_START_NS" "$NMAP_STATS" "$INTEL_TSV"
 )"
 read -r H_COUNT P_COUNT ENT_COUNT IOT_COUNT VIRT_COUNT STOR_COUNT NET_COUNT APPLE_COUNT <<< "$report_output"
 

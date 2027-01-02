@@ -16,7 +16,7 @@ XML = """<?xml version="1.0"?>
 
 
 class DeepEngineScriptTests(unittest.TestCase):
-    def run_deep(self, engine, folder, extra_args=(), *, panel=False):
+    def run_deep(self, engine, folder, extra_args=(), *, panel=False, fail_first=False):
         binary = folder / "bin"
         binary.mkdir(exist_ok=True)
         logs = folder / "logs"
@@ -59,6 +59,8 @@ class DeepEngineScriptTests(unittest.TestCase):
                       'fi\n'
                       'echo "Nmap done: 1 IP address (1 host up) scanned in 0.30 seconds"\n'
                       'echo "           Raw packets sent: 35 (1.540KB) | Rcvd: 22 (880B)"\n')
+        if fail_first:
+            tool("naabu", "exit 1\n")
         httpx_body = (
             'if [[ "$1" == "-h" ]]; then echo " -probe -stats -stats-interval "; exit 0; fi\n'
             'printf "%s\\n" "$*" >> "@LOG@"\n'
@@ -93,7 +95,22 @@ class DeepEngineScriptTests(unittest.TestCase):
         self.assertIsNone(metrics.traffic_bytes)
         self.assertEqual(metrics.nmap_raw_sent_packets, 35)
         self.assertEqual(metrics.nmap_raw_sent_bytes, 1540)
+        info = deep.parse_payload(result.stdout)["scan_info"]
+        self.assertEqual(info["mode"], "deep")
+        self.assertEqual(info["settings"]["engine"], engine)
+        self.assertIn("nmap", info["stages"])
+        if fail_first:
+            self.assertEqual(info["attempts"], ["naabu", "rustscan"])
+            self.assertEqual(info["actual_engine"], "rustscan")
+            self.assertTrue(info["fallback"])
+        else:
+            self.assertEqual(info["attempts"], ["naabu" if engine == "auto" else engine])
+            self.assertFalse(info["fallback"])
         return logs, result
+
+    def test_fallback_recorded_separately_from_analysis(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.run_deep("auto", Path(folder), fail_first=True)
 
     def httpx_log(self, logs):
         for name in ("httpx-toolkit.log", "httpx.log"):

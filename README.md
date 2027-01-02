@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.28-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.29-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.28
+# Host Avcısı 3.9.29
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -96,6 +96,15 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 - **Çıktı** sekmesinden Excel için CSV, tekrar işlemek için JSON veya tarayıcıda okumak için HTML kaydedebilirsiniz.
 
 Arayüz ve betik aynı üretici listesini ve CSV biçimini kullanır. `T` ile başlatılan ağ taraması, `A` panelinde seçilen motoru ve parametreleri kullanır (varsayılan `auto`). `T` ve `X` işlemleri `Esc` ile iptal edilebilir; iptal veya hata açık sonuçları değiştirmez.
+
+### Tarama kimliği ve ayarları
+
+**F2 → H** ile açık raporun tarama kimliğini, UTC başlangıç zamanını, hedefini, modunu, yetki bilgisini ve Host Avcısı sürümünü inceleyin. **D** altyapı özetinde seçilen ve çalışan motor görünür. **F3 → B** ile önceki raporu seçip **H** tuşuna basın. Önce farklı veya bir tarafta eksik olan ayarlar, ardından iki taramanın ayrı kayıtları gösterilir. Cihazlar aynı olsa da tarama koşulları farklı olabilir. Benzersiz kimlik ve zaman fark sayısına dahil edilmez.
+
+- **Seçilen motor** tarama başındaki tercihtir. **Çalışan motor** port keşfinde son kullanılan motordur. Otomatik seçim, başka motora geçiş ve analiz aşamaları ayrı kaydedilir. Örneğin RustScan sonrasında servis analizi için Nmap çalışması bir motor değişikliği sayılmaz.
+- **Ayarlar** o andaki tüm panel tercihlerini içerir. Başka modlara ait ayarlar da saklanır. **Uygulanan** satırları betiğin kaydettiği çalışma değerleridir. Bir aracın ayarlarının listelenmesi o aracın çalıştığını göstermez. Kullanılan araçlar ayrıca listelenir.
+- Kimlik ve ayarlar CSV’nin ilk veri satırında `SCAN_INFO_JSON`, JSON’da `scan_info` ve HTML’de **Tarama kimliği ve ayarları** bölümündedir. Filtreleme, boş sonuç veya yeniden dışa aktarma tarama kimliğini değiştirmez. Sudo parolası, ham komut satırı ve ortam değişkenlerinin tamamı kaydedilmez.
+- Eski raporlarda yalnızca kayıtlı veriler kullanılır. Eksik bilgiler **Bilinmiyor** olarak gösterilir. Araç sürümleri mevcut Nmap çıktısından veya yerel Homebrew kurulum kaydından okunabildiğinde saklanır. Sürüm öğrenmek için araçlar yeniden çalıştırılmaz.
 
 ### Ağ ve rota bilgisi
 
@@ -227,7 +236,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.28 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.29 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -560,6 +569,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.29 sürümündeki değişiklikler
+
+- CSV, JSON ve HTML raporları artık tarama kimliğini, başlangıç zamanını, modu, seçilen ve çalışan motoru, motor geçişlerini ve tarama anındaki ayarları saklar.
+- **F2 → H** ile tarama ayrıntılarını açabilir, **F3 → H** ile önceki ve güncel raporun ayarlarını karşılaştırabilirsiniz.
+- Eski raporlarda eksik bilgiler **Bilinmiyor** olarak görünür. Filtreleme ve yeniden dışa aktarma mevcut tarama kimliğini korur.
 
 ### 3.9.28 sürümündeki değişiklikler
 

@@ -8,6 +8,10 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.29 · Tarama kimliği ve ayar geçmişi
+
+`avci/provenance.py` geçmiş tarama kayıtlarını doğrular, gösterir ve karşılaştırır. Terminal ayarlarından sadece tanımlı alanlar alınır. Betik, çalıştırmaya özel geçici dizininde sıfır baytıyla ayrılmış bir kayıt tutar. Rapor köprüsü kayıtları normal taramada envantere, derin taramada yapılandırılmış çıktıya aktarır. Ping kimliği terminal arayüzünde oluşturulur. Eski raporlar açılırken veya dışa aktarılırken yeni kimlik üretilmez. `tests/test_provenance.py` kayıtların korunmasını ve geriye uyumluluğu sınar.
+
 ## 3.9.28 · Ağ sağlığı raporları
 
 Sonuç `Inventory.health` üzerinde taşınır. CSV’de ilk veri satırında `NETWORK_HEALTH_JSON`, JSON’da `network_health` alanı kullanılır. Yalnız ekran seçeneğinde durum ve devam onayı saklanır. İkinci rota örneği ve yerel ağ adresi yalnızca Ekran + rapor seçildiğinde dosyaya yazılır. `Integrity.of` tutarsız rotayı kısmi sonuç sayarak kayıp sayaçlarının artmasını önler.

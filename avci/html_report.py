@@ -2,7 +2,7 @@
 from html import escape
 from pathlib import Path
 
-from . import deep, details, reachability
+from . import deep, details, provenance, reachability
 from .integrity import Integrity
 from .timeline import previous_addresses
 from .services import hint, popular_ports
@@ -83,6 +83,10 @@ def write_html(out, devices, network, services):
     metrics = getattr(devices, "metrics", None)
     if metrics:
         out.write(f'<p class="hint">Tüm tarama · {escape(metrics.summary())}</p>')
+    out.write("<section class='scan-info'><h2>Tarama kimliği ve ayarları</h2><dl>")
+    for key, value in provenance.details(devices):
+        out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
+    out.write("</dl></section>")
     health = getattr(devices, "health", None)
     if health:
         out.write("<section><h2>Ağ sağlığı</h2><dl>")

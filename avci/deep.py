@@ -9,6 +9,7 @@ from . import details
 from .coverage import Inventory, PortScope
 from .metrics import ScanMetrics
 from .model import Device, clean, os_matches
+from .provenance import ScanInfo
 from .roles import detail_rows
 from .services import hint
 from .web import WebService
@@ -315,7 +316,8 @@ def devices_from_report(report):
             web_services=web_services,
         ))
     return Inventory(sorted(devices, key=lambda device: device.ip), PortScope.read(report.get("tcp_scope")),
-                     ScanMetrics.read(report.get("scan_metrics")), unconfirmed=unconfirmed)
+                     ScanMetrics.read(report.get("scan_metrics")), unconfirmed=unconfirmed,
+                     scan_info=ScanInfo.read(report.get("scan_info")))
 
 
 def hosts_by_ip(report):

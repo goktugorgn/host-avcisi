@@ -1,5 +1,5 @@
 """Run Host Avcısı Bash scans without blocking the terminal event loop."""
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from ipaddress import IPv4Address, IPv4Network
 import os
 import json
@@ -36,6 +36,7 @@ class Plan:
     options: ScanOptions = ScanOptions()
     progress_dir: str = ""
     report_health: str = ""
+    notifications: bool = False
 
     @property
     def argv(self):
@@ -197,6 +198,8 @@ def run(plan, tick=None, interval=0.05, *, on_start=None):
     """
     env = os.environ.copy()
     env.setdefault("PYTHONUTF8", "1")
+    env["HOST_AVCISI_REPORT_OPTIONS"] = json.dumps(dict(asdict(plan.options),
+        progress=bool(plan.progress_dir), notifications=plan.notifications))
     env.pop("HOST_AVCISI_REPORT_ROUTE", None)
     env.pop("HOST_AVCISI_REPORT_HEALTH", None)
     if plan.report_health and not plan.deep:

@@ -70,12 +70,13 @@ class Inventory(list):
     """Keep the report scope even for an empty list or a filtered export."""
 
     def __init__(self, devices=(), port_scope=None, metrics=None, route=None, *,
-                 health=None, unconfirmed=(), deep_settings=None, integrity=None, timeline=None):
+                 scan_info=None, health=None, unconfirmed=(), deep_settings=None, integrity=None, timeline=None):
         super().__init__(devices)
         self.port_scope = port_scope
         self.metrics = metrics
         self.route = route
         self.health = health
+        self.scan_info = scan_info
         self.unconfirmed = tuple(unconfirmed)
         self.deep_settings = deep_settings
         self.integrity = integrity

@@ -74,6 +74,11 @@ class StealthScriptTests(unittest.TestCase):
         if not low_traffic:
             self.assertEqual(saved[0].mac.lower(), "02:aa:bb:cc:dd:ee")
         self.assertEqual(saved.route, expected_route)
+        self.assertEqual(saved.scan_info.selected, engine)
+        self.assertEqual(saved.scan_info.actual, engine)
+        self.assertEqual(saved.scan_info.mode, "low_traffic" if low_traffic else "normal")
+        self.assertEqual(saved.scan_info.settings["httpx_threads"], "50")
+        self.assertEqual(saved.scan_info.effective["httpx_threads"], "2" if low_traffic else "50")
         self.assertIn(saved.metrics.summary(), result.stdout)
         self.assertIsNone(saved.metrics.traffic_bytes)
         calls = 2 if engine == "nmap" else 1

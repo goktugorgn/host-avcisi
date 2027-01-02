@@ -9,7 +9,7 @@ import os
 import time
 
 from . import __version__, deep, dialogs, integration, local, preferences, reachability, reports, routes, scanner, upgrade
-from . import approvals
+from . import approvals, provenance
 from .approvals import APPROVED, REVIEW
 from .integrity import Integrity
 from .identity import AMBIGUOUS, MOVED, REPLACED
@@ -302,6 +302,7 @@ class App:
         health = self.confirm_network_health(network, route)
         if health is None:
             return
+        info = provenance.ping_info(network, self.options, self.progress, self.notifications)
         panel = Panel(time.monotonic(), verbose=self.progress)
 
         def progress(interface, total, results):
@@ -317,6 +318,7 @@ class App:
         if devices is None:
             self.notice("Ping iptal edildi. Önceki sonuçlar korundu.")
             return
+        devices.scan_info = info
         devices.health = health
         if route:
             devices.route = route
@@ -408,6 +410,7 @@ class App:
             saved_health = health if include_route else health.summary_only()
             plan = replace(plan, report_health=json.dumps(saved_health.record()),
                            report_route=json.dumps(route.record()) if include_route else "")
+        plan = replace(plan, notifications=self.notifications)
         started = time.monotonic()
         self.screen.timeout(0)
         try:
@@ -518,6 +521,25 @@ class App:
         if index is not None:
             self.open_file(paths[index])
 
+    def scan_details(self):
+        if not self.has_data:
+            self.notice("Önce bir rapor açın.")
+            return
+        lines = []
+        if self.tab == 2 and self.reference:
+            changes = provenance.differences(self.baseline, self.devices)
+            lines.append(("Karşılaştırma", "Tarama koşulları farklı veya eksik. Bulgular etkilenebilir." if changes
+                          else "Kayıtlı ayarlarda fark yok. Bilinmeyen değerler karşılaştırılamaz."))
+            lines.extend(("Fark", f"{key} · {value}") for key, value in changes)
+            lines.append(("Önceki rapor", clean(self.reference.name)))
+            lines.extend(provenance.details(self.baseline))
+        lines.append(("Güncel rapor", self.source_name))
+        lines.extend(provenance.details(self.devices))
+        # Long option labels would overlap the fixed value column.
+        display = [(label, value) if width(label) <= 16 else ("", f"{label} · {value}")
+                   for label, value in lines]
+        dialogs.details(self.screen, "Tarama kimliği ve ayarları", display)
+
     def dashboard(self):
         if self.tab == 0:
             self.apply()
@@ -526,7 +548,9 @@ class App:
             if not self.has_data:
                 return
         metrics = getattr(self.rows, "metrics", None)
-        measurements = metrics.details() if metrics else []
+        measurements = [("Tarama · H", provenance.brief(self.rows))]
+        if metrics:
+            measurements.extend(metrics.details())
         if getattr(self.rows, "deep_settings", None):
             measurements.append(("Derin tarama", self.rows.deep_settings.label))
         health = getattr(self.rows, "health", None)
@@ -950,7 +974,7 @@ class App:
         status = self.message or f"{self.source_name}   ·   {stats}"
         c.put(c.height - 4, 0, status, ERROR if self.error else ACCENT)
         if self.tab in (1, 2):
-            hint = "↑↓ Seç  Enter Detay  D Özet  M MAC  B Önceki  R Çıktı  Esc Geri"
+            hint = "↑↓ Seç  Enter Detay  H Tarama  D Özet  M MAC  B Önceki  R Çıktı"
             if self.tab == 2 and self.changes and self.changes[self.row].status in (POSSIBLE, REVIEW):
                 hint = "Enter Gerekçeler   J Onayı incele   C Kimlikler   Esc Geri"
         elif self.tab == 0:
@@ -1074,6 +1098,16 @@ class App:
                 label += f" · Doğrulanamadı {uncertain} (D)"
             c.put(8, 0, "Ağ sağlığı · " + label, ERROR if alert else DIM)
             header += 1
+        if self.has_data:
+            changes = []
+            summary = provenance.brief(self.devices)
+            if diff and self.reference:
+                changes = provenance.differences(self.baseline, self.devices)
+                summary = provenance.compact(self.baseline) + " → " + provenance.compact(self.devices)
+                if changes:
+                    summary = f"{len(changes)} fark · " + summary
+            c.put(header, 0, "H Tarama · " + summary, WARN if changes else DIM)
+            header += 1
         self.page = max(1, c.height - header - 7)
         if not items:
             if not self.has_data:
@@ -1084,7 +1118,7 @@ class App:
                 action = "Cihaz farkı yok · başka rapor seç"
             else:
                 action = "Kayıt yok · başka rapor aç"
-            c.button(9, 0, action, True)
+            c.button(header, 0, action, True)
             c.put(11, 0, "Enter ile dosya seçin. F1 ile IP filtresini düzenleyin.", DIM)
             return
         ping_diff = diff and self.ping_report and reachability.is_report(self.baseline)
@@ -1349,6 +1383,8 @@ class App:
             self.apply_scope()
         elif key == "\x0c" and self.tab == 0:
             self.clear_scope()
+        elif key == "h":
+            self.scan_details()
         elif key == "v":
             self.route_details()
         elif key == "a":

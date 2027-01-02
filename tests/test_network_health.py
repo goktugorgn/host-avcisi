@@ -155,7 +155,7 @@ class HealthReportTests(TestCase):
         canvas = Mock(w=64, height=21)
         app.draw_table(canvas)
         self.assertIn("Devam onaylı", str(canvas.put.call_args_list))
-        self.assertEqual(app.page, 5)
+        self.assertEqual(app.page, 4)  # One row reserved for the scan identity.
         with patch.object(dialogs, "details") as show, patch.object(routes, "snapshot") as lookup:
             app.route_details()
             lookup.assert_not_called()

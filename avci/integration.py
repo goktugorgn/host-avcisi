@@ -117,6 +117,7 @@ def _call(*args, timeout=5, payload=""):
 def export_csv(folder, devices):
     # The Bash bridge transports only the nine inventory columns.
     if (getattr(devices, "port_scope", None) or getattr(devices, "metrics", None)
+            or getattr(devices, "scan_info", None)
             or getattr(devices, "health", None) or getattr(devices, "route", None) or getattr(devices, "unconfirmed", ())
             or getattr(devices, "deep_settings", None) or getattr(devices, "integrity", None)
             or getattr(devices, "timeline", None)

@@ -159,6 +159,7 @@ def select(devices, network):
     timeline = getattr(devices, "timeline", None)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
                      getattr(devices, "route", None), unconfirmed=unconfirmed, health=getattr(devices, "health", None),
+                     scan_info=getattr(devices, "scan_info", None),
                      deep_settings=getattr(devices, "deep_settings", None),
                      integrity=Integrity.of(devices).filtered(network),
                      timeline=timeline.filtered(network) if timeline else None)

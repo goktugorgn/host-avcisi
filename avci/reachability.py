@@ -97,6 +97,8 @@ def check(network, progress):
 
 
 def is_report(rows):
+    if getattr(rows, "scan_info", None) and not rows:
+        return rows.scan_info.mode == "ping"
     return bool(rows) and all(d.labels in (REPLIED, SILENT, FAILED) and not d.ports for d in rows)
 
 

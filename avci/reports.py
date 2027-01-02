@@ -17,6 +17,7 @@ from .integrity import Integrity
 from .metrics import ScanMetrics
 from .model import Device, clean, os_matches, parse_ports
 from .roles import classify
+from .provenance import ScanInfo
 from .routes import NetworkHealth, Route
 from .suggestions import Suggestion
 from .approvals import SOURCES
@@ -24,6 +25,7 @@ from .timeline import Timeline, previous_addresses
 from .web import WebService
 
 FIELDS = ("IP", "MAC", "VENDOR", "OPEN_PORTS", "CF", "TITLE", "SSL/TLS", "LABELS", "TECH")
+SCAN_FIELDS = ("SCAN_INFO_JSON",)
 HEALTH_FIELDS = ("NETWORK_HEALTH_JSON",)
 ROUTE_FIELDS = ("ROUTE_JSON",)
 OS_FIELDS = ("OS_NAME", "OS_ACCURACY", "OS_FAMILY", "OS_VENDOR", "OS_TYPE", "OS_GEN")
@@ -206,6 +208,7 @@ def load(path):
     devices = {}
     profile = None
     metrics = None
+    scan_info = None
     health = None
     route = None
     unconfirmed = []
@@ -229,6 +232,7 @@ def load(path):
                 integrity = Integrity.read(rows.get("scan_integrity"))
                 profile = PortScope.read(rows.get("tcp_scope"))
                 metrics = ScanMetrics.read(rows.get("scan_metrics"))
+                scan_info = ScanInfo.read(rows.get("scan_info"))
                 health = NetworkHealth.read(rows.get("network_health"))
                 route = Route.read(rows.get("route"))
                 unconfirmed = rows.get("unconfirmed_hosts", [])
@@ -240,6 +244,10 @@ def load(path):
         try:
             for index, row in enumerate(rows, 1):
                 try:
+                    if is_csv and row.get("SCAN_INFO_JSON"):
+                        if index != 1:
+                            raise ValueError("Yinelenen tarama kimliği.")
+                        scan_info = ScanInfo.read(json.loads(row["SCAN_INFO_JSON"]))
                     if is_csv and row.get("NETWORK_HEALTH_JSON"):
                         if index != 1:
                             raise ValueError("Yinelenen ağ sağlığı kaydı.")
@@ -285,9 +293,9 @@ def load(path):
                         elif (mode, ports) != (profile.mode, profile.ports):
                             raise ValueError("Raporda farklı TCP kapsamları var.")
                     # Empty inventories have a single metadata-only row.
-                    if (is_csv and index == 1 and (profile or metrics or route or health or unconfirmed or settings or integrity)
+                    if (is_csv and index == 1 and (scan_info or profile or metrics or route or health or unconfirmed or settings or integrity)
                             and not any(v for k, v in row.items()
-                                        if k not in SCOPE_FIELDS + METRIC_FIELDS + HEALTH_FIELDS + ROUTE_FIELDS + UNCONFIRMED_FIELDS + DEEP_FIELDS + INTEGRITY_FIELDS + HISTORY_FIELDS)):
+                                        if k not in SCAN_FIELDS + SCOPE_FIELDS + METRIC_FIELDS + HEALTH_FIELDS + ROUTE_FIELDS + UNCONFIRMED_FIELDS + DEEP_FIELDS + INTEGRITY_FIELDS + HISTORY_FIELDS)):
                         continue
                     device = from_row(row, is_csv)
                     if is_noise(row, device):
@@ -309,7 +317,7 @@ def load(path):
             raise ValueError("Geçersiz Nmap adresi.")
         deep.validate_saved_host(host, IPv4Address(host["ip"]), None if host.get("timed_out") else ())
     return Inventory((devices[ip] for ip in sorted(devices)), profile, metrics, route,
-                     health=health, unconfirmed=unconfirmed, deep_settings=settings, integrity=integrity, timeline=timeline)
+                     scan_info=scan_info, health=health, unconfirmed=unconfirmed, deep_settings=settings, integrity=integrity, timeline=timeline)
 
 
 def os_cells(device):
@@ -348,6 +356,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
     label = str(network) if network else "Tüm kayıtlar"
     profile = getattr(devices, "port_scope", None)
     metrics = getattr(devices, "metrics", None)
+    scan_info = getattr(devices, "scan_info", None)
     health = getattr(devices, "health", None)
     route = getattr(devices, "route", None)
     unconfirmed = getattr(devices, "unconfirmed", ())
@@ -396,6 +405,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                 if settings:
                     metadata.extend([settings.speed_profile, int(settings.timeout_limits)])
                 repeated = len(metadata)
+                if scan_info:
+                    metadata.append(json.dumps(scan_info.record(), ensure_ascii=False, separators=(",", ":")))
                 if health:
                     metadata.append(json.dumps(health.record(), separators=(",", ":")))
                 if timeline:
@@ -406,6 +417,7 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     metadata.append(json.dumps(unconfirmed, ensure_ascii=False, separators=(",", ":")))
                 writer.writerow(columns + (ROUTE_FIELDS if route else ()) + (METRIC_FIELDS if metrics else ())
                                 + (SCOPE_FIELDS if profile else ()) + (DEEP_FIELDS if settings else ())
+                                + (SCAN_FIELDS if scan_info else ())
                                 + (HEALTH_FIELDS if health else ())
                                 + (HISTORY_FIELDS if timeline else ())
                                 + (INTEGRITY_FIELDS if integrity else ())
@@ -447,6 +459,8 @@ def save(folder, fmt, devices, network=None, *, script=False):
                     data.update(speed_profile=settings.speed_profile, timeout_limits=settings.timeout_limits)
                 if unconfirmed:
                     data["unconfirmed_hosts"] = unconfirmed
+                if scan_info:
+                    data["scan_info"] = scan_info.record()
                 if health:
                     data["network_health"] = health.record()
                 if route:
