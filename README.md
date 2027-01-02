@@ -103,15 +103,19 @@ Terminal arayüzünde `A` ile ayarları açıp `↑` ile son satırdaki **Ağ ve
 
 | Seçim | Ekranda | Otomatik CSV ve F4 çıktıları |
 | --- | --- | --- |
-| Kapalı (varsayılan) | Rota sorgulanmaz ve gösterilmez | Rota alanı eklenmez |
-| Yalnız ekran | Güncel veya raporda bulunan rota bilgisi | Rota alanı eklenmez |
-| Ekran + rapor | Aynı bilgiler | Varsa tarama başlangıcındaki rota kaydedilir |
+| Kapalı (varsayılan) | Rota sorgulanmaz ve gösterilmez | Yeni taramalarda kontrol durumu **Kapalı** olarak kaydedilir |
+| Yalnız ekran | Güncel veya raporda bulunan rota bilgisi | Yalnızca sağlık durumu ve devam onayı kaydedilir. Rota adresleri ve arayüz kaydedilmez. |
+| Ekran + rapor | Aynı bilgiler | Sağlık durumu, devam onayı ve varsa iki rota örneği kaydedilir |
 
 **Betik** sekmesinde `V` ile önizlemeyi yenileyip ayrıntıları açın. Bilgiler tarama başlarken tekrar sorgulanır. **Bulgular** ve **Çıktı** sekmelerinde `V` tarama başlangıcındaki kaydı gösterir. **Fark** sekmesinde iki raporun rotalarını karşılaştırabilirsiniz. Eski dosyalara güncel rota eklenmez.
 
 **Tarama öncesi ağ sağlığı** — Rota bilgisi açıkken terminal arayüzü ping, normal, düşük trafik ve derin tarama öncesinde yerel hedefin rotasını arayüz maskesiyle karşılaştırır. İlk adres ağ geçidi olabilir. Bu nedenle uygun bir alt ağda orta bölümden ikinci bir adres de kontrol edilir. Beklenmedik bir ağ geçidi veya farklı arayüz görülürse **İptal et** seçili gelir. **Taramaya devam et** yalnızca o çalıştırmayı onaylar. Ağ ayarları değişmez. Mevcut engelleme kuralları geçerlidir. Arayüz veya rota bilgisi okunamazsa tutarsızlık doğrulanamaz.
 
-- Önizleme ve rapor için hedef IP veya CIDR içindeki ilk kullanılabilir örnek adres esas alınır. Alt ağdaki diğer adreslerin rotaları farklı olabilir. Kontrol hedefe paket göndermez. Bir rotanın bulunması erişim veya tüm trafiğin VPN'den geçtiği anlamına gelmez.
+**Sonuçlar ve cihaz geçmişi** — `F2` listesinde ağ sağlığı ve varsa doğrulanamayan adres sayısı, `D` altyapı özetinde kontrol ayrıntıları, `F3` ekranında önceki ve güncel raporun durumları, `F4` ekranında dışa aktarılacak durum görünür. Cihazlar aynı kalsa bile ağ sağlığı karşılaştırması görünür. Rota tutarsızlığına rağmen devam ettiğinizde rapor **Kısmi** sayılır. Görülmeyen cihazların kayıp sayacı artmaz. Sonraki tam tarama mevcut sayaçtan devam eder. Kontrol kapalıysa, gerçekleştirilemediyse veya hedef yerel ağ dışındaysa bu durumlar ayrı gösterilir.
+
+CSV’nin ilk veri satırındaki `NETWORK_HEALTH_JSON` alanı ve JSON’daki `network_health` nesnesi tarama anındaki sonucu saklar. `continued` yalnızca uyarıdan sonra açıkça devam edildiğinde doğrudur. HTML raporunda **Ağ sağlığı** bölümünü kullanın. Eski raporlar açıldığında **Kayıt yok** gösterilir. Geçmişe dönük rota sorgusu yapılmaz.
+
+- Önizleme ve ana rota kaydı için hedef IP veya CIDR içindeki ilk kullanılabilir örnek adres esas alınır. Alt ağdaki diğer adreslerin rotaları farklı olabilir. Kontrol hedefe paket göndermez. Bir rotanın bulunması erişim veya tüm trafiğin VPN'den geçtiği anlamına gelmez.
 - Linux'ta sistemin bildirdiği tercih edilen kaynak IP, macOS'ta arayüzün tek bir IPv4 adresi varsa o adres gösterilir. **Olası VPN / tünel** etiketi arayüz adından tahmin edilir. `L` adres ve maske seçer. Trafiği arayüze sabitlemez.
 - Rota bilgisi açıkken yalnızca doğrulanmış yerel arayüz eşleşmelerinde maske önerilir. Uzak bir IP kendiliğinden `/24` kapsamına genişlemez. `P` yalnızca doğrudan bağlı özel yerel ağlar içindir. Yönlendirilmiş veya tünel olarak algılanan rotalarda ARP tabanlı Düşük Trafik Modu başlatılmaz. İşletim sistemi örnek adres için rotanın olmadığını veya engellendiğini bildirirse tarama başlatılmaz. Sorgu çalıştırılamazsa **Rota okunamadı** görünür.
 - Rota kaydı hedefi, örnek adresi, bağlantı türünü ve bilinen arayüz, IP ve ağ geçidi bilgilerini içerir. CSV'de `ROUTE_JSON`, JSON'da `route` ve HTML'de ayrı bir bölüm kullanılır. Paylaşmadan önce kayıt ayarını kontrol edin. Ayarı kapatmak önceden yazılmış dosyaları değiştirmez.

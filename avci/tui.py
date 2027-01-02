@@ -112,7 +112,22 @@ def _display_change(item, ping_change):
     if item.os_changes and item.old and item.new and item.old.ports == item.new.ports:
         old, new = item.os_changes[0]
         return f"İşletim sistemi  {old} → {new}"
+    if not ping_change and item.old and item.new and item.old.ports == item.new.ports:
+        changes = [(key, a, b) for key, a, b in zip(FIELDS, reports.cells(item.old), reports.cells(item.new))
+                   if a != b]
+        if changes:
+            key, a, b = changes[0]
+            if key == "Adres" and item.old.ip == item.new.ip:
+                key, a, b = "Ad", item.old.name, item.new.name
+            more = f"  (+{len(changes) - 1})" if len(changes) > 1 else ""
+            return f"{key}  {a or '—'} → {b or '—'}{more}"
     return f"{value(item.old)} → {value(item.new)}"
+
+
+def _vendor_name(device):
+    if device.vendor and device.name and device.name.casefold() != device.vendor.casefold():
+        return f"{device.vendor} / {device.name}"
+    return device.vendor or device.name or "—"
 
 
 def table_columns(items, table_width, diff=False, ping_report=False, ping_change=False):
@@ -140,7 +155,7 @@ def table_columns(items, table_width, diff=False, ping_report=False, ping_change
     else:
         show_mac = table_width >= 72
         show_labels = table_width >= 96
-        vendors = [item.vendor or item.name or "—" for item in items]
+        vendors = [_vendor_name(item) for item in items]
         ports = [item.services or "—" for item in items]
         labels = [item.labels or "—" for item in items]
         specs = [("ip", "IP adresi", ip_natural, ip_natural),
@@ -174,6 +189,7 @@ class App:
         self.update_checked = False
         self.pending_update = None
         self.restart_required = False
+        self.page = 1
         self.route_preview = None
         self.options = ScanOptions()
         self.source, self.reference = None, None
@@ -229,6 +245,8 @@ class App:
             for name, report in (("Önceki", self.baseline), ("Güncel", self.devices)):
                 stored = getattr(report, "route", None)
                 lines.append((name, stored.brief if stored else "Kayıt yok"))
+                health = getattr(report, "health", None)
+                lines.extend(health.details() if health else [("Ağ sağlığı", "Kayıt yok")])
                 if stored:
                     lines.extend(stored.details())
             dialogs.details(self.screen, "Ağ ve rota   /   Rapor karşılaştırması", lines)
@@ -236,32 +254,44 @@ class App:
         else:
             route = getattr(self.devices, "route", None)
             title = "Ağ ve rota   /   Tarama başlangıcı"
-        if not route:
+        health = getattr(self.devices, "health", None) if self.tab else None
+        if not route and not health:
             self.notice("Önce hedef girin." if self.tab == 0 else "Bu raporda rota kaydı yok.")
             return
-        dialogs.details(self.screen, title, route.details())
+        lines = health.details() if health else []
+        lines.extend(route.details() if route else [("Rota ayrıntıları", "Kayıt yok")])
+        dialogs.details(self.screen, title, lines)
 
     def export_inventory(self, devices):
         route = getattr(devices, "route", None)
         hide = not self.options.identity_suggestions or not self.options.report_suggestions
-        if (self.options.route_mode == "report" or not route) and not hide:
+        health = getattr(devices, "health", None)
+        if (self.options.route_mode == "report" or not (route or health)) and not hide:
             return devices
         data = select(devices, None)
         if self.options.route_mode != "report":
             data.route = None
+            if health:
+                data.health = health.summary_only()
         if hide:
             data[:] = [replace(d, suggestion=None) if d.suggestion else d for d in data]
         return data
 
     def confirm_network_health(self, network, route):
-        warning = routes.health_warning(network, route)
-        if not warning:
-            return True
+        health = routes.assess_health(network, route)
+        if not health.inconsistent:
+            return health
+        issue = health.second or route
+        warning = (f"Yerel ağ   {health.local_network}",
+                   f"Örnek IP   {issue.address} · {routes.KINDS[issue.kind]}",
+                   f"Arayüz     {issue.interface or '—'} · Ağ geçidi {issue.gateway or '—'}",
+                   "MAC bilgileri eksik olabilir. VPN veya özel rota olabilir.",
+                   "Ağ ayarları değiştirilmeyecek.")
         if dialogs.choose(self.screen, "Ağ sağlığı · Yerel rota tutarsızlığı",
                           ["İptal et", "Taramaya devam et"], notes=warning) == 1:
-            return True
+            return replace(health, continued=True)
         self.notice("Tarama iptal edildi. Önceki sonuçlar korundu.")
-        return False
+        return None
 
     def ping(self):
         network = self.draft()
@@ -269,7 +299,8 @@ class App:
         if route and route.kind in ("routed", "tunnel", "blocked", "missing"):
             raise ValueError("P yalnızca doğrudan bağlı yerel ağlarda çalışır. V · Rota")
 
-        if not self.confirm_network_health(network, route):
+        health = self.confirm_network_health(network, route)
+        if health is None:
             return
         panel = Panel(time.monotonic(), verbose=self.progress)
 
@@ -286,6 +317,7 @@ class App:
         if devices is None:
             self.notice("Ping iptal edildi. Önceki sonuçlar korundu.")
             return
+        devices.health = health
         if route:
             devices.route = route
         self.confirmed.clear()
@@ -368,10 +400,14 @@ class App:
                 raise ValueError("Rota değişti. Otomatik maske yerine kapsamı doğrulayın.")
             if plan.stealth and route.kind in ("tunnel", "routed"):
                 raise ValueError("Düşük Trafik Modu uzak rotada ARP ile doğrulanamaz. V · Rota")
-            if not self.confirm_network_health(network, route):
-                return
-            if self.options.route_mode == "report" and not plan.deep:
-                plan = replace(plan, report_route=json.dumps(route.record()))
+        health = self.confirm_network_health(network, route)
+        if health is None:
+            return
+        if not plan.deep:
+            include_route = self.options.route_mode == "report" and route is not None
+            saved_health = health if include_route else health.summary_only()
+            plan = replace(plan, report_health=json.dumps(saved_health.record()),
+                           report_route=json.dumps(route.record()) if include_route else "")
         started = time.monotonic()
         self.screen.timeout(0)
         try:
@@ -402,6 +438,7 @@ class App:
                 devices.integrity = replace(Integrity.finished(plan.target, partial),
                                             history_enabled=self.options.track_history, workspace=self.options.workspace)
                 devices.route = route
+                devices.health = health
                 devices.timeline = integration.capture_history(devices, self.options, integration.default_folder(),
                                                                approval_file=self.approval_file)
             except ValueError as exc:
@@ -428,7 +465,7 @@ class App:
                 self.notice(f"F4 ile yeniden kaydedin · {save_error}", True)
             else:
                 timeouts = sum(1 for host in devices.unconfirmed if host.get("timed_out"))
-                outcome = "Kısmi sonuç" if devices.integrity.state == "partial" else "Derin tarama tamamlandı"
+                outcome = "Kısmi sonuç" if Integrity.of(devices).state == "partial" else "Derin tarama tamamlandı"
                 if timeouts:
                     outcome += f" · {timeouts} zaman aşımı"
                 self.notice(f"{outcome}  ·  {len(self.rows)} cihaz  ·  "
@@ -443,13 +480,16 @@ class App:
             return
         try:
             self.open_file(path)
-            if route:
+            # Only screen mode omits route details from the newly loaded CSV.
+            if route and self.options.route_mode == "screen":
                 self.devices.route = route
+                self.devices.health = health
                 self.refresh()
         except (OSError, ValueError, RuntimeError) as exc:
             self.notice(f"Tarama raporu okunamadı: {exc}", True)
             return
-        self.notice(f"{plan.label} tamamlandı  ·  {len(self.rows)} kayıt  ·  {clean(path.name)}")
+        outcome = "Kısmi sonuç" if Integrity.of(self.devices).state == "partial" else f"{plan.label} tamamlandı"
+        self.notice(f"{outcome}  ·  {len(self.rows)} kayıt  ·  {clean(path.name)}")
         self.review_notice()
 
     def review_notice(self):
@@ -489,6 +529,13 @@ class App:
         measurements = metrics.details() if metrics else []
         if getattr(self.rows, "deep_settings", None):
             measurements.append(("Derin tarama", self.rows.deep_settings.label))
+        health = getattr(self.rows, "health", None)
+        if health and self.options.route_mode != "off":
+            measurements.extend(health.details())
+        elif health:
+            measurements.extend(health.summary_only().details())
+        else:
+            measurements.append(("Ağ sağlığı", "Kayıt yok"))
         if self.options.route_mode != "off" and getattr(self.rows, "route", None):
             measurements.extend(self.rows.route.details())
         if self.ping_report:
@@ -885,8 +932,12 @@ class App:
                     route = self.preview(self.draft())
                 except ValueError:
                     route = None
-            info = route.brief if route else ("Hedef girin" if self.tab == 0 else "Kayıt yok")
-            c.put(3, 14, "V Rota · " + info, ACCENT, c.w - 14)
+            health = getattr(self.devices, "health", None) if self.tab else None
+            if health and health.inconsistent:
+                c.put(3, 14, "V Rota · " + health.brief, ERROR, c.w - 14)
+            else:
+                info = route.brief if route else ("Hedef girin" if self.tab == 0 else "Kayıt yok")
+                c.put(3, 14, "V Rota · " + info, ACCENT, c.w - 14)
         x = 0
         for i, title in enumerate(TABS):
             shortcut = f"F{i+1}/{('K', 'E', 'F', 'R')[i]}" if c.w >= 70 else f"F{i+1}"
@@ -1010,13 +1061,27 @@ class App:
                 if previous and current and previous.numbers != current.numbers:
                     label += " · Farklı"
             c.put(7, 0, "TCP kapsamı · " + label, DIM)
+        header = 8
+        current_health = getattr(self.devices, "health", None)
+        uncertain = len(getattr(self.rows, "unconfirmed", ()))
+        if self.has_data and (diff or current_health or uncertain):
+            previous_health = getattr(self.baseline, "health", None) if self.reference else None
+            label = current_health.brief if current_health else "Kayıt yok"
+            if self.reference:
+                label = (previous_health.brief if previous_health else "Kayıt yok") + " → " + label
+            alert = any(h and h.inconsistent for h in (previous_health, current_health))
+            if uncertain and not diff:
+                label += f" · Doğrulanamadı {uncertain} (D)"
+            c.put(8, 0, "Ağ sağlığı · " + label, ERROR if alert else DIM)
+            header += 1
+        self.page = max(1, c.height - header - 7)
         if not items:
             if not self.has_data:
                 action = "Güncel raporu aç"
             elif diff and not self.reference:
                 action = "Önceki raporu seç"
             elif diff:
-                action = "Fark yok · başka rapor seç"
+                action = "Cihaz farkı yok · başka rapor seç"
             else:
                 action = "Kayıt yok · başka rapor aç"
             c.button(9, 0, action, True)
@@ -1024,14 +1089,14 @@ class App:
             return
         ping_diff = diff and self.ping_report and reachability.is_report(self.baseline)
         columns = table_columns(items, c.w, diff, self.ping_report, ping_diff)
-        c.put(8, 0, " " * c.w, PANEL)
+        c.put(header, 0, " " * c.w, PANEL)
         for _key, title, x, size in columns:
-            c.put(8, x, " " + title, PANEL, size, True)
+            c.put(header, x, " " + title, PANEL, size, True)
         start = (self.row // self.page) * self.page
         for i in range(start, min(start + self.page, len(items))):
             item = items[i]
             selected = i == self.row
-            y = 9 + i - start
+            y = header + 1 + i - start
             if selected:
                 c.put(y, 0, " " * c.w, SELECT)
             for key, _title, x, size in columns:
@@ -1054,7 +1119,7 @@ class App:
                     value = _display_change(item, ping_diff)
                     ink = SELECT if selected else NORMAL
                 elif key == "vendor":
-                    value, ink = item.vendor or item.name or "—", SELECT if selected else NORMAL
+                    value, ink = _vendor_name(item), SELECT if selected else NORMAL
                 elif key == "mac":
                     value, ink = item.mac or "—", SELECT if selected else DIM
                 elif key == "ports":
@@ -1149,7 +1214,7 @@ class App:
 
     def draw_export(self, c):
         title = ("Ping raporunu kaydet" if self.ping_report else
-                 "Derin tarama raporunu kaydet" if self.deep_target or self.deep_hosts else "Betik raporunu kaydet")
+                 "Derin tarama raporunu kaydet" if self.deep_target or self.deep_hosts or getattr(self.rows, "deep_settings", None) else "Betik raporunu kaydet")
         c.put(6, 0, title, ACCENT, bold=True)
         if not self.has_data:
             c.button(9, 0, "Önce bir rapor aç", True)
@@ -1168,9 +1233,12 @@ class App:
         c.button(14, 0, "Kaydet", self.focus == 2)
         if getattr(self.rows, "route", None) and self.options.route_mode != "off":
             note = "Rota bilgisi kaydedilecek." if self.options.route_mode == "report" else "Rota yalnızca ekranda."
-            c.put(15, 0, note, DIM)
         else:
-            c.put(15, 0, "Her kayıt için yeni dosya oluşturulur.", DIM)
+            note = "Her kayıt için yeni dosya oluşturulur."
+        health = getattr(self.rows, "health", None)
+        if health:
+            note = f"Ağ sağlığı · {health.brief} · {note}"
+        c.put(15, 0, note, WARN if health and health.inconsistent else DIM)
 
     def export_key(self, key):
         if not self.has_data:
@@ -1325,7 +1393,6 @@ class App:
                 except (ValueError, OSError) as exc:
                     self.notice(exc, True)
                 continue
-            self.page = c.height - 15
             self.header(c)
             (self.draw_scope, self.draw_table, self.draw_table, self.draw_export)[self.tab](c)
             c.show()

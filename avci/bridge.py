@@ -17,7 +17,7 @@ from avci.coverage import Inventory, PortScope
 from avci.integrity import Integrity
 from avci.metrics import ScanMetrics
 from avci.model import clean
-from avci.routes import Route
+from avci.routes import NetworkHealth, Route
 
 IEEE = "https://standards-oui.ieee.org/oui/oui.txt"
 
@@ -58,6 +58,8 @@ def decode_rows(payload, web_path=None):
 
 
 def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=None):
+    raw_health = os.environ.get("HOST_AVCISI_REPORT_HEALTH") if save and metrics else None
+    health = NetworkHealth.read(json.loads(raw_health)) if raw_health else None
     raw_route = os.environ.get("HOST_AVCISI_REPORT_ROUTE") if save and metrics else None
     route = Route.read(json.loads(raw_route)) if raw_route else None
     confirmed, uncertain = [], []
@@ -69,7 +71,7 @@ def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=N
                  "reason": "Yalnızca 53/TCP açık görüldü, MAC ve cihaz adı yok"}]})
         else:
             confirmed.append(device)
-    devices = Inventory(confirmed, port_scope, metrics, route, unconfirmed=uncertain)
+    devices = Inventory(confirmed, port_scope, metrics, route, health=health, unconfirmed=uncertain)
     target = os.environ.get("HOST_AVCISI_REPORT_TARGET")
     if target and metrics:
         devices.integrity = replace(Integrity.finished(target), low_traffic=os.environ.get("HOST_AVCISI_REPORT_LOW") == "1")

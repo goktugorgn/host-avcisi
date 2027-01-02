@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from avci import __version__, reachability, upgrade, widgets
 from avci.model import Change, Device
-from avci.tui import ASCII_LOGO, App, table_columns
+from avci.tui import ASCII_LOGO, App, _display_change, table_columns
 
 
 class LayoutTests(unittest.TestCase):
@@ -148,6 +148,16 @@ class TableLayoutTests(unittest.TestCase):
                     self.assertEqual(keys, ["ip", "vendor", "mac", "ports"])
                 else:
                     self.assertEqual(keys, ["ip", "vendor", "ports"])
+
+    def test_name_and_vendor_share_the_list_and_name_changes_are_visible(self):
+        old = Device(IP("192.0.2.7"), name="old", vendor="Vendor", ports=(80,))
+        new = Device(old.ip, name="new", vendor=old.vendor, ports=old.ports)
+        app = App()
+        app.tab, app.rows = 1, [new]
+        canvas = Mock(w=120, height=24)
+        app.draw_table(canvas)
+        self.assertIn("Vendor / new", str(canvas.put.call_args_list))
+        self.assertEqual(_display_change(Change("Değişti", old, new), False), "Ad  old → new")
 
     def test_wide_table_keeps_long_port_and_label_values(self):
         device = Device(IP("192.168.2.11"), vendor="Synology Incorporated",

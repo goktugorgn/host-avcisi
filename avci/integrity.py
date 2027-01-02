@@ -58,7 +58,8 @@ class Integrity:
     @classmethod
     def of(cls, rows):
         info = getattr(rows, "integrity", None) or cls()
-        if getattr(rows, "unconfirmed", ()):
+        health = getattr(rows, "health", None)
+        if getattr(rows, "unconfirmed", ()) or (health and health.inconsistent):
             return replace(info, state="partial")
         return info
 

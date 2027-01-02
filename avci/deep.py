@@ -400,7 +400,7 @@ def deep_device_sections(host, device, *, full_scripts=False):
         ("Cihaz adı", device.name or "—"),
         ("MAC adresi", device.mac or "—"),
         ("Üretici", device.vendor or "—"),
-        ("Tarama", "Derin · nmap -sS -sV + HTTP/TLS/banner/SSH betikleri"),
+        ("Tarama", "Derin · Nmap servis analizi"),
     ]
     ports = []
     for port in host.get("ports", []):

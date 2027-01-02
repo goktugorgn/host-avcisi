@@ -158,7 +158,7 @@ def select(devices, network):
                 any(ip not in network for ip in d.suggestion.sources) else d for d in rows]
     timeline = getattr(devices, "timeline", None)
     return Inventory(rows, getattr(devices, "port_scope", None), getattr(devices, "metrics", None),
-                     getattr(devices, "route", None), unconfirmed=unconfirmed,
+                     getattr(devices, "route", None), unconfirmed=unconfirmed, health=getattr(devices, "health", None),
                      deep_settings=getattr(devices, "deep_settings", None),
                      integrity=Integrity.of(devices).filtered(network),
                      timeline=timeline.filtered(network) if timeline else None)

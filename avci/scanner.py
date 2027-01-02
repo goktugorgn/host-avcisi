@@ -35,6 +35,7 @@ class Plan:
     deep_settings: Optional[DeepSettings] = None
     options: ScanOptions = ScanOptions()
     progress_dir: str = ""
+    report_health: str = ""
 
     @property
     def argv(self):
@@ -197,6 +198,9 @@ def run(plan, tick=None, interval=0.05, *, on_start=None):
     env = os.environ.copy()
     env.setdefault("PYTHONUTF8", "1")
     env.pop("HOST_AVCISI_REPORT_ROUTE", None)
+    env.pop("HOST_AVCISI_REPORT_HEALTH", None)
+    if plan.report_health and not plan.deep:
+        env["HOST_AVCISI_REPORT_HEALTH"] = plan.report_health
     if plan.history_policy:
         env["HOST_AVCISI_HISTORY_POLICY"] = plan.history_policy
     if plan.report_route and not plan.deep:

@@ -8,9 +8,13 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.27 sonrası · Ağ sağlığı raporları
+
+Sonuç `Inventory.health` üzerinde taşınır. CSV’de ilk veri satırında `NETWORK_HEALTH_JSON`, JSON’da `network_health` alanı kullanılır. Yalnız ekran seçeneğinde durum ve devam onayı saklanır. İkinci rota örneği ve yerel ağ adresi yalnızca Ekran + rapor seçildiğinde dosyaya yazılır. `Integrity.of` tutarsız rotayı kısmi sonuç sayarak kayıp sayaçlarının artmasını önler.
+
 ## 3.9.27 · Tarama öncesi ağ sağlığı
 
-Terminal arayüzünde `avci/routes.py` içindeki `health_warning` yerel hedefler için sistemin rota seçimini arayüz maskesiyle karşılaştırır. İkinci örnek yalnızca kontrol için kullanılır. Rapor biçimi değişmedi. Rota bilgisi kapalıyken sorgu yapılmaz. İptal, önceki sonuçları korur. `tests/test_network_health.py` ağ geçidine özel rotanın eksik alt ağ rotasını gizlediği durumu ve onay akışını sınar.
+Terminal arayüzünde `avci/routes.py` içindeki `assess_health` yerel hedefler için sistemin rota seçimini arayüz maskesiyle karşılaştırır. Rota bilgisi kapalıyken sorgu yapılmaz. İptal, önceki sonuçları korur. `tests/test_network_health.py` ağ geçidine özel rotanın eksik alt ağ rotasını gizlediği durumu ve onay akışını sınar.
 
 ## 3.9.26 · MAC eşleştirmesi ve doğrulanamayan adresler
 

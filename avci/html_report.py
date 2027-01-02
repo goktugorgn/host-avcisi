@@ -83,6 +83,12 @@ def write_html(out, devices, network, services):
     metrics = getattr(devices, "metrics", None)
     if metrics:
         out.write(f'<p class="hint">Tüm tarama · {escape(metrics.summary())}</p>')
+    health = getattr(devices, "health", None)
+    if health:
+        out.write("<section><h2>Ağ sağlığı</h2><dl>")
+        for key, value in health.details():
+            out.write(f"<div><dt>{escape(key)}</dt><dd>{escape(value)}</dd></div>")
+        out.write("</dl></section>")
     route = getattr(devices, "route", None)
     if route:
         out.write("<section><h2>Tarama başlangıcında ağ ve rota</h2><dl>")

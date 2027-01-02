@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from avci import bridge, integration, preferences, reports
+from avci import bridge, integration, preferences, reports, routes
 from avci.coverage import DeepSettings, Inventory, PortScope
 from avci.integrity import Integrity
 from avci.metrics import ScanMetrics
@@ -147,6 +147,26 @@ class TimelineTests(unittest.TestCase):
             bridge.finish(b"", True, port_scope=self.ports, metrics=ScanMetrics(123))
         saved = next(p for p in self.folder.glob("*.csv") if not p.name.endswith("-test.csv"))
         self.assertEqual(history_changes(reports.load(saved))[0].status, LEFT)
+
+    def test_route_warning_freezes_existing_misses_before_csv_save(self):
+        import json
+        self.store(self.rows(self.pc), 0)
+        self.store(self.capture(self.rows(), 3600), 3600)
+        warning = routes.NetworkHealth("inconsistent", continued=True)
+        with patch.dict(os.environ, HOST_AVCISI_REPORT_TARGET="192.0.2.0/24",
+                        HOST_AVCISI_REPORT_HEALTH=json.dumps(warning.record()),
+                        HOST_AVCISI_HISTORY_POLICY="1,2,0"), \
+             patch("avci.integration.default_folder", return_value=self.folder), patch("builtins.print"):
+            bridge.finish(b"", True, port_scope=self.ports, metrics=ScanMetrics(123))
+        saved = next(p for p in self.folder.glob("*.csv") if not p.name.endswith("-test.csv"))
+        rows = reports.load(saved)
+        self.assertEqual(rows.health, warning)
+        self.assertEqual(rows.timeline.entries[self.ip].misses, 1)
+        self.assertFalse(rows.timeline.complete)
+        self.assertEqual(rows.integrity.state, "partial")
+        self.assertFalse(history_changes(rows))
+        normal = Timeline.advance(rows.timeline, self.rows(), rows.timeline.at + 1, self.opts)
+        self.assertEqual(normal.entries[self.ip].misses, 2)
 
     def test_invalid_history(self):
         data = self.capture(self.rows(self.pc), 60).timeline.record()
