@@ -27,6 +27,7 @@ class StealthScriptTests(unittest.TestCase):
                       '[[ -z "${HOST_AVCISI_REPORT_ROUTE:-}" ]] || exit 85\n'
                       'if [[ " $* " == *" -sn "* ]]; then\n'
                       '  echo "Nmap scan report for 127.0.0.1"\n'
+                      '  echo "MAC Address: 02:AA:BB:CC:DD:EE (test)"\n'
                       '  echo "Nmap scan report for 127.0.0.2 [host down]"\n'
                       'else\n'
                       '  echo "Nmap scan report for 127.0.0.1"\n'
@@ -70,6 +71,8 @@ class StealthScriptTests(unittest.TestCase):
         self.assertNotIn("STEALTH MODE", result.stdout)
         saved = reports.load(scanner.saved_report(result.stdout))
         self.assertEqual([s.status_code for s in saved[0].web_services], [200, 404])
+        if not low_traffic:
+            self.assertEqual(saved[0].mac.lower(), "02:aa:bb:cc:dd:ee")
         self.assertEqual(saved.route, expected_route)
         self.assertIn(saved.metrics.summary(), result.stdout)
         self.assertIsNone(saved.metrics.traffic_bytes)

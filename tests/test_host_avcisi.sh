@@ -324,6 +324,14 @@ echo
 echo "--- 13. mac_for_ip incomplete ARP filtering ---"
 # ----------------------------------------------------------
 _source_fn mac_for_ip
+ARP_CACHE='? (192.168.2.10) at 11:22:33:44:55:66
+? (192.168.2.1) at (incomplete)
+? (192.168.2.1) at a:b:c:d:e:f'
+if [[ "$(mac_for_ip 192.168.2.1)" == a:b:c:d:e:f ]]; then
+  ok "ARP exact IP and resolved fallback"
+else
+  fail "ARP exact IP and resolved fallback"
+fi
 
 ARP_CACHE='? (192.168.2.6) at (incomplete) on en0 ifscope [ethernet]'
 _got="$(mac_for_ip 192.168.2.6)"

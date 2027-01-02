@@ -8,6 +8,12 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.26 · MAC eşleştirmesi ve doğrulanamayan adresler
+
+Betik aynı çalışmadaki Nmap MAC kayıtlarına öncelik verir. Ardından yerel ARP kayıtlarını en yeniden en eskiye doğru kontrol eder. ARP ısıtma kapsamı değişmedi.
+
+`avci/bridge.py` ek kimlik veya web bulgusu olmayan tek portlu 53/TCP kayıtlarını `Inventory.unconfirmed` içinde saklar. Bu durumda rapor bütünlüğü kısmi görünür. Eski raporlar açılırken yeniden sınıflandırılmaz.
+
 ## 3.9.25 · HTTPX ilerlemesi ve rapor konumu
 
 `avci/web_progress.py` HTTPX’in işleme aldığı hedeflerle sonuç kaydı gelen benzersiz URL’leri ayrı sayar. Bağlantı hataları web servisi olarak raporlanmaz.

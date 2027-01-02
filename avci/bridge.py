@@ -60,7 +60,16 @@ def decode_rows(payload, web_path=None):
 def finish(payload, save, folder=None, port_scope=None, metrics=None, web_path=None):
     raw_route = os.environ.get("HOST_AVCISI_REPORT_ROUTE") if save and metrics else None
     route = Route.read(json.loads(raw_route)) if raw_route else None
-    devices = Inventory(decode_rows(payload, web_path), port_scope, metrics, route)
+    confirmed, uncertain = [], []
+    for device in decode_rows(payload, web_path):
+        if device.ports == (53,) and not (device.mac or device.name or device.web_services
+                                         or device.title or device.tls or device.tech):
+            uncertain.append({"ip": str(device.ip), "ports": [], "other_ports": [
+                {"port": 53, "protocol": "tcp", "state": "Doğrulanamadı",
+                 "reason": "Yalnızca 53/TCP açık görüldü, MAC ve cihaz adı yok"}]})
+        else:
+            confirmed.append(device)
+    devices = Inventory(confirmed, port_scope, metrics, route, unconfirmed=uncertain)
     target = os.environ.get("HOST_AVCISI_REPORT_TARGET")
     if target and metrics:
         devices.integrity = replace(Integrity.finished(target), low_traffic=os.environ.get("HOST_AVCISI_REPORT_LOW") == "1")

@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.25-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.26-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.25
+# Host Avcısı 3.9.26
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -31,6 +31,8 @@
 | Nmap NSE profili | Yeni araç gerekmeden derin taramada (`X`) Nmap script kategorileri seçilir: `standart`, `keşif`, `zafiyet`, `kimlik doğrulama`, `geniş`. Varsayılan `standart` mevcut altı betiği aynen kullanır; `T` ve Düşük Trafik Modu değişmez. Pozitif NSE çıktıları cihaz detayında **NSE BULGULARI** bölümünde özetlenir. |
 | Tarama hız profili | Derin taramada (`X`) Nmap aşamasının hız/iz dengesi seçilir: `Dengeli`, `Agresif`, `Düşük iz`. Script/host süre sınırı isteğe bağlıdır ve varsayılan kapalıdır; normal `T` ve `Z` etkilenmez. |
 | Düşük Trafik Modu | Arayüzde `Z` ile açılır; `T` ile başlatılan ağ taraması `--stealth --warm-arp` kullanır. Düşük hız, SYN/bağlantı taraması, ARP-only keşif, rastgele sıra ve düşük HTTPX eşzamanlılığı; agresif `A` ayarları tavanlanır. Ağda görünmezlik garantisi vermez. |
+| Normal taramada MAC | Betik aynı taramadaki Nmap MAC kaydına öncelik verir. Bulamazsa tarama boyunca okuduğu yerel ARP kayıtlarında tam IP eşleşmesi arar. Önbellekten yeni hedef eklemez. |
+| Yalnızca 53/TCP | Yeni normal ve düşük trafik raporlarında MAC, cihaz adı veya web bulgusu olmayan bu adresler cihaz sayısına eklenmez. **D · Altyapı özeti → Doğrulanamadı** altında ve raporlarda saklanır. Gerçek DNS sunucuları da bu gruba girebilir. |
 | MAC ve üretici bilgisi | Yerel IEEE OUI listesiyle üretici eşleştirmesi yapar. ARP tablosunda çözülemeyen `(incomplete)` / `<incomplete>` kayıtları MAC/üretici olarak yazılmaz; yalnızca bu placeholder bilgilerden oluşan boş satırlar rapor açılırken atlanır. Yerel olarak atanmış bir adres (LAA) rastgele oluşturulmuş olabilir; bu adreslerde üretici bilgisi yanıltıcı olabilir. |
 | İlerleme ve bildirimler | Betik işlem aşamasını ve geçen süreyi gösterir. Desteklenen sistemlerde işlem bitince masaüstü bildirimi gönderir. |
 | Excel uyumlu CSV | Kaydedilen raporlar 3.9 arayüzünde doğrudan açılır. Etiketlerdeki emojiler ve `TECH` sütunu korunur. |
@@ -219,7 +221,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.25 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.26 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -552,6 +554,11 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.26 sürümündeki değişiklikler
+
+- Normal ve düşük trafik taramalarında betik, Nmap’in bildirdiği MAC adreslerini korur. Eksik adresler için taramanın farklı aşamalarındaki ARP kayıtlarını tam IP adresiyle eşleştirir.
+- Yalnızca 53/TCP açık görünen ve MAC, cihaz adı veya web bulgusu bulunmayan adresler yeni betik raporlarında **Doğrulanamadı** bölümünde saklanır. Bu adresler cihaz sayısına eklenmez.
 
 ### 3.9.25 sürümündeki değişiklikler
 

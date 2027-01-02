@@ -507,8 +507,16 @@ measured_nmap() {
   local runner="$1" footer="$RUN_DIR/nmap.footer"
   shift
   : > "$footer"
-  "$runner" -v "$@" | LC_ALL=C FOOTER="$footer" awk '
+  "$runner" -v "$@" | LC_ALL=C FOOTER="$footer" MACS="$RUN_DIR/nmap.macs" awk '
     { print }
+    /^Nmap scan report for / {
+      host = $NF
+      gsub(/[()]/, "", host)
+      if (host !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) host = ""
+    }
+    /^MAC Address: / && host {
+      print "? (" host ") at " tolower($3) >> ENVIRON["MACS"]
+    }
     NF { previous = last; last = $0 }
     END {
       if (previous ~ /^Nmap done: .* scanned in [0-9.]+ seconds$/ &&
@@ -1022,6 +1030,10 @@ echo
 SCAN_START_NS="$(scan_clock)"
 step_progress 1 "Discovering alive hosts"
 echo
+arp_snapshot() {
+  arp -an 2>/dev/null || true
+}
+EARLY_ARP="$(arp_snapshot)"
 HOSTS=()
 if [[ "$STEALTH" -eq 1 ]]; then
   echo "${YLW}[!] Düşük Trafik Modu · ARP önbelleği kullanılıyor...${RST}"
@@ -1108,6 +1120,7 @@ if [[ "$WARM_ARP" -eq 1 && "${#HOSTS[@]}" -gt 0 && "$STEALTH" -ne 1 ]]; then
   echo
 fi
 
+WARM_ARP_CACHE="$(arp_snapshot)"
 # ---------------- Port discovery ----------------
 step_progress 3 "Scanning ports ($ENGINE)"
 echo
@@ -1365,17 +1378,16 @@ echo "${GRN}[+] Targets with open ports:${RST} ${#FINAL_HOSTS[@]}"
 echo
 
 # ---------------- ARP / Vendor ----------------
-ARP_CACHE="$(arp -a 2>/dev/null || true)"
+# Only enrich existing rows. Never add targets from a cached entry.
+PORT_ARP="$(arp_snapshot)"
 mac_for_ip() {
-  local ip="$1"
-  echo "$ARP_CACHE" | awk -v ip="($ip)" '
-    $0 ~ ip {
-      for (i=1; i<=NF; i++) if ($i=="at") {
-        mac=$(i+1)
-        # Unresolved ARP entries are not MAC addresses: at (incomplete) / <incomplete>.
-        if (tolower(mac) ~ /incomplete/) print ""; else print mac
-        exit
-      }
+  printf '%s\n' "$ARP_CACHE" | awk -v ip="($1)" '
+    $2 == ip && $3 == "at" {
+      n = split($4, octets, ":")
+      if (n != 6) next
+      for (i=1; i<=6; i++) if (octets[i] !~ /^[[:xdigit:]][[:xdigit:]]?$/) next
+      print $4
+      exit
     }'
 }
 
@@ -1398,7 +1410,6 @@ build_vendor_cache_for_ouis() {
   rm -f "$ouilist" || true
 }
 
-build_vendor_cache_for_ouis
 
 # ---------------- Labels & Confidence ----------------
 label_ports() {
@@ -1641,6 +1652,13 @@ step_progress 5 "Analysis & Labeling"
 echo
 # We collect all row data first to calculate maximum required widths
 declare -a TABLE_DATA
+# Prefer per-host Nmap evidence, then the most recent resolved entry.
+ARP_CACHE="$(
+  if [[ -s "$RUN_DIR/nmap.macs" ]]; then cat "$RUN_DIR/nmap.macs"; fi
+  arp_snapshot
+  printf '%s\n' "$PORT_ARP" "$WARM_ARP_CACHE" "$EARLY_ARP"
+)"
+build_vendor_cache_for_ouis
 REPORT_FIELDS=()
 # Add header to calculations
 TABLE_DATA+=("IP|MAC|VENDOR|OPEN_PORTS|CF|TITLE|SSL/TLS|LABELS")
@@ -1665,7 +1683,7 @@ for row in "${RESULTS[@]}"; do
   # Try to find hostname from our temporary file
   hname=""
   if [[ -f "$RUN_DIR/names.tsv" ]]; then
-    hname=$(grep "^${ip}|" "$RUN_DIR/names.tsv" | cut -d'|' -f2 || true)
+    hname=$(awk -F'|' -v ip="$ip" '$1 == ip {print $2; exit}' "$RUN_DIR/names.tsv")
   fi
   if [[ -n "$hname" ]]; then
     _ip_disp="${ip} (${hname})"
@@ -1681,6 +1699,9 @@ for row in "${RESULTS[@]}"; do
     continue
   fi
 
+  if [[ "$ports" == 53 && "$mac" == "-" && -z "$hname" ]]; then
+    lbl="Doğrulanamadı (yalnızca 53/TCP)"
+  fi
   if [[ "$HAS_INTEL" -eq 1 ]]; then
     title="$(intel_title "$ip")"; title="${title:-"-"}"
     tls="$(intel_tls "$ip")"; tls="${tls:-"-"}"
