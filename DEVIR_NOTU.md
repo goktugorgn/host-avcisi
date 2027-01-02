@@ -8,6 +8,10 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.27 · Tarama öncesi ağ sağlığı
+
+Terminal arayüzünde `avci/routes.py` içindeki `health_warning` yerel hedefler için sistemin rota seçimini arayüz maskesiyle karşılaştırır. İkinci örnek yalnızca kontrol için kullanılır. Rapor biçimi değişmedi. Rota bilgisi kapalıyken sorgu yapılmaz. İptal, önceki sonuçları korur. `tests/test_network_health.py` ağ geçidine özel rotanın eksik alt ağ rotasını gizlediği durumu ve onay akışını sınar.
+
 ## 3.9.26 · MAC eşleştirmesi ve doğrulanamayan adresler
 
 Betik aynı çalışmadaki Nmap MAC kayıtlarına öncelik verir. Ardından yerel ARP kayıtlarını en yeniden en eskiye doğru kontrol eder. ARP ısıtma kapsamı değişmedi.

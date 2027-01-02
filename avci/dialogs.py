@@ -66,16 +66,18 @@ def move(key, index, count, page):
     return min(count - 1, max(0, index + delta.get(key, 0)))
 
 
-def choose(screen, title, labels):
+def choose(screen, title, labels, *, notes=()):
     index = 0
     while True:
         c = frame(screen, title, "↑↓ Seç     Enter Onayla     Esc Geri")
         if not c:
             return None
-        page = c.height - 7
+        for row, note in enumerate(notes, 2):
+            c.put(row, 2, note, ERROR if row == 2 else DIM, c.w - 4)
+        page = c.height - 7 - len(notes)
         start = (index // page) * page
         for i in range(start, min(len(labels), start + page)):
-            c.put(3 + i - start, 0, "  " + labels[i], SELECT if index == i else DIM, c.w)
+            c.put(3 + len(notes) + i - start, 0, "  " + labels[i], SELECT if index == i else DIM, c.w)
         c.show()
         key = screen.get_wch()
         if key in ENTER:
@@ -316,7 +318,10 @@ def scan_settings(screen, options):
         elif focus == "history_hours":
             c.put(c.height - 4, 2, "Son görülmeden itibaren 0–87600 saat · 0 yalnız sayı", ACCENT, c.w - 4)
         elif focus == "route_mode":
-            c.put(c.height - 4, 2, "P/T/X · Ekran + rapor yerel IP ve arayüzü kaydeder.", ACCENT, c.w - 4)
+            hint = {"off": "P/T/X · Rota sorgusu ve ağ sağlığı kontrolü kapalı.",
+                    "screen": "P/T/X · Ağ sağlığı kontrol edilir. Rota kaydedilmez.",
+                    "report": "P/T/X · Ağ sağlığı kontrolü + IP ve arayüz kaydı."}
+            c.put(c.height - 4, 2, hint[values[focus]], ACCENT, c.w - 4)
         elif focus == "speed_profile":
             c.put(c.height - 4, 2, SPEED_HINTS[values["speed_profile"]], ACCENT, c.w - 4)
         elif focus == "timeout_limits":

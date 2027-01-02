@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.26-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.27-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.26
+# Host Avcısı 3.9.27
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -109,7 +109,9 @@ Terminal arayüzünde `A` ile ayarları açıp `↑` ile son satırdaki **Ağ ve
 
 **Betik** sekmesinde `V` ile önizlemeyi yenileyip ayrıntıları açın. Bilgiler tarama başlarken tekrar sorgulanır. **Bulgular** ve **Çıktı** sekmelerinde `V` tarama başlangıcındaki kaydı gösterir. **Fark** sekmesinde iki raporun rotalarını karşılaştırabilirsiniz. Eski dosyalara güncel rota eklenmez.
 
-- Sistem yalnızca hedef IP veya CIDR içindeki ilk kullanılabilir örnek adres için yerel rota tablosunu okur. Alt ağdaki diğer adreslerin rotaları farklı olabilir. Kontrol hedefe paket göndermez. Bir rotanın bulunması erişim veya tüm trafiğin VPN'den geçtiği anlamına gelmez.
+**Tarama öncesi ağ sağlığı** — Rota bilgisi açıkken terminal arayüzü ping, normal, düşük trafik ve derin tarama öncesinde yerel hedefin rotasını arayüz maskesiyle karşılaştırır. İlk adres ağ geçidi olabilir. Bu nedenle uygun bir alt ağda orta bölümden ikinci bir adres de kontrol edilir. Beklenmedik bir ağ geçidi veya farklı arayüz görülürse **İptal et** seçili gelir. **Taramaya devam et** yalnızca o çalıştırmayı onaylar. Ağ ayarları değişmez. Mevcut engelleme kuralları geçerlidir. Arayüz veya rota bilgisi okunamazsa tutarsızlık doğrulanamaz.
+
+- Önizleme ve rapor için hedef IP veya CIDR içindeki ilk kullanılabilir örnek adres esas alınır. Alt ağdaki diğer adreslerin rotaları farklı olabilir. Kontrol hedefe paket göndermez. Bir rotanın bulunması erişim veya tüm trafiğin VPN'den geçtiği anlamına gelmez.
 - Linux'ta sistemin bildirdiği tercih edilen kaynak IP, macOS'ta arayüzün tek bir IPv4 adresi varsa o adres gösterilir. **Olası VPN / tünel** etiketi arayüz adından tahmin edilir. `L` adres ve maske seçer. Trafiği arayüze sabitlemez.
 - Rota bilgisi açıkken yalnızca doğrulanmış yerel arayüz eşleşmelerinde maske önerilir. Uzak bir IP kendiliğinden `/24` kapsamına genişlemez. `P` yalnızca doğrudan bağlı özel yerel ağlar içindir. Yönlendirilmiş veya tünel olarak algılanan rotalarda ARP tabanlı Düşük Trafik Modu başlatılmaz. İşletim sistemi örnek adres için rotanın olmadığını veya engellendiğini bildirirse tarama başlatılmaz. Sorgu çalıştırılamazsa **Rota okunamadı** görünür.
 - Rota kaydı hedefi, örnek adresi, bağlantı türünü ve bilinen arayüz, IP ve ağ geçidi bilgilerini içerir. CSV'de `ROUTE_JSON`, JSON'da `route` ve HTML'de ayrı bir bölüm kullanılır. Paylaşmadan önce kayıt ayarını kontrol edin. Ayarı kapatmak önceden yazılmış dosyaları değiştirmez.
@@ -221,7 +223,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.26 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.27 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -554,6 +556,11 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.27 sürümündeki değişiklikler
+
+- Terminal arayüzünde ağ ve rota bilgisi açıkken ping, normal, düşük trafik ve derin tarama öncesinde yerel ağ maskesi ile sistem rotası karşılaştırılır. İlk adres ağ geçidi olabileceği için uygun alt ağlarda ikinci bir adres de kontrol edilir.
+- Rota tutarsızlığında **İptal et** seçili gelir. **Taramaya devam et** yalnızca o tarama için geçerlidir. Kontrol hedeflere paket göndermez ve ağ ayarlarını değiştirmez.
 
 ### 3.9.26 sürümündeki değişiklikler
 

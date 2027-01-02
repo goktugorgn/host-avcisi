@@ -140,3 +140,47 @@ def snapshot(network):
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         pass
     return Route(str(network), ip, "unknown")
+
+
+def health_warning(network, first):
+    """Compare local interface prefixes with OS route decisions, without probes."""
+    if first is None or first.kind == "unknown":
+        return ()
+    try:
+        addresses = local.interfaces()
+    except ValueError:
+        return ()
+    own = {IPv4Address(ip) for _, ip, _ in addresses}
+    prefixes = [(name, IPv4Network(f"{ip}/{prefix}", strict=False))
+                for name, ip, prefix in addresses]
+    matches = [(name, net) for name, net in prefixes if network.subnet_of(net)]
+    if not matches:
+        return ()  # A remote destination normally needs a gateway.
+    longest = max(net.prefixlen for _, net in matches)
+    expected = {name for name, net in matches if net.prefixlen == longest}
+    local_net = next(net for _, net in matches if net.prefixlen == longest)
+    # The first usable address can be the router itself, with a separate /32.
+    sample_ip = IPv4Address(first.address)
+    checks = [sample_ip]
+    midpoint = network.network_address + network.num_addresses // 2
+    for offset in range(min(len(own) + 2, network.num_addresses // 2)):
+        candidate = midpoint + offset
+        if network.prefixlen < 31 and candidate == network.broadcast_address:
+            break
+        if candidate not in own and candidate != sample_ip:
+            checks.append(candidate)
+            break
+    for ip in checks:
+        if ip in own:
+            continue
+        route = first if ip == sample_ip else snapshot(IPv4Network(f"{ip}/32"))
+        if route.kind == "unknown":
+            continue
+        if route.kind == "direct" and route.interface in expected:
+            continue
+        return (f"Yerel ağ   {local_net} · {', '.join(sorted(expected))}",
+                f"Örnek IP   {ip} · {KINDS[route.kind]}",
+                f"Arayüz     {route.interface or '—'} · Ağ geçidi {route.gateway or '—'}",
+                "MAC bilgileri eksik kalabilir. VPN veya özel rota olabilir.",
+                "Ağ ayarları değiştirilmeyecek.")
+    return ()

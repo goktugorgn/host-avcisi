@@ -253,12 +253,24 @@ class App:
             data[:] = [replace(d, suggestion=None) if d.suggestion else d for d in data]
         return data
 
+    def confirm_network_health(self, network, route):
+        warning = routes.health_warning(network, route)
+        if not warning:
+            return True
+        if dialogs.choose(self.screen, "Ağ sağlığı · Yerel rota tutarsızlığı",
+                          ["İptal et", "Taramaya devam et"], notes=warning) == 1:
+            return True
+        self.notice("Tarama iptal edildi. Önceki sonuçlar korundu.")
+        return False
+
     def ping(self):
         network = self.draft()
         route = self.preview(network, refresh=True)
         if route and route.kind in ("routed", "tunnel", "blocked", "missing"):
             raise ValueError("P yalnızca doğrudan bağlı yerel ağlarda çalışır. V · Rota")
 
+        if not self.confirm_network_health(network, route):
+            return
         panel = Panel(time.monotonic(), verbose=self.progress)
 
         def progress(interface, total, results):
@@ -346,7 +358,8 @@ class App:
         return panel.scan(self.screen, output, route)
 
     def run_plan(self, plan):
-        route = self.preview(scope(plan.target), refresh=True)
+        network = scope(plan.target)
+        route = self.preview(network, refresh=True)
         if route:
             if route.kind in ("missing", "blocked"):
                 raise ValueError("Hedef için kullanılabilir sistem rotası yok. V · Rota")
@@ -355,6 +368,8 @@ class App:
                 raise ValueError("Rota değişti. Otomatik maske yerine kapsamı doğrulayın.")
             if plan.stealth and route.kind in ("tunnel", "routed"):
                 raise ValueError("Düşük Trafik Modu uzak rotada ARP ile doğrulanamaz. V · Rota")
+            if not self.confirm_network_health(network, route):
+                return
             if self.options.route_mode == "report" and not plan.deep:
                 plan = replace(plan, report_route=json.dumps(route.record()))
         started = time.monotonic()
