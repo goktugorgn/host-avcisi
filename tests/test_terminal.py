@@ -21,8 +21,8 @@ class TerminalTests(unittest.TestCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.home = Path(home.name)
-        self.folder = self.home / "Desktop"
-        self.folder.mkdir()
+        self.folder = self.home / "Documents" / "host_avcisi"
+        self.folder.mkdir(parents=True)
         self.master, self.slave = pty.openpty()
         self.addCleanup(os.close, self.master)
         self.addCleanup(os.close, self.slave)

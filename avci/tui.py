@@ -360,7 +360,7 @@ class App:
         started = time.monotonic()
         self.screen.timeout(0)
         try:
-            with tempfile.TemporaryDirectory() if plan.deep and self.progress else nullcontext() as folder:
+            with tempfile.TemporaryDirectory() if self.progress else nullcontext() as folder:
                 if folder:
                     plan = replace(plan, progress_dir=folder)
                 panel = Panel(started, plan, self.progress)

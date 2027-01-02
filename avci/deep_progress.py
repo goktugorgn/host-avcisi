@@ -2,12 +2,12 @@
 from dataclasses import dataclass
 from datetime import datetime
 from ipaddress import IPv4Address, IPv4Network
-from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
 from .discovery_progress import DiscoveryProgress
 from .model import clean
+from .web_progress import ScanJournal
 
 PHASES = {"discovery": "Ön keşif", "queue": "Cihaz analizi", "batch": "Toplu analiz",
           "analyzed": "Analiz sonrası", "web": "Web bilgileri", "report": "Rapor hazırlığı"}
@@ -56,11 +56,9 @@ def outcome(host):
     return "unknown"
 
 
-class DeepProgress:
+class DeepProgress(ScanJournal):
     def __init__(self, folder, target):
-        self.folder = Path(folder)
-        self.journal = None
-        self.offset = 0
+        super().__init__(folder)
         self.phase = ""
         self.discovery = None
         self.addresses = IPv4Network(target, strict=False).num_addresses
@@ -123,6 +121,7 @@ class DeepProgress:
                 self.xml = None
 
     def consume(self, line, now):
+        super().consume(line, now)
         kind, _, value = line.partition(" ")
         root = self.journal.parent
         if kind == "queue" and re.fullmatch(r"deep\.[a-zA-Z0-9]+", value):
@@ -166,18 +165,7 @@ class DeepProgress:
 
     def poll(self, now):
         try:
-            if self.journal is None:
-                self.journal = next(self.folder.glob("host-avcisi.*/panel.events"), None)
-                if self.journal is None:
-                    return
-            with self.journal.open("rb") as stream:
-                stream.seek(self.offset)
-                for _ in range(64):
-                    raw = stream.readline()
-                    if not raw.endswith(b"\n"):
-                        break
-                    self.offset = stream.tell()
-                    self.consume(raw.decode("ascii", "replace").strip(), now)
+            super().poll(now)
             if self.discovery:
                 self.discovery.poll(now)
             elif self.xml:

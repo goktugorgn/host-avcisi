@@ -8,6 +8,7 @@ from . import reachability, scanner
 from .coverage import PortScope
 from .deep_progress import DeepProgress, PHASES
 from .options import choice_label
+from .web_progress import ScanJournal
 from .widgets import ACCENT, DIM, GOOD, NORMAL, WARN, Canvas, width
 
 STAGES = ("Cihaz keşfi", "ARP önbelleği", "Port taraması", "Ek bilgiler",
@@ -80,8 +81,14 @@ class Panel:
         self.events = deque(maxlen=20)
         self.analysis = (DeepProgress(plan.progress_dir, plan.target)
                          if plan and plan.deep and plan.progress_dir and verbose else None)
+        self.normal = (ScanJournal(plan.progress_dir)
+                       if plan and not plan.deep and plan.progress_dir and verbose else None)
         self.selected = settings(plan) if plan else []
         self.event(started, "Başlatıldı")
+
+    @property
+    def journal(self):
+        return self.analysis or self.normal
 
     def attach(self, pid):
         self.pid = pid
@@ -91,6 +98,8 @@ class Panel:
         self.events.append(f"{int(now - self.started):>4} sn   {text}")
 
     def update(self, output, now):
+        journal = self.journal
+        previous_web = journal.web if journal else None
         if self.analysis:
             phase, count = self.analysis.phase, self.analysis.processed
             discovery = self.analysis.discovery
@@ -108,6 +117,16 @@ class Panel:
                 self.changed = max(self.changed, self.analysis.discovery.changed)
             if count != self.analysis.processed or task != current:
                 self.changed = now
+        elif journal:
+            journal.poll(now)
+        if journal:
+            if journal.web:
+                if journal.web is not previous_web and not self.analysis:
+                    self.event(now, self.phase())
+                self.changed = max(self.changed, journal.web.changed)
+            if journal.web_summary:
+                self.event(now, journal.web_summary)
+                journal.web_summary = None
         if self.pid and now >= self.sample_at:
             self.sample_at = now + 1
             tools = observed_tools(self.pid)
@@ -121,7 +140,7 @@ class Panel:
                     step = int(match[1])
                     if self.step < step <= len(STAGES):
                         self.step = step
-                        self.event(now, self.phase())
+                        self.event(now, f"Aşama {step}/6 · {STAGES[step - 1]}")
             self.output_size = len(output)
             self.changed = now
 
@@ -131,6 +150,8 @@ class Panel:
         return self.tools or "Motor doğrulanamadı"
 
     def phase(self):
+        if self.journal and self.journal.web:
+            return "Aşama · HTTPX web analizi"
         if self.analysis and self.analysis.discovery:
             return "Ön keşif · " + self.analysis.discovery.engine
         if self.analysis and self.analysis.task:
@@ -156,7 +177,12 @@ class Panel:
         active = self.analysis and self.analysis.active
         if not active:
             live.append((self.phase(), ACCENT))
-        if self.analysis:
+        if self.journal and self.journal.web:
+            web = self.journal.web
+            total, done, replies, timing = web.rows(now, screen.getmaxyx()[1] < 54)
+            live.extend([(total, NORMAL), (done, NORMAL), (replies, WARN if web.errors else GOOD),
+                         (timing, ACCENT)])
+        elif self.analysis:
             height, cols = screen.getmaxyx()
             narrow = cols < 54
             first, second, third = self.analysis.rows(now, narrow)
@@ -230,11 +256,12 @@ class Panel:
             available = max(0, footer - y)
             reserve = 2 if self.help or self.log else 0
             minimum = 6 if self.analysis else 3
-            if self.analysis and self.analysis.active and self.analysis.task:
+            web_active = self.journal and self.journal.web
+            if web_active or (self.analysis and self.analysis.active and self.analysis.task):
                 minimum = 7
             budget = min(available, max(minimum, available - reserve))
             if compact:
-                if budget < minimum and self.analysis and self.analysis.active:
+                if budget < minimum and (web_active or (self.analysis and self.analysis.active)):
                     engines = f"Seçilen {self.plan.engine} · Çalışan {self.tools or '—'}"
                     rows = [(engines, NORMAL)] + live[1:]
                 else:

@@ -29,7 +29,7 @@ class CoverageTests(unittest.TestCase):
                         "finish", "1", "custom", "80,443"],
                        input="".join(value + "\0" for value in fields), text=True,
                        env=dict(os.environ, HOME=str(self.folder)), capture_output=True, check=True)
-        path, = integration.history(self.folder)
+        path, = integration.history(self.folder / "Documents" / "host_avcisi")
         rows = reports.load(path)
         self.assertEqual(rows[0].ports, (80,))
         self.assertEqual(rows.port_scope, PortScope("custom", "80,443"))

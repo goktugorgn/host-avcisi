@@ -12,7 +12,7 @@ SCRIPT = integration.SCRIPT
 
 
 class StealthScriptTests(unittest.TestCase):
-    def run_scan(self, engine, folder, *, low_traffic=True):
+    def run_scan(self, engine, folder, *, low_traffic=True, panel=False):
         binary = folder / "bin"
         binary.mkdir(exist_ok=True)
         logs = folder / "logs"
@@ -38,7 +38,8 @@ class StealthScriptTests(unittest.TestCase):
                        'echo \'{"ip":"127.0.0.1","port":8080,"protocol":"tcp"}\'\n')
         tool("rustscan", 'printf "%s\\n" "$*" >> "@LOG@"\n'
                           'echo "127.0.0.1:8080"\n')
-        tool("httpx", 'printf "%s\\n" "$*" >> "@LOG@"\n'
+        tool("httpx", 'if [[ "$1" == "-h" ]]; then echo " -probe -stats -stats-interval "; exit 0; fi\n'
+                      'printf "%s\\n" "$*" >> "@LOG@"\n'
                       'echo \'{"url":"http://127.0.0.1:8080","ip":"127.0.0.1","title":"Stealth Test","tech":["nginx"],"status_code":200}\'\n'
                       'echo \'{"url":"http://127.0.0.1:8080/help","title":"Help","status_code":404}\'\n')
         (binary / "httpx-toolkit").symlink_to("httpx")
@@ -57,6 +58,10 @@ class StealthScriptTests(unittest.TestCase):
                    "--rustscan-batch-size", "4500", "--rustscan-scan-order", "serial",
                    "--httpx-threads", "50", "--httpx-timeout", "2", "--httpx-rate-limit", "100",
                    "--httpx-follow-redirects", "--no-progress", "--save"]
+        if panel:
+            env["HOST_AVCISI_PANEL"] = "1"
+            command.remove("--no-progress")
+            tool("sleep", "exit 0\n")
         result = subprocess.run(command, cwd=str(integration.ROOT), env=env,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -72,6 +77,14 @@ class StealthScriptTests(unittest.TestCase):
         self.assertEqual(saved.metrics.nmap_raw_sent_packets, calls * 2)
         self.assertEqual(saved.metrics.nmap_raw_sent_bytes, calls * 88)
         return logs
+
+    def test_httpx_live_output_in_normal_and_low_traffic(self):
+        for low in (True, False):
+            with self.subTest(low=low), tempfile.TemporaryDirectory() as temp:
+                logs = self.run_scan("nmap", Path(temp), low_traffic=low, panel=True)
+                args = (logs / "httpx.log").read_text()
+                self.assertIn("-stats-interval 1", args)
+                self.assertIn("-probe", args.split())
 
     def test_normal_counters_and_verbose_down_hosts(self):
         with tempfile.TemporaryDirectory() as temp:

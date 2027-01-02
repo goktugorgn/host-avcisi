@@ -37,7 +37,7 @@
 #    --ports <list>             Custom ports (e.g. 22,80,443 or 8000-8100)
 #    --rate <num>               Naabu packet rate (default 3000)
 #    --no-intel                 Skip httpx discovery in normal and deep scans
-#    --save                     Export Excel-friendly CSV to Desktop
+#    --save                     Export Excel-friendly CSV to ~/Documents/host_avcisi
 #    --deep <ip|cidr>           Intense nmap version scan + script discovery
 #    --update-oui               Update local MAC Vendor OUI database
 #
@@ -306,7 +306,7 @@ RUSTSCAN_SCAN_ORDER="serial"
 NMAP_TIMING="4"
 NMAP_MIN_RATE="500"
 NAABU_RETRIES="1"       # keep low to avoid long stalls
-NAABU_PROGRESS=1         # show naabu stats/progress (disable with --no-progress)
+SHOW_PROGRESS=1         # show progress statistics (disable with --no-progress)
 
 DEEP_IP=""
 DEEP_JSON=0
@@ -337,7 +337,7 @@ while [[ $# -gt 0 ]]; do
     --rustscan-scan-order) RUSTSCAN_SCAN_ORDER="${2:-serial}"; shift 2 ;;
     --nmap-timing) NMAP_TIMING="${2:-4}"; shift 2 ;;
     --nmap-min-rate) NMAP_MIN_RATE="${2:-500}"; shift 2 ;;
-    --no-progress) NAABU_PROGRESS=0; shift ;;
+    --no-progress) SHOW_PROGRESS=0; shift ;;
     --no-intel) NO_INTEL=1; shift ;;
     --stealth) STEALTH=1; shift ;;
     --save) SAVE_CSV=1; shift ;;
@@ -576,9 +576,29 @@ build_httpx_args() {
 
 # Optional UI events stay in this run's private directory, outside report output.
 panel_event() {
-  if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 ]]; then
+  if [[ "${HOST_AVCISI_PANEL:-0}" == 1 ]]; then
     printf '%s\n' "$1" >> "$RUN_DIR/panel.events" || true
   fi
+}
+
+# Keep periodic dispatch statistics separate from per-URL JSON results.
+run_httpx() {
+  local urls="$1" output="$2" stats=/dev/null rc=0
+  local -a display=()
+  if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$SHOW_PROGRESS" == 1 ]]; then
+    local help
+    help="$("$HTTPX_BIN" -h 2>&1 || true)"
+    if [[ "$help" == *" -probe "* ]]; then
+      display+=(-probe)
+    fi
+    if [[ "$help" == *"-stats-interval"* ]]; then
+      display+=(-stats -stats-interval 1)
+      stats="$RUN_DIR/httpx.stats"
+    fi
+    panel_event "web ${urls##*/} ${output##*/}"
+  fi
+  "$HTTPX_BIN" "${HTTPX_ARGS[@]}" "${display[@]}" -l "$urls" > "$output" 2>"$stats" || rc=$?
+  panel_event "web_done $rc"
 }
 
 # Normalize the current deep scan's HTTPX responses into the same TSV format
@@ -648,12 +668,12 @@ with open(out_path, "w", encoding="utf-8") as stream:
 PY
   if [[ -s "$urls_file" ]]; then
     echo "${BLU}[*] Intel scan (httpx) on $(wc -l < "$urls_file" | tr -d ' ') url(s)...${RST}" >&2
-    panel_event web
     build_httpx_args
-    "$HTTPX_BIN" "${HTTPX_ARGS[@]}" -l "$urls_file" > "$json_file" 2>/dev/null || true
+    run_httpx "$urls_file" "$json_file"
     python3 -I "$SCRIPT_DIR/avci/bridge.py" web < "$json_file" > "$tsv_file"
   fi
-  rm -f "$urls_file" "$json_file" || true
+  # The panel may still be reading the final records. RUN_DIR is removed on exit.
+  if [[ "${HOST_AVCISI_PANEL:-0}" != 1 ]]; then rm -f "$urls_file" "$json_file" || true; fi
   DEEP_WEB_TSV="$tsv_file"
 }
 
@@ -753,7 +773,7 @@ deep_with_engine() {
     local -a naabu_args=(-host "$target" -p "$PORTS" -rate "$RATE"
                          -timeout "$NAABU_TIMEOUT" -retries "$NAABU_RETRIES" -json)
     local status_log=/dev/null
-    if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 && "$NAABU_PROGRESS" == 1 ]] &&
+    if [[ "${HOST_AVCISI_PANEL:-0}" == 1 && "$DEEP_JSON" == 1 && "$SHOW_PROGRESS" == 1 ]] &&
        [[ "$(naabu -h 2>&1)" == *"-metrics-port"* ]]; then
       # Naabu announces the actual loopback port on stderr, including port conflicts.
       naabu_args+=(-metrics-port 63636)
@@ -1507,14 +1527,14 @@ if [[ "$NO_INTEL" -eq 0 ]]; then
       sleep $((RANDOM % 10 + 2))
     fi
 
-    "$HTTPX_BIN" "${HTTPX_ARGS[@]}" -l "$URLS_FILE" > "$HTTPX_JSON" 2>/dev/null || true
+    run_httpx "$URLS_FILE" "$HTTPX_JSON"
 
     python3 -I "$SCRIPT_DIR/avci/bridge.py" web < "$HTTPX_JSON" > "$INTEL_TSV"
-    rm -f "$HTTPX_JSON" || true
+    if [[ "${HOST_AVCISI_PANEL:-0}" != 1 ]]; then rm -f "$HTTPX_JSON" || true; fi
     echo
   fi
 
-  rm -f "$URLS_FILE" || true
+  if [[ "${HOST_AVCISI_PANEL:-0}" != 1 ]]; then rm -f "$URLS_FILE" || true; fi
 fi
 
 intel_for_ip() {

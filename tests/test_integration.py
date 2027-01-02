@@ -19,6 +19,42 @@ class ScriptBridgeTests(unittest.TestCase):
                                  cwd=self.folder, capture_output=True, text=True, check=True)
         self.assertTrue(process.stdout.startswith("hostavcisi "))
 
+    def test_default_reports_and_legacy_history(self):
+        desktop = self.folder / "Desktop"
+        desktop.mkdir()
+        old = reports.save(desktop, "CSV", [], script=True)
+        os.utime(old, (1, 1))
+        with patch.dict(os.environ, HOME=str(self.folder)):
+            root = integration.default_folder()
+            self.assertEqual(root, self.folder / "Documents" / "host_avcisi")
+            manual = integration.export_csv(root, [])
+            self.assertEqual(manual.parent, root)
+            self.assertEqual(root.stat().st_mode & 0o077, 0)
+            for fmt in ("JSON", "HTML"):
+                self.assertEqual(reports.save(root, fmt, []).parent, root)
+            current = reports.save(root, "CSV", [], script=True)
+            self.assertEqual(integration.history(), [current, old])
+            self.assertEqual(list(desktop.iterdir()), [old])
+
+    def test_sudo_report_folder_uses_invoking_home(self):
+        documents = self.folder / "Documents"
+        documents.mkdir()
+        with patch("avci.reports._sudo_owner", return_value=(501, 20)), \
+             patch("avci.reports.pwd.getpwuid") as lookup, patch("avci.reports.os.chown") as chown:
+            lookup.return_value.pw_dir = str(self.folder)
+            root = integration.default_folder()
+            self.assertEqual(root, documents / "host_avcisi")
+            output = reports.save(root, "JSON", [])
+            self.assertEqual([call.args[0] for call in chown.call_args_list], [root, output])
+
+    def test_invalid_default_folder_does_not_redirect_output(self):
+        with patch.dict(os.environ, HOME=str(self.folder)):
+            (self.folder / "Documents").write_text("keep")
+            with self.assertRaises(NotADirectoryError):
+                reports.save(integration.default_folder(), "CSV", [])
+            self.assertEqual((self.folder / "Documents").read_text(), "keep")
+            self.assertFalse(list(self.folder.glob("*.csv")))
+
     def test_report_history_excludes_exports_and_symlinks(self):
         old = self.folder / "host-avcisi-08-03-2026-12-00.csv"
         old.touch()

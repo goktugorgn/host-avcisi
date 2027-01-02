@@ -6,12 +6,12 @@
 [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#)
 [![Speed](https://img.shields.io/badge/Performance-Optimized-red.svg)](#)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)](#)
-[![Version](https://img.shields.io/badge/version-3.9.24-blue.svg)](#sürüm-geçmişi)
+[![Version](https://img.shields.io/badge/version-3.9.25-blue.svg)](#sürüm-geçmişi)
 [![Python ve Bash testleri](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml/badge.svg?branch=main)](https://github.com/goktugorgn/host-avcisi/actions/workflows/inventory.yml)
 [![Author](https://img.shields.io/badge/Geli%C5%9Ftirici-G%C3%B6ktu%C4%9F%20%C3%96rg%C3%BCn-blue?style=flat-square)](#)
 [![License](https://img.shields.io/badge/lisans-MIT-blue.svg)](#)
 
-# Host Avcısı 3.9.24
+# Host Avcısı 3.9.25
 
 **Host Avcısı**, macOS ve Linux üzerinde çalışan bir ağ keşif ve altyapı analiz aracıdır. Bash betiği cihaz ve servis bilgilerini raporlar. Türkçe terminal arayüzünde yerel ağın erişilebilirliğini kontrol edebilir, betiğin ağ taramasını normal veya düşük trafik modunda başlatabilir, bir IP veya CIDR alt ağı için derin tarama yapabilir, eski CSV raporlarını açabilir ve iki tarih arasındaki değişiklikleri inceleyebilirsiniz.
 
@@ -82,6 +82,8 @@ Sözlüğü güncellemek için [dönüştürücüye](tools/build_iana.py) yerel 
 - **Seçilen motor** tarama başlatılırken istenen tercihtir. **Çalışan** satırı yalnızca bu betiğin alt süreçlerinde gözlenen araçları gösterir. Yerel süreçler saniyede bir örneklendiğinden çok kısa süren veya erişilemeyen araçlar görünmeyebilir. Ping tamamlanan adresleri, normal ve düşük trafik taramaları betiğin bildirdiği aşamayı gösterir. Derin taramada gözlenen araca göre aşama gösterilir. Aşama numarası kalan süreyi ölçmez.
 - **Naabu ön keşfi** sırasında **I** açıkken desteklenen Naabu sürümleri geçici bir yerel metrik servisi açar. Panel yalnızca o çalıştırmanın duyurduğu yerel adresten saniyede bir sayaç okur. Yüzde, Naabu’nun paket sayacının bildirdiği toplama oranıdır. **ETA** son ölçümlerin hızına göre hesaplanan ön keşif süresidir. Sonraki cihaz analizini kapsamaz. Sayaçlar alınamazsa veya yeterli ilerleme yoksa süre alanında **—** görünür.
 - **RustScan ön keşfi** sırasında panel geçen süreyi, açık port bildirilen cihaz sayısını ve benzersiz IP–port çifti sayısını gösterir. Bu sonuçlar toplam iş miktarını göstermediği için yüzde ve süre tahmini verilmez.
+- **HTTPX web analizi** normal, düşük trafik ve derin taramada **I** açıkken URL ilerlemesini gösterir. Panel, desteklenen sürümlerde HTTPX’in saniyelik istatistiklerinden işleme alınan URL sayısını okur. HTTPX bu sırada geçici bir yerel metrik servisi açabilir. **≥** yalnızca alt sınırın doğrulanabildiğini, **—** yeterli veri olmadığını belirtir.
+- **Tamamlanan** sayısı yanıt veya açık hata kaydı gelen benzersiz giriş URL’lerini kapsar. 404 ve 500 dahil HTTP durum kodları yanıt sayılır. Bağlantı hataları ve zaman aşımları hata sayılır, web servisi olarak raporlanmaz. Kalan URL’ler henüz sonuçlanmamış olanlardır. Yüzde ve **HTTPX ETA** tamamlanan URL’lere dayanır. Tahmin için en az iki sonuç ve bir saniyelik ölçüm gerekir. Yarım kalan işlemler otomatik olarak tamamlanmış sayılmaz.
 - **Derin tarama sayaçları** işlem durumu açıkken görünür. Ön keşif tamamlanınca toplam, analize alınan cihaz sayısıdır. Kalan sayıdan başarılı sonuçlar, açıkça bildirilen zaman aşımları ve belirsiz sonuçlar düşülür. Yüzde, işlenen kuyruk payıdır. En az üç işlem ve bir saniyelik ölçümden sonra ortalama işlem süresine göre **Analiz ETA** (dakika:saniye) gösterilir. Web ve rapor aşamaları bu tahmine dahil değildir.
 - **Nmap aşama ilerlemesi** derin taramada **I** açıkken görünür. Naabu veya RustScan sonrasında **Analiz ETA** tüm cihaz kuyruğunun kalan süresini gösterir. **Aktif cihaz** bölümünde ise yalnızca o IP için çalışan Nmap aşamasının yüzdesi ve süre tahmini yer alır. Uygulama iki saniyede bir durum bilgisi ister. Panel, Nmap’in son bildirdiği aşama adını, yüzdesini, kalan süreyi ve yerel bitiş saatini gösterir. Bu değerler yalnızca ilgili aşamayı kapsar. Yeni aşamada yüzde baştan başlayabilir. Bildirilmeyen değerler **—** olarak görünür.
 - **Toplu Nmap analizinde** panel tamamlanmış XML kayıtlarını geldikçe sayar. Adres sayısı cihaz sayısından ayrı gösterilir. Bilinmeyen toplam ve kalan için **?**, süre tahmini yapılamayan aşamalar için **—** görünür. Çıktı toplu yazılırsa sayaçlar da toplu güncellenir.
@@ -217,7 +219,7 @@ Proje klasöründe `./hostavcisi` ve `./host_avcisi.sh --ui` aynı arayüzü aç
 Pencerenin genişliği değiştikçe paneller yeniden boyutlanır. Logo solda, sürüm bilgisi sağda kalır. Aşağıdaki önizleme 110 × 24 boyutundaki başlangıç ekranını gösterir.
 
 ```text
-  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.24 ·  UTF-8
+  ░█░█░█▀█░█▀▀░▀█▀░░░░░█▀█░█░█░█▀▀░▀█▀░█▀▀░▀█▀                                              v3.9.25 ·  UTF-8
   ░█▀█░█░█░▀▀█░░█░░▄▄▄░█▀█░▀▄▀░█░░░░█░░▀▀█░░█░
   ░▀░▀░▀▀▀░▀▀▀░░▀░░░░░░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀
   HOST AVCISI     local network console
@@ -277,7 +279,7 @@ Renkler sabit xterm-256 değerleridir; tema bağımsız olarak okunur ve mavi/mo
 - `N` kayıt bildirimini, `I` işlem durumu gösterimini açıp kapatır.
 - `Tab` odağı değiştirir, `Ctrl+U` etkin alanı temizler, `Esc` geri döner, `Q` uygulamayı kapatır.
 
-CSV ve JSON çıktılarını yeniden açabilirsiniz. HTML çıktısını tarayıcıda görüntüleyebilirsiniz. Varsayılan kayıt konumu `~/Desktop` dizinidir. Bu dizin yoksa uygulama ev dizinini kullanır.
+CSV ve JSON çıktılarını yeniden açabilirsiniz. HTML çıktısını tarayıcıda görüntüleyebilirsiniz. Otomatik CSV raporları ve **F4** dışa aktarımları varsayılan olarak `~/Documents/host_avcisi` klasörüne kaydedilir. Uygulama klasörü ilk kayıtta oluşturur. `sudo` ile çalıştırıldığında da işlemi başlatan kullanıcının Belgeler klasörü kullanılır. **F4** ile farklı bir hedef seçebilirsiniz.
 
 ### Derin raporları yeniden açma
 
@@ -308,8 +310,8 @@ Proje dizininde aşağıdaki komutlardan birini kullanın. İlk ikisi aynı ekra
 ```bash
 ./hostavcisi
 ./host_avcisi.sh --ui
-./hostavcisi "$HOME/Desktop/rapor.csv"
-./host_avcisi.sh --ui "$HOME/Desktop/rapor.json"
+./hostavcisi "$HOME/Documents/host_avcisi/rapor.csv"
+./host_avcisi.sh --ui "$HOME/Documents/host_avcisi/rapor.json"
 ```
 
 ### Tek cihazı veya bir alt ağı raporda bulma
@@ -516,14 +518,14 @@ HTTPX ayarları da iki taramada geçerlidir. `X` taramasında HTTPX, Nmap aşama
 
 Ayar dosyası `~/.config/host-avcisi/settings.json` konumundadır. Mutlak bir `XDG_CONFIG_HOME` tanımlıysa uygulama bu dizinin altındaki `host-avcisi/settings.json` dosyasını kullanır. `Ctrl+R` ve ardından `Esc` varsayılanları kaydeder. Dosya okunamazsa arayüz uyarı gösterir ve varsayılanlarla açılır. Yazma başarısız olursa değişiklikler yalnızca açık oturumda geçerli olur. Hedef, sudo parolası ve düşük trafik modu bu dosyaya yazılmaz.
 
-**G** ile açılan rapor geçmişi ve **S** ile açılan son rapor, varsayılan klasördeki otomatik CSV kayıtlarını kullanır. Uygulama önce `~/Desktop` klasörüne, bu klasör yoksa ev dizinine bakar. Güncel `host-avcisi-betik-…csv` ve eski `host-avcisi-GG-AA-YYYY-SS-DD.csv` adlarını tanır. **F4** ile elle kaydettiğiniz dosyalar aynı klasörde olsalar bile geçmişe girmez. CSV ve JSON dosyalarını **O** ile, HTML raporlarını tarayıcıda açın.
+**G** ile açılan rapor geçmişi ve **S** ile açılan son rapor, varsayılan klasördeki otomatik CSV kayıtlarını kullanır. Yeni raporlar `~/Documents/host_avcisi` klasöründe tutulur. Geçmiş, eski kayıtları taşımadan `~/Desktop` klasöründen de okur. Masaüstü klasörü yoksa eski kayıtlar için ev dizinine bakar. Güncel `host-avcisi-betik-…csv` ve eski `host-avcisi-GG-AA-YYYY-SS-DD.csv` adlarını tanır. **F4** ile elle kaydettiğiniz dosyalar aynı klasörde olsalar bile geçmişe girmez. CSV ve JSON dosyalarını **O** ile, HTML raporlarını tarayıcıda açın.
 
 `sudo` ile oluşturulan raporların ve güncellenen üretici dosyasının sahipliği işlemi başlatan kullanıcıya devredilir. Devir başarısız olursa uygulama hata bildirir. Tamamlanmış rapor yalnızca dosya sahibine açık kalır. Üretici listesi güncellenirken bu hata oluşursa önceki liste korunur.
 
 Sahipliği `root` olarak kalmış bir raporu açmak için aşağıdaki örnekte dosya adını ilgili raporun adıyla değiştirin.
 
 ```bash
-sudo chown "$USER" ~/Desktop/host-avcisi-08-03-2026-12-00.csv
+sudo chown "$USER" ~/Documents/host_avcisi/host-avcisi-08-03-2026-12-00.csv
 ```
 
 ## Örnek çıktı
@@ -550,6 +552,12 @@ Hata bildirimlerini ve önerilerinizi [GitHub Issues](https://github.com/goktugo
 [MIT lisansı](LICENSE) · [Göktuğ Örgün](https://github.com/goktugorgn)
 
 ## Sürüm geçmişi
+
+### 3.9.25 sürümündeki değişiklikler
+
+- Normal, düşük trafik ve derin taramada HTTPX paneli işleme alınan, tamamlanan ve kalan URL sayılarını, yanıtları ve hataları gösterir. İlerleme yüzdesi ve tahmini kalan süre tamamlanan URL’lere dayanır.
+- Otomatik CSV raporları ve **F4** çıktıları varsayılan olarak `~/Documents/host_avcisi` klasörüne kaydedilir. Uygulama `sudo` ile çalıştırıldığında da işlemi başlatan kullanıcının Belgeler klasörünü kullanır.
+- Eski masaüstü raporları taşınmadan geçmişte görünmeye devam eder.
 
 ### 3.9.24 sürümündeki değişiklikler
 

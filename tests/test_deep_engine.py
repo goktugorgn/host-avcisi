@@ -60,6 +60,7 @@ class DeepEngineScriptTests(unittest.TestCase):
                       'echo "Nmap done: 1 IP address (1 host up) scanned in 0.30 seconds"\n'
                       'echo "           Raw packets sent: 35 (1.540KB) | Rcvd: 22 (880B)"\n')
         httpx_body = (
+            'if [[ "$1" == "-h" ]]; then echo " -probe -stats -stats-interval "; exit 0; fi\n'
             'printf "%s\\n" "$*" >> "@LOG@"\n'
             'urls=""\n'
             'prev=""\n'
@@ -164,6 +165,16 @@ class DeepEngineScriptTests(unittest.TestCase):
     def test_direct_nmap_includes_metrics(self):
         with tempfile.TemporaryDirectory() as temp:
             self.run_deep("nmap", Path(temp))
+
+    def test_httpx_live_output_only_for_enabled_panel(self):
+        for panel, extra, enabled in ((True, (), True), (False, (), False),
+                                      (True, ("--no-progress",), False)):
+            with self.subTest(panel=panel, extra=extra), tempfile.TemporaryDirectory() as folder:
+                logs, result = self.run_deep("nmap", Path(folder), extra, panel=panel)
+                args = self.httpx_log(logs)
+                self.assertEqual("-stats-interval 1" in args, enabled)
+                self.assertEqual("-probe" in args.split(), enabled)
+                self.assertEqual(len(deep.parse_payload(result.stdout)["hosts"][0]["web_services"]), 1)
 
     def test_deep_runs_httpx_on_this_sessions_open_web_ports(self):
         with tempfile.TemporaryDirectory() as temp:

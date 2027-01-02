@@ -8,6 +8,12 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
+## 3.9.25 · HTTPX ilerlemesi ve rapor konumu
+
+`avci/web_progress.py` HTTPX’in işleme aldığı hedeflerle sonuç kaydı gelen benzersiz URL’leri ayrı sayar. Bağlantı hataları web servisi olarak raporlanmaz.
+
+`avci/reports.py` varsayılan rapor yolunu `~/Documents/host_avcisi` olarak belirler. `sudo` oturumlarında ev dizinini işlemi başlatan kullanıcının kimliğinden bulur. İlk kayıtta eksik klasörleri oluşturur. `avci/integration.py` eski raporları geçmişte göstermek için önceki kayıt konumunu da okur.
+
 ## 3.9.24 · Ön keşif ilerlemesi
 
 `avci/discovery_progress.py` Naabu’nun o çalıştırma için duyurduğu yerel metrik adresini okur. Panel, paket sayaçlarından ilerleme yüzdesini ve son ölçümlerden süre tahminini hesaplar. RustScan için yalnızca tamamlanmış çıktı satırlarındaki benzersiz cihazları ve IP–port çiftlerini sayar. Motor veya aşama değiştiğinde önceki ölçümler temizlenir.

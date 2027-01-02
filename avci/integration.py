@@ -8,7 +8,7 @@ import sqlite3
 
 from .model import clean
 from . import approvals, preferences
-from .reports import cells, csv_workspace, load, save
+from .reports import cells, csv_workspace, default_folder, load, save
 from .suggestions import propose
 from .timeline import Timeline, scope_key, timestamp
 
@@ -19,22 +19,24 @@ DATABASE = ROOT / "mac-vendor.txt"
 REPORT = re.compile(r"host-avcisi-(?:\d{2}-\d{2}-\d{4}-\d{2}-\d{2}|betik-\d{8}-\d{6}-[\w-]+)\.csv")
 
 
-def default_folder():
-    desktop = Path.home() / "Desktop"
-    return desktop if desktop.is_dir() else Path.home()
-
-
 def history(folder=None, *, workspace=None):
-    folder = folder or default_folder()
+    current = default_folder()
+    folders = [folder or current]
+    if folders[0] == current and current.name == "host_avcisi":
+        # Read pre-migration reports in place without moving or copying them.
+        home = current.parent.parent
+        desktop = home / "Desktop"
+        folders.append(desktop if desktop.is_dir() else home)
     entries = []
-    for path in folder.glob("host-avcisi-*.csv"):
-        if not REPORT.fullmatch(path.name) or path.is_symlink():
-            continue
-        try:
-            if path.is_file() and (workspace is None or csv_workspace(path) == workspace):
-                entries.append((path.stat().st_mtime_ns, path))
-        except (OSError, ValueError, RecursionError):
-            continue
+    for directory in folders:
+        for path in directory.glob("host-avcisi-*.csv"):
+            if not REPORT.fullmatch(path.name) or path.is_symlink():
+                continue
+            try:
+                if path.is_file() and (workspace is None or csv_workspace(path) == workspace):
+                    entries.append((path.stat().st_mtime_ns, path))
+            except (OSError, ValueError, RecursionError):
+                continue
     return [path for _, path in sorted(entries, reverse=True)]
 
 

@@ -65,6 +65,25 @@ def restore_owner(path):
     os.chown(path, *owner, follow_symlinks=False)
 
 
+def default_folder():
+    """Resolve the user's Documents folder even when sudo resets HOME."""
+    owner = _sudo_owner()
+    home = Path(pwd.getpwuid(owner[0]).pw_dir) if owner else Path.home()
+    return home / "Documents" / "host_avcisi"
+
+
+def _prepare_default_folder(folder):
+    # Never change permissions or ownership of existing directories.
+    for directory in (folder.parent, folder):
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            if not directory.is_dir():
+                raise NotADirectoryError(f"Rapor klasörü oluşturulamadı · {directory}") from None
+        else:
+            restore_owner(directory)
+
+
 def summary(devices):
     """Count a given category at most once per row, from labels only."""
     counts = dict.fromkeys(CATEGORIES, 0)
@@ -315,6 +334,8 @@ def record(device):
 
 def save(folder, fmt, devices, network=None, *, script=False):
     folder = Path(folder).expanduser()
+    if fmt in FORMATS and not folder.is_dir() and folder == default_folder():
+        _prepare_default_folder(folder)
     if fmt not in FORMATS or not folder.is_dir():
         raise ValueError("Geçerli bir klasör ve rapor biçimi seçin.")
     label = str(network) if network else "Tüm kayıtlar"
