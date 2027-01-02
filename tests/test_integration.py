@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from avci import bridge, integration, reports
+from tests.environment import isolated_env
 
 
 class ScriptBridgeTests(unittest.TestCase):
@@ -24,7 +25,7 @@ class ScriptBridgeTests(unittest.TestCase):
         desktop.mkdir()
         old = reports.save(desktop, "CSV", [], script=True)
         os.utime(old, (1, 1))
-        with patch.dict(os.environ, HOME=str(self.folder)):
+        with isolated_env(self.folder):
             root = integration.default_folder()
             self.assertEqual(root, self.folder / "Documents" / "host_avcisi")
             manual = integration.export_csv(root, [])
@@ -48,7 +49,7 @@ class ScriptBridgeTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in chown.call_args_list], [root, output])
 
     def test_invalid_default_folder_does_not_redirect_output(self):
-        with patch.dict(os.environ, HOME=str(self.folder)):
+        with isolated_env(self.folder):
             (self.folder / "Documents").write_text("keep")
             with self.assertRaises(NotADirectoryError):
                 reports.save(integration.default_folder(), "CSV", [])

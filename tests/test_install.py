@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from avci import __version__
+from tests.environment import child_env
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ class InstallTests(unittest.TestCase):
         self.home = Path(temp.name) / "user home"
         self.home.mkdir()
         self.link = self.home / ".local" / "bin" / "hostavcisi"
-        self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.link.parent) + os.pathsep + os.environ["PATH"])
+        self.env = child_env(self.home, PATH=str(self.link.parent) + os.pathsep + os.environ["PATH"])
 
     def install(self, *args, answer=""):
         return subprocess.run(["/bin/bash", str(ROOT / "install.sh"), *(args or ["--no-deps"])], env=self.env, input=answer,

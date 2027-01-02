@@ -1,5 +1,4 @@
 import json
-import os
 from ipaddress import IPv4Address
 from pathlib import Path
 import tempfile
@@ -12,6 +11,7 @@ from avci.integrity import Integrity
 from avci.metrics import ScanMetrics
 from avci.model import Device, compare, scope, select
 from avci.tui import App, _display_change
+from tests.environment import isolated_env
 
 
 class IntegrityTests(unittest.TestCase):
@@ -72,7 +72,7 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(filtered.integrity.record(filtered)["timed_out"], 0)
 
     def test_normal_report_and_legacy(self):
-        with patch.dict(os.environ, HOST_AVCISI_REPORT_TARGET="192.0.2.7/24"), patch("builtins.print"):
+        with isolated_env(self.folder, HOST_AVCISI_REPORT_TARGET="192.0.2.7/24"), patch("builtins.print"):
             bridge.finish(b"", True, self.folder, metrics=ScanMetrics(123))
         self.assertEqual(reports.load(next(self.folder.glob("*.csv"))).integrity, self.info)
         legacy = self.folder / "legacy.csv"

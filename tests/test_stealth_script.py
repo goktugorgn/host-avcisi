@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from avci import integration, reports, routes, scanner
+from tests.environment import child_env
 
 
 SCRIPT = integration.SCRIPT
@@ -45,9 +46,9 @@ class StealthScriptTests(unittest.TestCase):
                       'echo \'{"url":"http://127.0.0.1:8080/help","title":"Help","status_code":404}\'\n')
         (binary / "httpx-toolkit").symlink_to("httpx")
         tool("arp", 'echo "? (127.0.0.1) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"\n')
-        tool("osascript", "exit 0\n")
-        env = dict(os.environ, HOME=str(folder), PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""))
-        env.pop("HOST_AVCISI_REPORT_ROUTE", None)
+        for name in ("osascript", "notify-send", "ping"):
+            tool(name, "exit 0\n")
+        env = child_env(folder, PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""))
         expected_route = None
         if not low_traffic:
             expected_route = routes.Route("127.0.0.1/32", "127.0.0.1", "local", "lo0")
@@ -108,7 +109,7 @@ class StealthScriptTests(unittest.TestCase):
             args = logs.joinpath("naabu.log").read_text().splitlines()[-1]
             self.assertIn("-rate 150", args)
             self.assertIn("-retries 1", args)
-            self.assertIn("-s c", args)
+            self.assertEqual("-s c" in args, os.geteuid() != 0)
             self.assertIn("-c 1", args)
             self.assertIn("-Pn", args)
             httpx = logs.joinpath("httpx.log").read_text().splitlines()[-1]
@@ -141,7 +142,7 @@ class StealthScriptTests(unittest.TestCase):
             self.assertIn("--max-retries 1", port_scan)
             self.assertIn("--randomize-hosts", port_scan)
             self.assertIn("-Pn", port_scan)
-            self.assertIn("-sT", port_scan)
+            self.assertEqual("-sT" in port_scan, os.geteuid() != 0)
             self.assertNotIn("--min-rate", port_scan)
             self.assertNotIn("-D RND", port_scan)
             discovery = next(line for line in lines if "-sn" in line)

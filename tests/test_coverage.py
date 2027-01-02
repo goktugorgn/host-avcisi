@@ -1,6 +1,5 @@
 from ipaddress import IPv4Address
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +10,7 @@ from avci import integration, reports
 from avci.coverage import Inventory, PortScope
 from avci.model import Device, compare, scope, select
 from avci.tui import App, _display_change
+from tests.environment import child_env
 
 
 class CoverageTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class CoverageTests(unittest.TestCase):
         subprocess.run([sys.executable, "-I", str(integration.ROOT / "avci" / "bridge.py"),
                         "finish", "1", "custom", "80,443"],
                        input="".join(value + "\0" for value in fields), text=True,
-                       env=dict(os.environ, HOME=str(self.folder)), capture_output=True, check=True)
+                       env=child_env(self.folder), capture_output=True, check=True)
         path, = integration.history(self.folder / "Documents" / "host_avcisi")
         rows = reports.load(path)
         self.assertEqual(rows[0].ports, (80,))

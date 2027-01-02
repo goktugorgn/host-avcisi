@@ -1,7 +1,6 @@
 from dataclasses import replace
 from datetime import datetime
 from ipaddress import IPv4Address
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +14,7 @@ from avci.model import Device, compare, history_changes, select, scope
 from avci.options import ScanOptions, validate_options
 from avci.timeline import BACK, LEFT, Timeline
 from avci.tui import App, _display_change
+from tests.environment import isolated_env
 
 
 class TimelineTests(unittest.TestCase):
@@ -142,7 +142,7 @@ class TimelineTests(unittest.TestCase):
 
     def test_normal_report_uses_ui_thresholds(self):
         self.store(self.rows(self.pc), 0)
-        with patch.dict(os.environ, HOST_AVCISI_REPORT_TARGET="192.0.2.0/24", HOST_AVCISI_HISTORY_POLICY="1,1,0"), \
+        with isolated_env(self.folder, HOST_AVCISI_REPORT_TARGET="192.0.2.0/24", HOST_AVCISI_HISTORY_POLICY="1,1,0"), \
              patch("avci.integration.default_folder", return_value=self.folder), patch("builtins.print"):
             bridge.finish(b"", True, port_scope=self.ports, metrics=ScanMetrics(123))
         saved = next(p for p in self.folder.glob("*.csv") if not p.name.endswith("-test.csv"))
@@ -153,7 +153,7 @@ class TimelineTests(unittest.TestCase):
         self.store(self.rows(self.pc), 0)
         self.store(self.capture(self.rows(), 3600), 3600)
         warning = routes.NetworkHealth("inconsistent", continued=True)
-        with patch.dict(os.environ, HOST_AVCISI_REPORT_TARGET="192.0.2.0/24",
+        with isolated_env(self.folder, HOST_AVCISI_REPORT_TARGET="192.0.2.0/24",
                         HOST_AVCISI_REPORT_HEALTH=json.dumps(warning.record()),
                         HOST_AVCISI_HISTORY_POLICY="1,2,0"), \
              patch("avci.integration.default_folder", return_value=self.folder), patch("builtins.print"):

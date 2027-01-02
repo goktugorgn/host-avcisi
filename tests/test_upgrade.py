@@ -1,6 +1,5 @@
 """Exercise Git updates with local repositories, never GitHub."""
 import curses
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from avci import cli, upgrade
 from avci.tui import App
+from tests.environment import isolated_env
 
 
 class UpdateTests(unittest.TestCase):
@@ -18,6 +18,9 @@ class UpdateTests(unittest.TestCase):
         self.remote = Path(folder.name) / "local upstream"
         self.checkout = Path(folder.name) / "local checkout"
         self.settings_path = Path(folder.name) / "config" / "settings.json"
+        environment = isolated_env(Path(folder.name))
+        environment.start()
+        self.addCleanup(environment.stop)
         self.remote.mkdir()
         self.git(self.remote, "init", "-q")
         self.git(self.remote, "symbolic-ref", "HEAD", "refs/heads/main")
@@ -29,8 +32,7 @@ class UpdateTests(unittest.TestCase):
         self.addCleanup(request.stop)
         self.request.return_value.__enter__.return_value.read.return_value = b'__version__ = "4.0.0"\n'
         for change in (patch.object(upgrade, "ROOT", self.checkout),
-                       patch.object(upgrade, "ORIGINS", {self.remote.as_uri()}),
-                       patch.dict(os.environ, {"SUDO_USER": ""})):
+                       patch.object(upgrade, "ORIGINS", {self.remote.as_uri()})):
             change.start()
             self.addCleanup(change.stop)
 

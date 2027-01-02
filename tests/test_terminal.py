@@ -13,6 +13,8 @@ import termios
 import time
 import unittest
 
+from tests.environment import child_env
+
 COMMAND = Path(__file__).resolve().parents[1] / "hostavcisi"
 
 
@@ -72,8 +74,7 @@ with patch.object(scanner, "run", fake_run), \\
     raise SystemExit(cli.main())
 """, str(COMMAND.parent), str(self.folder)]
         self.proc = subprocess.Popen(command, cwd=self.home,
-            env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home),
-                     XDG_CONFIG_HOME=str(self.home / ".config"), PYTHONUTF8="1"),
+            env=child_env(self.home, TERM="xterm-256color", PYTHONUTF8="1"),
             stdin=self.slave, stdout=self.slave, stderr=self.slave)
         self.addCleanup(self.stop)
         self.expect("güncelleme kontrol edilsin mi?")
@@ -126,7 +127,7 @@ with patch.object(scanner, "run", fake_run), \\
         data = "".join(value + "\0" for row in rows for value in row)
         completed = subprocess.run([str(COMMAND.parent / "host_avcisi.sh"), "--report-output"],
                                    input=data, capture_output=True, check=True, text=True,
-                                   env=dict(os.environ, HOME=str(self.home)), cwd=self.home)
+                                   env=child_env(self.home), cwd=self.home)
         self.assertEqual(completed.stdout.splitlines()[0], "2 3 1 0 0 0 0 1")
 
     def test_script_history_filter_summary_and_export(self):
@@ -162,8 +163,7 @@ with patch.object(scanner, "run", fake_run), \\
     def test_reopen_skips_prompt_and_manual_check_can_be_declined(self):
         self.quit()
         self.proc = subprocess.Popen([sys.executable, str(COMMAND)], cwd=self.home,
-            env=dict(os.environ, TERM="xterm-256color", HOME=str(self.home),
-                     XDG_CONFIG_HOME=str(self.home / ".config"), PYTHONUTF8="1"),
+            env=child_env(self.home, TERM="xterm-256color", PYTHONUTF8="1"),
             stdin=self.slave, stdout=self.slave, stderr=self.slave)
         self.expect("Betik işlemleri")
         self.expect("güncelleme kontrol edilsin mi?", "y")

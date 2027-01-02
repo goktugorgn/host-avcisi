@@ -131,7 +131,7 @@ class ReportTests(unittest.TestCase):
 
     def test_save_under_sudo_returns_file_to_invoking_user(self):
         with patch("avci.reports.os.geteuid", return_value=0), \
-             patch.dict(os.environ, {"SUDO_USER": "goktugorgun", "SUDO_UID": "501", "SUDO_GID": "20"}), \
+             patch.dict(os.environ, {"SUDO_USER": "demo", "SUDO_UID": "501", "SUDO_GID": "20"}), \
              patch("avci.reports.os.chown") as chown:
             path = reports.save(self.folder, "CSV", [self.a])
         chown.assert_called_once_with(path, 501, 20, follow_symlinks=False)

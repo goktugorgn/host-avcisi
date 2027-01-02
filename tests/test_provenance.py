@@ -48,7 +48,8 @@ class ProvenanceTests(TestCase):
                   "stage","nmap","stage","httpx","httpx_threads","2"]
         path = self.folder / "scan.info"
         path.write_bytes(("\0".join(fields)+"\0").encode())
-        with patch.dict(os.environ, HOST_AVCISI_RUN_FILE=str(path)):
+        with patch.dict(os.environ, HOST_AVCISI_RUN_FILE=str(path)), \
+                patch.object(provenance, "_brew_version", return_value=None):
             info = provenance.read_run(str(NET))
         self.assertTrue(info.fallback)
         self.assertEqual(info.actual, "rustscan")

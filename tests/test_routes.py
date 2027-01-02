@@ -163,7 +163,8 @@ class RouteTests(unittest.TestCase):
                 routes.Route.read(dict(TUNNEL.record(), **data))
 
     @patch("avci.routes.snapshot", return_value=TUNNEL)
-    def test_snapshot_at_run_time_and_no_lookup_on_reopen(self, lookup):
+    @patch("avci.local.interfaces", return_value=[(TUNNEL.interface, TUNNEL.interface_ip, "32")])
+    def test_snapshot_at_run_time_and_no_lookup_on_reopen(self, _, lookup):
         for mode in ("screen", "report", "off"):
             with tempfile.TemporaryDirectory() as folder, patch.object(integration, "default_folder", return_value=Path(folder)):
                 app = App()

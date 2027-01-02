@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from avci import deep, integration
+from tests.environment import child_env
 
 XML = """<?xml version="1.0"?>
 <nmaprun><host><status state="up"/><address addr="192.0.2.5" addrtype="ipv4"/>
@@ -77,12 +78,13 @@ class DeepEngineScriptTests(unittest.TestCase):
         )
         tool("httpx", httpx_body)
         tool("httpx-toolkit", httpx_body)
-        tool("osascript", "exit 0\n")
+        for name in ("osascript", "notify-send", "ping"):
+            tool(name, "exit 0\n")
         scratch = folder / "temporary files"
         scratch.mkdir()
-        env = dict(os.environ, HOME=str(folder), TMPDIR=str(scratch), PYTHONUTF8="1",
-                   PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
-                   HOST_AVCISI_SUDO_STDIN="1", HOST_AVCISI_PANEL="1" if panel else "0")
+        env = child_env(folder, TMPDIR=str(scratch), PYTHONUTF8="1",
+                        PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
+                        HOST_AVCISI_SUDO_STDIN="1", HOST_AVCISI_PANEL="1" if panel else "0")
         result = subprocess.run(
             [str(integration.SCRIPT), "--deep", "192.0.2.5", "--deep-json", "--engine", engine,
              *extra_args],

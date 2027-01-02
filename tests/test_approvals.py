@@ -1,7 +1,6 @@
 from dataclasses import replace
 from ipaddress import IPv4Address as IP
 from pathlib import Path
-import os
 import tempfile
 import time
 import unittest
@@ -17,6 +16,7 @@ from avci.options import ScanOptions, validate_options
 from avci.suggestions import propose
 from avci.timeline import Timeline
 from avci.tui import App
+from tests.environment import isolated_env
 
 
 class ApprovalTests(unittest.TestCase):
@@ -178,7 +178,7 @@ class ApprovalTests(unittest.TestCase):
         env = {"HOST_AVCISI_HISTORY_POLICY": plan.history_policy,
                "HOST_AVCISI_REPORT_TARGET": plan.target, "HOST_AVCISI_REPORT_LOW": "0"}
         data = "".join(field + "\0" for field in reports.cells(self.next)).encode()
-        with patch.dict(os.environ, env), patch("avci.preferences.settings_path", return_value=self.settings), \
+        with isolated_env(self.root, **env), patch("avci.preferences.settings_path", return_value=self.settings), \
                 patch("avci.integration.default_folder", return_value=self.root), patch("builtins.print"):
             bridge.finish(data, True, port_scope=self.rows().port_scope, metrics=ScanMetrics(50))
         saved, = integration.history(self.root, workspace="Merkez")

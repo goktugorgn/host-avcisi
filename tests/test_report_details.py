@@ -8,6 +8,7 @@ import unittest
 
 from avci import bridge, deep, details, integration, reports, web
 from avci.model import scope, select
+from tests.environment import isolated_env
 
 
 class ReportDetailsTests(unittest.TestCase):
@@ -80,7 +81,7 @@ class ReportDetailsTests(unittest.TestCase):
         xml_path = self.folder / "deep.xml"
         xml_path.write_text(xml)
         output = io.StringIO()
-        with redirect_stdout(output):
+        with isolated_env(self.folder), redirect_stdout(output):
             bridge.deep_finish(str(xml_path), "192.0.2.1", web_path=str(tsv))
         payload = deep.parse_payload(output.getvalue())
         services = payload["hosts"][0]["web_services"]

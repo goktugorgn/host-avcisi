@@ -9,6 +9,7 @@ from unittest.mock import patch
 from avci import deep, integration, scanner
 from avci.model import scope
 from avci.options import ENGINES, ScanOptions, option_args
+from tests.environment import child_env
 
 
 class PlanTests(unittest.TestCase):
@@ -226,6 +227,10 @@ class DeepScriptTests(unittest.TestCase):
             folder = Path(temp)
             binary = folder / "bin"
             binary.mkdir()
+            for name in ("httpx", "httpx-toolkit", "osascript", "notify-send"):
+                stub = binary / name
+                stub.write_text("#!/bin/sh\nexit 0\n")
+                stub.chmod(0o755)
             sudo = binary / "sudo"
             sudo.write_text("#!/usr/bin/env bash\n"
                             "if [[ \"${1:-}\" == \"-n\" ]]; then exit 0; fi\n"
@@ -259,17 +264,23 @@ class DeepScriptTests(unittest.TestCase):
                             "printf '\\n'\n")
             sudo.chmod(0o755)
             nmap.chmod(0o755)
-            env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
-                       HOST_AVCISI_SUDO_STDIN="1", HOME=str(folder))
+            env = child_env(folder, PATH=str(binary) + os.pathsep + os.environ.get("PATH", ""),
+                            HOST_AVCISI_SUDO_STDIN="1")
             result = subprocess.run([str(integration.SCRIPT), "--deep", target, *extra_args],
                                     input=password, capture_output=True, text=True,
                                     env=env, timeout=20, check=True,
                                     cwd=str(integration.ROOT))
         return result.stdout + result.stderr
 
+    def assert_sudo_input(self, output):
+        if os.geteuid() == 0:
+            self.assertNotIn("sudo-password=", output)
+        else:
+            self.assertIn("sudo-password=s3cret", output)
+
     def test_script_reads_ui_sudo_password_from_stdin(self):
         output = self.run_deep("192.0.2.5")
-        self.assertIn("sudo-password=s3cret", output)
+        self.assert_sudo_input(output)
         self.assertIn("[192.0.2.5]", output)
         self.assertIn("[--script]", output)
         self.assertIn("[http-title,http-headers,http-server-header,ssl-cert,banner,ssh-hostkey]", output)
@@ -277,7 +288,7 @@ class DeepScriptTests(unittest.TestCase):
 
     def test_script_deep_accepts_a_cidr_subnet(self):
         output = self.run_deep("192.0.2.0/24")
-        self.assertIn("sudo-password=s3cret", output)
+        self.assert_sudo_input(output)
         self.assertIn("[192.0.2.0/24]", output)
         self.assertIn("[--script]", output)
 
