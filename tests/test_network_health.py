@@ -163,7 +163,8 @@ class HealthReportTests(TestCase):
         app.draw_export(canvas)
         self.assertIn("Devam onaylı", str(canvas.put.call_args_list[-1]))
 
-    def test_deep_partial_status_matches_saved_csv(self):
+    @patch("avci.routes.local.interfaces", return_value=[(FIRST.interface, str(NET[3]), str(NET.prefixlen))])
+    def test_deep_partial_status_matches_saved_csv(self, _):
         app = App()
         app.screen = Mock()
         app.progress = False
