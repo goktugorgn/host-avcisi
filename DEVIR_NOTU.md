@@ -8,7 +8,7 @@ Terminal arayüzü ve Bash betiği birlikte çalışıyor. Güncel özellikler v
 - Derin raporlar cihaz ayrıntılarını CSV ve JSON içinde saklar. Otomatik kayıt başarısız olursa sonuçlar ekranda kalır ve arayüz `F4` ile yeniden kaydetmeyi önerir.
 - `A` paneli ayarları kullanıcıya özel bir JSON dosyasında saklanır. Hedef, parola ve düşük trafik modu oturumdan oturuma taşınmaz.
 
-## 3.9.27 sonrası · Ağ sağlığı raporları
+## 3.9.28 · Ağ sağlığı raporları
 
 Sonuç `Inventory.health` üzerinde taşınır. CSV’de ilk veri satırında `NETWORK_HEALTH_JSON`, JSON’da `network_health` alanı kullanılır. Yalnız ekran seçeneğinde durum ve devam onayı saklanır. İkinci rota örneği ve yerel ağ adresi yalnızca Ekran + rapor seçildiğinde dosyaya yazılır. `Integrity.of` tutarsız rotayı kısmi sonuç sayarak kayıp sayaçlarının artmasını önler.
 
